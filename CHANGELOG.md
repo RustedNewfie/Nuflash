@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Repository parity with Nuflow/Nufolio/Nuframe:** weekly Dependabot updates for cargo, npm (with `@types/node` held to the Node 22 line used in CI), and GitHub Actions (`.github/dependabot.yml`), and the companion README badge row (CI, release, downloads, license, Rust 1.95+, platforms, `i18n | 44 languages`). Workflow parity (`ci.yml`, nightly macOS, Dependabot auto-merge, SHA-pinned actions) is prepared separately and lands via browser upload, since workflow files cannot be pushed through the connector.
+
+### Removed
+- **Gemini/AI-Studio leftovers:** deleted the unreferenced `.env.example` and `metadata.json` (and the `.gitignore` exception for the former); nothing in the codebase referenced either file.
+
 ### Fixed
 - **Workspace compiles again:** fixed ambiguous-integer score in `nuflash-esp::classify_esp_port`, removed `Deserialize` derives from `nuflash-catalog` static registry structs (`SegmentSpec`, `ReaderProfile`, `FirmwareEntry` — `&'static` slices cannot deserialize; `Serialize` kept), fixed two test assertions comparing `Result` values without `PartialEq`, resolved Clippy lints in `nuflash-core`/`nuflash-app` (including ones masked behind the first compile errors), added the missing Serbian `filter_placeholder` and Indonesian `action_flash` translations, and applied `cargo fmt` across the workspace.
 - **Reproducible builds:** committed `Cargo.lock`, CI now builds/tests with `--locked`, added `/target/` to `.gitignore`, and set the executable bit on `scripts/*.sh`.

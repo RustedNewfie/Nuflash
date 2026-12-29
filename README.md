@@ -2,6 +2,10 @@
 
 **E-Ink Firmware Flasher & Backup Utility — Built in Rust**
 
+<p align="center">
+  <a href="https://github.com/RustedNewfie/Nuflash/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/RustedNewfie/Nuflash/release.yml?style=flat-square&label=CI&color=black" alt="CI"></a> <a href="https://github.com/RustedNewfie/Nuflash/releases/latest"><img src="https://img.shields.io/github/v/release/RustedNewfie/Nuflash?style=flat-square&label=release&color=black" alt="Latest release"></a> <a href="https://github.com/RustedNewfie/Nuflash/releases"><img src="https://img.shields.io/github/downloads/RustedNewfie/Nuflash/total?style=flat-square&label=downloads&color=grey" alt="Downloads"></a> <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-black?style=flat-square" alt="License: MIT OR Apache-2.0"> <img src="https://img.shields.io/badge/Rust-1.95%2B-black?style=flat-square" alt="Rust"> <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-grey?style=flat-square" alt="macOS, Windows, Linux"> <img src="https://img.shields.io/badge/i18n-44_languages-black?style=flat-square" alt="44 languages">
+</p>
+
 > **Version:** `v0.0.1-beta` (Beta Preview)
 > **Part of the RustedNewfie Suite:** [Nuflow](https://github.com/RustedNewfie/Nuflow) · [Nufolio](https://github.com/RustedNewfie/Nufolio) · [Nuframe](https://github.com/RustedNewfie/Nuframe)
 
@@ -70,7 +74,11 @@ Nuflash/
 │   ├── build-all-targets.sh       # Cross-platform release matrix script
 │   ├── build-macos-dmg.sh         # macOS arm64/x86_64 .dmg packager (--skip-build, signed .dmg, notarization, XML-escaped plist)
 │   └── generate-icns.sh           # macOS sips (PNG-converted) + iconutil .icns builder (with tool preflight)
-├── .github/workflows/
+├── .github/
+│
+│   ├── dependabot.yml             # Weekly cargo/npm/GitHub Actions updates
+│
+│   └── workflows/
 │   └── release.yml                # CI/CD pipeline (PR/main checks, MSRV 1.95, espflash-backend check, merged SHA256SUMS, GH Release publish)
 ├── src/                           # Interactive Web Preview (React + Vite)
 │   ├── assets/media.ts            # Vite ES static asset imports (keeps catalog.ts Node-testable)
