@@ -7,8 +7,6 @@ export type ThemeMode = 'paper-light' | 'obsidian-dark';
 export type AppSection =
   | 'flash'
   | 'backup'
-  | 'devices'
-  | 'firmwares'
   | 'debug'
   | 'corpus'
   | 'settings'

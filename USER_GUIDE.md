@@ -25,7 +25,7 @@ Before any backup or flashing:
    sudo setfacl -m u:$USER:rw /dev/ttyACM0
    ```
    (or add your user to the `dialout` / `uucp` group and log back in).
-4. **Enter bootloader/download mode** when needed: check the **Devices** tab inside Nuflash for your model's exact button combination (typically hold **Reset** + **Home/Power** or **BOOT** while connecting USB-C).
+4. **Enter bootloader/download mode** when needed: use your model's exact button combination (typically hold **Reset** + **Home/Power** or **BOOT** while connecting USB-C).
 
 ---
 
@@ -52,7 +52,7 @@ Before any backup or flashing:
 1. Open the **Flash** tab.
 2. Select your **Target Device** (e.g., Xteink X4 Pro, Xteink X3, Seeed reTerminal Sticky, Metalio E-INK4 Plus). The selected **Serial Port** stays synchronized between the **Flash** and **Backup** tabs.
 3. Choose either:
-   - A **Firmware Preset** from the 12-repo catalog (using **Use Preset** on the Firmwares tab selects it directly in Flash), or
+   - A **Firmware Preset** from the 12-repo catalog (select it in the Flash tab's firmware picker), or
    - A **Local `.bin` / Merged Image** (`0x0` for full images, or split bootloader / partition table / app offsets). Empty, corrupted, unknown-chip, or chip-mismatched files are rejected automatically after inspecting the ESP-IDF header.
 4. Review the **Flash Memory Map** and verify the offsets fit inside your device's SPI flash capacity. Segments are written in deterministic ascending offset order with byte-weighted progress. Nuflash validates standalone and merged ESP-IDF images (including embedded apps and `otadata` CRCs), chip IDs, `flash_mode`/`flash_size`/`flash_freq` header codes, zero-padding, XOR checksums, partition table MD5 digests, flash-capacity bounds, `>= 0x9000` partition offsets, sector-aligned partition sizes, erased trailing sector bytes, valid UTF-8 labels without trailing garbage, bootloader/app-slot guards (rejecting wrong bootloader offsets and unmatched apps), non-empty unique labels/filenames, and `otadata` (8 KB erased or valid state + CRC) before erasing or writing a single byte. In the native desktop app, selected `.bin` files run full bounded integrity validation on a background thread so the window stays responsive.
 5. **Erase full flash**, **Repair partition table** and disabling **Verify SHA-256 after write** are shown disabled in the native app in this phase: segment writes erase only the sectors they overwrite, repair is a later phase, and read-back verification is mandatory.
@@ -81,6 +81,6 @@ Open **Settings** (or the quick switcher in the desktop header / mobile navigati
 
 ## 6. Web Preview vs. Native Rust App
 
-This repository's browser interface (`src/`) is an **interactive Web Preview** that simulates serial flashing, backups, preview digests, shell-quoted `esptool` commands (including `verify_flash`), searchable catalogs with empty states, and 28-case corpus validation (runnable on demand in the Corpus tab) safely with no risk to hardware. The native Rust binary (`crates/nuflash-app`) runs the `espflash` adapter for identify/backup and backup-guarded flashing (merged images); it is not yet verified on physical readers. The native app already runs bounded full-file background validation on selected `.bin` files, uses independent Devices/Firmwares catalog filters, keeps progress visible per operation (`Flash` vs `Backup`), exposes flash/backup option controls, cancels active workers on `Escape` or close, and persists user preferences locally (`prefs.cfg` on Linux, macOS, and Windows).
+This repository's browser interface (`src/`) is an **interactive Web Preview** that simulates serial flashing, backups, preview digests, shell-quoted `esptool` commands (including `verify_flash`),  28-case corpus validation (runnable on demand in the Corpus tab) safely with no risk to hardware. The native Rust binary (`crates/nuflash-app`) runs the `espflash` adapter for identify/backup and backup-guarded flashing (merged images); it is not yet verified on physical readers. The native app already runs bounded full-file background validation on selected `.bin` files, keeps progress visible per operation (`Flash` vs `Backup`), exposes flash/backup option controls, cancels active workers on `Escape` or close, and persists user preferences locally (`prefs.cfg` on Linux, macOS, and Windows).
 
 > **Beta Status Notice:** In `v0.0.2-beta`, the `espflash 4.7` live transport (`espflash-backend` feature, on by default in the native app) implements detect, identify, backup and guarded flashing, and still requires verification with physical readers. Full erase and partition repair remain disabled.

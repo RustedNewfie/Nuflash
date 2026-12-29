@@ -11,7 +11,9 @@ use nuflash_core::image::{
 };
 #[cfg(feature = "espflash-backend")]
 use nuflash_core::sha256_hex;
-use nuflash_core::{validate_flash_plan, BaudRate, ChipFamily, APP_VERSION};
+#[cfg(test)]
+use nuflash_core::ChipFamily;
+use nuflash_core::{validate_flash_plan, BaudRate, APP_VERSION};
 #[cfg(feature = "espflash-backend")]
 use nuflash_esp::{
     backup_device_readonly, identify_device, spawn_flash_worker, DeviceIdentity, EspflashTransport,
@@ -34,8 +36,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 enum ActiveTab {
     Flash,
     Backup,
-    Devices,
-    Firmwares,
     Debug,
     Settings,
     About,
@@ -159,10 +159,6 @@ struct NuflashApp {
     repair_partitions: bool,
     verify_only: bool,
     accepted_risk: bool,
-    devices_query: String,
-    devices_chip_filter: Option<ChipFamily>,
-    firmwares_query: String,
-    firmwares_chip_filter: Option<ChipFamily>,
     status_line: String,
     active_rx: Option<Receiver<FlashEvent>>,
     active_validation_rx: Option<Receiver<Result<String, String>>>,
@@ -198,10 +194,6 @@ impl Default for NuflashApp {
             repair_partitions: false,
             verify_only: false,
             accepted_risk: false,
-            devices_query: String::new(),
-            devices_chip_filter: None,
-            firmwares_query: String::new(),
-            firmwares_chip_filter: None,
             status_line: format!(
                 "Nuflash v{APP_VERSION} ready. Select a reader and back up first."
             ),
@@ -828,8 +820,6 @@ impl eframe::App for NuflashApp {
 
             ui.selectable_value(&mut self.tab, ActiveTab::Flash, t.nav_flash);
             ui.selectable_value(&mut self.tab, ActiveTab::Backup, t.nav_backup);
-            ui.selectable_value(&mut self.tab, ActiveTab::Devices, t.nav_devices);
-            ui.selectable_value(&mut self.tab, ActiveTab::Firmwares, t.nav_firmwares);
             ui.selectable_value(&mut self.tab, ActiveTab::Debug, t.nav_debug);
             ui.selectable_value(&mut self.tab, ActiveTab::Settings, t.nav_settings);
             ui.selectable_value(&mut self.tab, ActiveTab::About, t.nav_about);
@@ -1230,122 +1220,6 @@ impl eframe::App for NuflashApp {
                             ui.small(format!("Backup target: {}", path.display()));
                         }
                         ui.label(&self.status_line);
-                    }
-                    ActiveTab::Devices => {
-                        ui.heading(t.nav_devices);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.devices_query)
-                                    .hint_text(t.filter_placeholder),
-                            );
-                            ui.selectable_value(
-                                &mut self.devices_chip_filter,
-                                None,
-                                t.filter_all_chips,
-                            );
-                            for chip in [
-                                ChipFamily::Esp32C3,
-                                ChipFamily::Esp32S3,
-                                ChipFamily::Esp32S31,
-                            ] {
-                                ui.selectable_value(
-                                    &mut self.devices_chip_filter,
-                                    Some(chip),
-                                    chip.as_str(),
-                                );
-                            }
-                        });
-                        ui.separator();
-                        let q = self.devices_query.trim().to_ascii_lowercase();
-                        let mut matches = 0usize;
-                        for (idx, reader) in reader_profiles().iter().enumerate() {
-                            if let Some(chip) = self.devices_chip_filter {
-                                if reader.chip != chip {
-                                    continue;
-                                }
-                            }
-                            if !q.is_empty() && !reader.name.to_ascii_lowercase().contains(&q) {
-                                continue;
-                            }
-                            matches += 1;
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(format!(
-                                    "{} — {} ({} MB)",
-                                    reader.name,
-                                    reader.chip.as_str(),
-                                    reader.flash_size_mb
-                                ));
-                                if ui.small_button(t.action_select_in_flash).clicked() {
-                                    self.selected_device_idx = idx;
-                                    self.accepted_risk = false;
-                                    self.tab = ActiveTab::Flash;
-                                }
-                            });
-                        }
-                        if matches == 0 {
-                            ui.label(extra.no_matches);
-                            if ui.button(extra.clear_filters).clicked() {
-                                self.devices_query.clear();
-                                self.devices_chip_filter = None;
-                            }
-                        }
-                    }
-                    ActiveTab::Firmwares => {
-                        ui.heading(t.nav_firmwares);
-                        ui.horizontal_wrapped(|ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.firmwares_query)
-                                    .hint_text(t.filter_placeholder),
-                            );
-                            ui.selectable_value(
-                                &mut self.firmwares_chip_filter,
-                                None,
-                                t.filter_all_chips,
-                            );
-                            for chip in [
-                                ChipFamily::Esp32C3,
-                                ChipFamily::Esp32S3,
-                                ChipFamily::Esp32S31,
-                            ] {
-                                ui.selectable_value(
-                                    &mut self.firmwares_chip_filter,
-                                    Some(chip),
-                                    chip.as_str(),
-                                );
-                            }
-                        });
-                        ui.separator();
-                        let q = self.firmwares_query.trim().to_ascii_lowercase();
-                        let mut matches = 0usize;
-                        for (idx, fw) in firmware_entries().iter().enumerate() {
-                            if let Some(chip) = self.firmwares_chip_filter {
-                                if !fw.supported_chips.contains(&chip) {
-                                    continue;
-                                }
-                            }
-                            if !q.is_empty()
-                                && !fw.name.to_ascii_lowercase().contains(&q)
-                                && !fw.repo_url.to_ascii_lowercase().contains(&q)
-                            {
-                                continue;
-                            }
-                            matches += 1;
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(format!("{} — {}", fw.name, fw.repo_url));
-                                if ui.small_button(t.action_select_in_flash).clicked() {
-                                    self.selected_firmware_idx = idx;
-                                    self.accepted_risk = false;
-                                    self.tab = ActiveTab::Flash;
-                                }
-                            });
-                        }
-                        if matches == 0 {
-                            ui.label(extra.no_matches);
-                            if ui.button(extra.clear_filters).clicked() {
-                                self.firmwares_query.clear();
-                                self.firmwares_chip_filter = None;
-                            }
-                        }
                     }
                     ActiveTab::Debug => {
                         ui.heading(t.nav_debug);
@@ -1755,15 +1629,9 @@ mod tests {
     }
 
     #[test]
-    fn prerequisite_hints_and_independent_tab_filters_work() {
-        let mut app = NuflashApp::default();
+    fn prerequisite_hints_work() {
+        let app = NuflashApp::default();
         assert!(app.flash_prerequisite_hint().is_some());
-        app.devices_query = "xteink".into();
-        app.firmwares_query = "crosspoint".into();
-        assert_ne!(app.devices_query, app.firmwares_query);
-        app.devices_chip_filter = Some(ChipFamily::Esp32C3);
-        app.firmwares_chip_filter = Some(ChipFamily::Esp32S3);
-        assert_ne!(app.devices_chip_filter, app.firmwares_chip_filter);
     }
 
     #[test]
