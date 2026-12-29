@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Dependabot updates merged:** `sha2` 0.10.9 → 0.11.3 (deduplicates with the copy already pulled in by `espflash`; `Digest` usage unchanged), `esbuild` 0.25.12 → 0.28.2 (dev-only), and `lucide-react` 0.546.0 → 1.96.0 (no brand icons in use; all imported icons resolve, `aria-hidden` now defaults on decorative icons). Verified: required CI green on all three PRs, Rust tests/clippy and Web Preview test/lint/build pass locally.
 
 ### Removed
+- **Devices and Firmwares tabs:** removed from the native sidebar and the Web Preview navigation, together with their catalog views, filter state and now-unused strings in all 44 locales. Reader and firmware selection remains in the Flash tab pickers; catalog data is unchanged.
 - **Gemini/AI-Studio leftovers:** deleted the unreferenced `.env.example` and `metadata.json` (and the `.gitignore` exception for the former); nothing in the codebase referenced either file.
 
 ### Fixed

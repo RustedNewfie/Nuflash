@@ -47,3 +47,5 @@ Guidelines for maintaining and extending **Nuflash**, part of the RustedNewfie R
 4. Build Web Preview: `npm run lint` and `npm run build`.
 5. Verify dual themes (Paper Light + Obsidian Dark) and RTL/CJK locales have zero contrast or layout regressions (including native `egui::Panel::right` RTL mirroring).
 6. Tag releases as `vX.Y.Z[-beta]` so `.github/workflows/release.yml` builds the versioned desktop assets (companion scheme `Nuflash-<version>-<label>.<ext>`: 3 DMGs `apple-silicon`/`intel`/`universal`, Windows x64 setup + portable zip + ARM64 portable zip, Linux AppImage + tar.gz per arch, `SHA256SUMS.txt`) and publishes GitHub Release assets. Run `bash scripts/check-version-sync.sh` before tagging.
+
+- **UI tabs (2026-12-29):** Devices and Firmwares tabs were removed from native and Web Preview at the owner's request; reader/firmware selection lives in the Flash tab pickers. Do not re-add catalog tabs without a new owner decision.

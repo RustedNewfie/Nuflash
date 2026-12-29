@@ -1,10 +1,8 @@
 import {
   Archive,
-  Cpu,
   FlaskConical,
   HardDriveUpload,
   Info,
-  Layers,
   Menu,
   Moon,
   Settings,
@@ -15,7 +13,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AboutView, CorpusView, SettingsView } from './components/UtilityViews';
 import { BackupView } from './components/BackupView';
-import { DebugView, DevicesView, FirmwaresView } from './components/CatalogViews';
+import { DebugView } from './components/CatalogViews';
 import { FlashView } from './components/FlashView';
 import { NUFLASH_ICON_URL } from './assets/media';
 import { APP_VERSION, DEVICES, FIRMWARES } from './data/catalog';
@@ -165,8 +163,6 @@ export default function App() {
   const navItems: Array<{ id: AppSection; label: string; icon: typeof HardDriveUpload }> = [
     { id: 'flash', label: t.navFlash, icon: HardDriveUpload },
     { id: 'backup', label: t.navBackup, icon: Archive },
-    { id: 'devices', label: t.navDevices, icon: Cpu },
-    { id: 'firmwares', label: t.navFirmwares, icon: Layers },
     { id: 'debug', label: t.navDebug, icon: Wrench },
     { id: 'corpus', label: t.navCorpus, icon: FlaskConical },
     { id: 'settings', label: t.navSettings, icon: Settings },
@@ -421,24 +417,6 @@ export default function App() {
                   setBackups((prev) => prev.filter((item) => item.id !== id))
                 }
                 onClearBackups={() => setBackups([])}
-              />
-            )}
-            {section === 'devices' && (
-              <DevicesView
-                t={t}
-                onSelectForFlash={(id) => {
-                  setSelectedDeviceId(id);
-                  setSection('flash');
-                }}
-              />
-            )}
-            {section === 'firmwares' && (
-              <FirmwaresView
-                t={t}
-                onSelectForFlash={(fwId) => {
-                  setSelectedFirmwareId(fwId);
-                  setSection('flash');
-                }}
               />
             )}
             {section === 'debug' && <DebugView t={t} />}

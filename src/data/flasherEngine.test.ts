@@ -340,7 +340,7 @@ test('computeEsptoolCommand emits verify_flash and accurate flag comments (U5-10
 test('all 44 languages define complete non-empty UiStrings without English fallback', () => {
   assert.equal(LANGUAGES.length, 44);
   const enKeys = Object.keys(getStrings('en')) as Array<keyof UiStrings>;
-  assert.ok(enKeys.length >= 130);
+  assert.ok(enKeys.length >= 118);
 
   for (const lang of LANGUAGES) {
     const localized = getStrings(lang.code);

@@ -1,8 +1,6 @@
 export interface UiStrings {
   navFlash: string;
   navBackup: string;
-  navDevices: string;
-  navFirmwares: string;
   navDebug: string;
   navCorpus: string;
   navSettings: string;
@@ -42,15 +40,9 @@ export interface UiStrings {
   navCloseMenu: string;
   actionBackupFirst: string;
   actionReset: string;
-  actionUsePreset: string;
-  actionSelectInFlash: string;
   actionValidateRepair: string;
   actionDelete: string;
   actionClearHistory: string;
-  devicesTitle: string;
-  devicesSubtitle: string;
-  firmwaresTitle: string;
-  firmwaresSubtitle: string;
   debugTitle: string;
   debugSubtitle: string;
   corpusTitle: string;
@@ -72,9 +64,6 @@ export interface UiStrings {
   backupDigestHeader: string;
   backupDigestNote: string;
   backupCappedWarning: string;
-  filterAllChips: string;
-  filterReadersPlaceholder: string;
-  filterFirmwaresPlaceholder: string;
   skipToContent: string;
   navPrimaryAria: string;
   navMobileAria: string;
@@ -90,11 +79,7 @@ export interface UiStrings {
   statusBlockedSafety: string;
   statusReadyPlan: string;
   previewModeNote: string;
-  noResultsFound: string;
-  clearFilters: string;
   tooltipInfoLabel: string;
-  labelSearchReaders: string;
-  labelSearchFirmwares: string;
   colSegment: string;
   colOffset: string;
   colSize: string;
@@ -117,8 +102,6 @@ export interface UiStrings {
   statusFail: string;
   ariaFlashProgress: string;
   ariaBackupProgress: string;
-  ariaFilterReadersChip: string;
-  ariaFilterFirmwaresChip: string;
   labelRange: string;
   labelBootMode: string;
   labelSourceSpec: string;

@@ -58,8 +58,6 @@ pub const LANGUAGE_NAMES: [(&str, &str); 44] = [
 pub struct UiStrings {
     pub nav_flash: &'static str,
     pub nav_backup: &'static str,
-    pub nav_devices: &'static str,
-    pub nav_firmwares: &'static str,
     pub nav_debug: &'static str,
     pub nav_settings: &'static str,
     pub nav_about: &'static str,
@@ -91,7 +89,6 @@ pub struct UiStrings {
     pub flash_backup_required: &'static str,
     pub action_select_backup: &'static str,
     pub action_cancel: &'static str,
-    pub action_select_in_flash: &'static str,
     pub label_verify_only: &'static str,
     pub label_erase_all: &'static str,
     pub label_verify_after_write: &'static str,
@@ -100,16 +97,12 @@ pub struct UiStrings {
     pub backup_scope_full: &'static str,
     pub backup_scope_partitions: &'static str,
     pub backup_scope_app0: &'static str,
-    pub filter_all_chips: &'static str,
-    pub filter_placeholder: &'static str,
     pub nav_corpus: &'static str,
 }
 
 const EN: UiStrings = UiStrings {
     nav_flash: "Flash",
     nav_backup: "Backup",
-    nav_devices: "Devices",
-    nav_firmwares: "Firmwares",
     nav_debug: "Debug & Repair",
     nav_settings: "Settings",
     nav_about: "About",
@@ -141,7 +134,6 @@ const EN: UiStrings = UiStrings {
     flash_backup_required: "A verified full backup is required before flashing.",
     action_select_backup: "Select Existing Backup",
     action_cancel: "Cancel",
-    action_select_in_flash: "Select in Flash",
     label_verify_only: "Verify only (read-back without writing)",
     label_erase_all: "Erase full flash before write",
     label_verify_after_write: "Verify SHA-256 after write",
@@ -150,16 +142,12 @@ const EN: UiStrings = UiStrings {
     backup_scope_full: "Full flash",
     backup_scope_partitions: "Bootloader + partitions (64 KB)",
     backup_scope_app0: "App0 slot (up to 6 MB)",
-    filter_all_chips: "All Chips",
-    filter_placeholder: "Filter...",
     nav_corpus: "Corpus",
 };
 
 const ES: UiStrings = UiStrings {
     nav_flash: "Flashear",
     nav_backup: "Respaldo",
-    nav_devices: "Dispositivos",
-    nav_firmwares: "Firmwares",
     nav_debug: "Depuración",
     nav_settings: "Ajustes",
     nav_about: "Acerca de",
@@ -191,7 +179,6 @@ const ES: UiStrings = UiStrings {
     flash_backup_required: "Se requiere una copia completa verificada antes de flashear.",
     action_select_backup: "Seleccionar copia existente",
     action_cancel: "Cancelar",
-    action_select_in_flash: "Seleccionar en Flash",
     label_verify_only: "Solo verificar (leer sin escribir)",
     label_erase_all: "Borrar toda la flash antes de escribir",
     label_verify_after_write: "Verificar SHA-256 tras escribir",
@@ -200,16 +187,12 @@ const ES: UiStrings = UiStrings {
     backup_scope_full: "Flash completa",
     backup_scope_partitions: "Bootloader + particiones (64 KB)",
     backup_scope_app0: "Ranura app0 (hasta 6 MB)",
-    filter_all_chips: "Todos los chips",
-    filter_placeholder: "Filtrar...",
     nav_corpus: "Pruebas",
 };
 
 const FR: UiStrings = UiStrings {
     nav_flash: "Flasher",
     nav_backup: "Sauvegarde",
-    nav_devices: "Appareils",
-    nav_firmwares: "Firmwares",
     nav_debug: "Dépannage",
     nav_settings: "Paramètres",
     nav_about: "À propos",
@@ -241,7 +224,6 @@ const FR: UiStrings = UiStrings {
     flash_backup_required: "Une sauvegarde complète vérifiée est requise avant le flash.",
     action_select_backup: "Choisir une sauvegarde existante",
     action_cancel: "Annuler",
-    action_select_in_flash: "Sélectionner dans Flash",
     label_verify_only: "Vérifier uniquement (lecture sans écriture)",
     label_erase_all: "Effacer toute la flash avant écriture",
     label_verify_after_write: "Vérifier SHA-256 après écriture",
@@ -250,16 +232,12 @@ const FR: UiStrings = UiStrings {
     backup_scope_full: "Flash complète",
     backup_scope_partitions: "Bootloader + partitions (64 Ko)",
     backup_scope_app0: "Emplacement app0 (jusqu’à 6 Mo)",
-    filter_all_chips: "Toutes les puces",
-    filter_placeholder: "Filtrer...",
     nav_corpus: "Tests Corpus",
 };
 
 const DE: UiStrings = UiStrings {
     nav_flash: "Flashen",
     nav_backup: "Backup",
-    nav_devices: "Geräte",
-    nav_firmwares: "Firmwares",
     nav_debug: "Debug & Reparatur",
     nav_settings: "Einstellungen",
     nav_about: "Über",
@@ -291,7 +269,6 @@ const DE: UiStrings = UiStrings {
     flash_backup_required: "Vor dem Flashen ist ein verifiziertes Voll-Backup erforderlich.",
     action_select_backup: "Vorhandenes Backup wählen",
     action_cancel: "Abbrechen",
-    action_select_in_flash: "Zum Flashen wählen",
     label_verify_only: "Nur prüfen (Rücklesen ohne Schreiben)",
     label_erase_all: "Gesamten Flash vor dem Schreiben löschen",
     label_verify_after_write: "SHA-256 nach dem Schreiben prüfen",
@@ -300,16 +277,12 @@ const DE: UiStrings = UiStrings {
     backup_scope_full: "Vollständiger Flash",
     backup_scope_partitions: "Bootloader + Partitionen (64 KB)",
     backup_scope_app0: "App0-Slot (bis zu 6 MB)",
-    filter_all_chips: "Alle Chips",
-    filter_placeholder: "Filtern...",
     nav_corpus: "Korpus-Tests",
 };
 
 const JA: UiStrings = UiStrings {
     nav_flash: "書き込み",
     nav_backup: "バックアップ",
-    nav_devices: "対応端末",
-    nav_firmwares: "ファームウェア",
     nav_debug: "修復・デバッグ",
     nav_settings: "設定",
     nav_about: "情報",
@@ -341,7 +314,6 @@ const JA: UiStrings = UiStrings {
     flash_backup_required: "書き込み前に検証済みのフルバックアップが必要です。",
     action_select_backup: "既存のバックアップを選択",
     action_cancel: "キャンセル",
-    action_select_in_flash: "書き込みで選択",
     label_verify_only: "検証のみ（書き込まずに読み戻し）",
     label_erase_all: "書き込み前にフラッシュ全消去",
     label_verify_after_write: "書き込み後に SHA-256 検証",
@@ -350,16 +322,12 @@ const JA: UiStrings = UiStrings {
     backup_scope_full: "フルフラッシュ",
     backup_scope_partitions: "ブートローダー + パーティション (64 KB)",
     backup_scope_app0: "app0 スロット (最大 6 MB)",
-    filter_all_chips: "すべてのチップ",
-    filter_placeholder: "フィルター...",
     nav_corpus: "テスト",
 };
 
 const AR: UiStrings = UiStrings {
     nav_flash: "تثبيت",
     nav_backup: "نسخ احتياطي",
-    nav_devices: "الأجهزة",
-    nav_firmwares: "الأنظمة",
     nav_debug: "إصلاح وتصحيح",
     nav_settings: "الإعدادات",
     nav_about: "حول",
@@ -393,7 +361,6 @@ const AR: UiStrings = UiStrings {
     flash_backup_required: "يلزم نسخ احتياطي كامل ومتحقق منه قبل التثبيت.",
     action_select_backup: "اختيار نسخة احتياطية موجودة",
     action_cancel: "إلغاء",
-    action_select_in_flash: "اختيار للتثبيت",
     label_verify_only: "تحقق فقط (قراءة دون كتابة)",
     label_erase_all: "مسح كامل الذاكرة قبل الكتابة",
     label_verify_after_write: "التحقق من SHA-256 بعد الكتابة",
@@ -402,16 +369,12 @@ const AR: UiStrings = UiStrings {
     backup_scope_full: "الذاكرة كاملة",
     backup_scope_partitions: "محمّل الإقلاع + الأقسام (64 KB)",
     backup_scope_app0: "قسم app0 (حتى 6 MB)",
-    filter_all_chips: "جميع الشرائح",
-    filter_placeholder: "تصفية...",
     nav_corpus: "الاختبارات",
 };
 
 const IT: UiStrings = UiStrings {
     nav_flash: "Flash",
     nav_backup: "Backup",
-    nav_devices: "Dispositivi",
-    nav_firmwares: "Firmware",
     nav_debug: "Debug e Ripara",
     nav_settings: "Impostazioni",
     nav_about: "Info",
@@ -443,7 +406,6 @@ const IT: UiStrings = UiStrings {
     flash_backup_required: "È richiesto un backup completo verificato prima del flash.",
     action_select_backup: "Seleziona backup esistente",
     action_cancel: "Annulla",
-    action_select_in_flash: "Seleziona in Flash",
     label_verify_only: "Solo verifica (lettura senza scrittura)",
     label_erase_all: "Cancella tutta la flash prima di scrivere",
     label_verify_after_write: "Verifica SHA-256 dopo la scrittura",
@@ -452,16 +414,12 @@ const IT: UiStrings = UiStrings {
     backup_scope_full: "Flash completa",
     backup_scope_partitions: "Bootloader + partizioni (64 KB)",
     backup_scope_app0: "Slot app0 (fino a 6 MB)",
-    filter_all_chips: "Tutti i chip",
-    filter_placeholder: "Filtra...",
     nav_corpus: "Test Corpus",
 };
 
 const PT: UiStrings = UiStrings {
     nav_flash: "Gravar",
     nav_backup: "Backup",
-    nav_devices: "Dispositivos",
-    nav_firmwares: "Firmwares",
     nav_debug: "Depurar",
     nav_settings: "Configurações",
     nav_about: "Sobre",
@@ -493,7 +451,6 @@ const PT: UiStrings = UiStrings {
     flash_backup_required: "É necessário um backup completo verificado antes de gravar.",
     action_select_backup: "Selecionar backup existente",
     action_cancel: "Cancelar",
-    action_select_in_flash: "Selecionar em Gravar",
     label_verify_only: "Apenas verificar (ler sem gravar)",
     label_erase_all: "Apagar toda a flash antes de gravar",
     label_verify_after_write: "Verificar SHA-256 após gravar",
@@ -502,16 +459,12 @@ const PT: UiStrings = UiStrings {
     backup_scope_full: "Flash completa",
     backup_scope_partitions: "Bootloader + partições (64 KB)",
     backup_scope_app0: "Slot app0 (até 6 MB)",
-    filter_all_chips: "Todos os chips",
-    filter_placeholder: "Filtrar...",
     nav_corpus: "Testes",
 };
 
 const NL: UiStrings = UiStrings {
     nav_flash: "Flashen",
     nav_backup: "Back-up",
-    nav_devices: "Apparaten",
-    nav_firmwares: "Firmwares",
     nav_debug: "Herstel",
     nav_settings: "Instellingen",
     nav_about: "Over",
@@ -543,7 +496,6 @@ const NL: UiStrings = UiStrings {
     flash_backup_required: "Een geverifieerde volledige back-up is vereist vóór het flashen.",
     action_select_backup: "Bestaande back-up kiezen",
     action_cancel: "Annuleren",
-    action_select_in_flash: "Kiezen in Flashen",
     label_verify_only: "Alleen verifiëren (lezen zonder schrijven)",
     label_erase_all: "Volledige flash wissen voor schrijven",
     label_verify_after_write: "SHA-256 verifiëren na schrijven",
@@ -552,16 +504,12 @@ const NL: UiStrings = UiStrings {
     backup_scope_full: "Volledige flash",
     backup_scope_partitions: "Bootloader + partities (64 KB)",
     backup_scope_app0: "App0-slot (tot 6 MB)",
-    filter_all_chips: "Alle chips",
-    filter_placeholder: "Filteren...",
     nav_corpus: "Corpustests",
 };
 
 const PL: UiStrings = UiStrings {
     nav_flash: "Wgraj",
     nav_backup: "Kopia",
-    nav_devices: "Urządzenia",
-    nav_firmwares: "Oprogramowanie",
     nav_debug: "Naprawa",
     nav_settings: "Ustawienia",
     nav_about: "O aplikacji",
@@ -593,7 +541,6 @@ const PL: UiStrings = UiStrings {
     flash_backup_required: "Przed wgrywaniem wymagana jest zweryfikowana pełna kopia zapasowa.",
     action_select_backup: "Wybierz istniejącą kopię",
     action_cancel: "Anuluj",
-    action_select_in_flash: "Wybierz do wgrania",
     label_verify_only: "Tylko weryfikuj (odczyt bez zapisu)",
     label_erase_all: "Wymaż całą pamięć flash przed zapisem",
     label_verify_after_write: "Weryfikuj SHA-256 po zapisie",
@@ -602,16 +549,12 @@ const PL: UiStrings = UiStrings {
     backup_scope_full: "Pełna pamięć flash",
     backup_scope_partitions: "Bootloader + partycje (64 KB)",
     backup_scope_app0: "Slot app0 (do 6 MB)",
-    filter_all_chips: "Wszystkie układy",
-    filter_placeholder: "Filtruj...",
     nav_corpus: "Testy",
 };
 
 const CS: UiStrings = UiStrings {
     nav_flash: "Flash",
     nav_backup: "Záloha",
-    nav_devices: "Zařízení",
-    nav_firmwares: "Firmwary",
     nav_debug: "Oprava a ladění",
     nav_settings: "Nastavení",
     nav_about: "O aplikaci",
@@ -643,7 +586,6 @@ const CS: UiStrings = UiStrings {
     flash_backup_required: "Před flashem je vyžadována ověřená úplná záloha.",
     action_select_backup: "Vybrat existující zálohu",
     action_cancel: "Zrušit",
-    action_select_in_flash: "Vybrat pro flash",
     label_verify_only: "Pouze ověřit (čtení bez zápisu)",
     label_erase_all: "Smazat celou flash před zápisem",
     label_verify_after_write: "Ověřit SHA-256 po zápisu",
@@ -652,16 +594,12 @@ const CS: UiStrings = UiStrings {
     backup_scope_full: "Celá flash",
     backup_scope_partitions: "Bootloader + oddíly (64 KB)",
     backup_scope_app0: "Slot app0 (až 6 MB)",
-    filter_all_chips: "Všechny čipy",
-    filter_placeholder: "Filtrovat...",
     nav_corpus: "Testy korpusu",
 };
 
 const SK: UiStrings = UiStrings {
     nav_flash: "Flash",
     nav_backup: "Záloha",
-    nav_devices: "Zariadenia",
-    nav_firmwares: "Firmvéry",
     nav_debug: "Oprava a ladenie",
     nav_settings: "Nastavenia",
     nav_about: "O aplikácii",
@@ -693,7 +631,6 @@ const SK: UiStrings = UiStrings {
     flash_backup_required: "Pred flashom je potrebná overená úplná záloha.",
     action_select_backup: "Vybrať existujúcu zálohu",
     action_cancel: "Zrušiť",
-    action_select_in_flash: "Vybrať pre flash",
     label_verify_only: "Iba overiť (čítanie bez zápisu)",
     label_erase_all: "Vymazať celú flash pred zápisom",
     label_verify_after_write: "Overiť SHA-256 po zápise",
@@ -702,16 +639,12 @@ const SK: UiStrings = UiStrings {
     backup_scope_full: "Celá flash",
     backup_scope_partitions: "Bootloader + oddiely (64 KB)",
     backup_scope_app0: "Slot app0 (do 6 MB)",
-    filter_all_chips: "Všetky čipy",
-    filter_placeholder: "Filtrovať...",
     nav_corpus: "Testy korpusu",
 };
 
 const HU: UiStrings = UiStrings {
     nav_flash: "Flashelés",
     nav_backup: "Mentés",
-    nav_devices: "Eszközök",
-    nav_firmwares: "Firmware-ek",
     nav_debug: "Javítás és hibakeresés",
     nav_settings: "Beállítások",
     nav_about: "Névjegy",
@@ -743,7 +676,6 @@ const HU: UiStrings = UiStrings {
     flash_backup_required: "Írás előtt ellenőrzött teljes biztonsági mentés szükséges.",
     action_select_backup: "Meglévő mentés kiválasztása",
     action_cancel: "Mégse",
-    action_select_in_flash: "Kijelölés írásra",
     label_verify_only: "Csak ellenőrzés (visszaolvasás írás nélkül)",
     label_erase_all: "Teljes flash törlése írás előtt",
     label_verify_after_write: "SHA-256 ellenőrzés írás után",
@@ -752,16 +684,12 @@ const HU: UiStrings = UiStrings {
     backup_scope_full: "Teljes flash",
     backup_scope_partitions: "Bootloader + partíciók (64 KB)",
     backup_scope_app0: "app0 hely (max. 6 MB)",
-    filter_all_chips: "Minden chip",
-    filter_placeholder: "Szűrés...",
     nav_corpus: "Korpusztesztek",
 };
 
 const RO: UiStrings = UiStrings {
     nav_flash: "Scriere",
     nav_backup: "Backup",
-    nav_devices: "Dispozitive",
-    nav_firmwares: "Firmware-uri",
     nav_debug: "Depanare și reparare",
     nav_settings: "Setări",
     nav_about: "Despre",
@@ -793,7 +721,6 @@ const RO: UiStrings = UiStrings {
     flash_backup_required: "Este necesară o copie completă verificată înainte de scriere.",
     action_select_backup: "Selectează copia existentă",
     action_cancel: "Anulează",
-    action_select_in_flash: "Selectează la scriere",
     label_verify_only: "Doar verificare (citire fără scriere)",
     label_erase_all: "Șterge toată memoria flash înainte",
     label_verify_after_write: "Verifică SHA-256 după scriere",
@@ -802,16 +729,12 @@ const RO: UiStrings = UiStrings {
     backup_scope_full: "Flash completă",
     backup_scope_partitions: "Bootloader + partiții (64 KB)",
     backup_scope_app0: "Slot app0 (până la 6 MB)",
-    filter_all_chips: "Toate cipurile",
-    filter_placeholder: "Filtrează...",
     nav_corpus: "Teste corpus",
 };
 
 const BG: UiStrings = UiStrings {
     nav_flash: "Флашване",
     nav_backup: "Резервно копие",
-    nav_devices: "Устройства",
-    nav_firmwares: "Фърмуери",
     nav_debug: "Отстраняване и ремонт",
     nav_settings: "Настройки",
     nav_about: "Относно",
@@ -843,7 +766,6 @@ const BG: UiStrings = UiStrings {
     flash_backup_required: "Преди записа се изисква проверено пълно резервно копие.",
     action_select_backup: "Избери съществуващо копие",
     action_cancel: "Отказ",
-    action_select_in_flash: "Избери за запис",
     label_verify_only: "Само проверка (четене без запис)",
     label_erase_all: "Изтрий цялата памет преди запис",
     label_verify_after_write: "Провери SHA-256 след запис",
@@ -852,16 +774,12 @@ const BG: UiStrings = UiStrings {
     backup_scope_full: "Пълна флаш памет",
     backup_scope_partitions: "Буутлоудър + дялове (64 KB)",
     backup_scope_app0: "Слот app0 (до 6 MB)",
-    filter_all_chips: "Всички чипове",
-    filter_placeholder: "Филтър...",
     nav_corpus: "Корпусни тестове",
 };
 
 const HR: UiStrings = UiStrings {
     nav_flash: "Flash",
     nav_backup: "Sigurnosna kopija",
-    nav_devices: "Uređaji",
-    nav_firmwares: "Firmveri",
     nav_debug: "Popravak i debug",
     nav_settings: "Postavke",
     nav_about: "O programu",
@@ -893,7 +811,6 @@ const HR: UiStrings = UiStrings {
     flash_backup_required: "Prije flasha potrebna je provjerena potpuna sigurnosna kopija.",
     action_select_backup: "Odaberi postojeću kopiju",
     action_cancel: "Odustani",
-    action_select_in_flash: "Odaberi za flash",
     label_verify_only: "Samo provjeri (čitanje bez pisanja)",
     label_erase_all: "Obriši cijeli flash prije pisanja",
     label_verify_after_write: "Provjeri SHA-256 nakon pisanja",
@@ -902,16 +819,12 @@ const HR: UiStrings = UiStrings {
     backup_scope_full: "Cijeli flash",
     backup_scope_partitions: "Bootloader + particije (64 KB)",
     backup_scope_app0: "Utor app0 (do 6 MB)",
-    filter_all_chips: "Svi čipovi",
-    filter_placeholder: "Filtriraj...",
     nav_corpus: "Testovi korpusa",
 };
 
 const SR: UiStrings = UiStrings {
     nav_flash: "Fleš",
     nav_backup: "Rezervna kopija",
-    nav_devices: "Uređaji",
-    nav_firmwares: "Firmveri",
     nav_debug: "Popravka i otklanjanje",
     nav_settings: "Podešavanja",
     nav_about: "O programu",
@@ -943,7 +856,6 @@ const SR: UiStrings = UiStrings {
     flash_backup_required: "Pre flešovanja potrebna je proverena potpuna rezervna kopija.",
     action_select_backup: "Izaberi postojeću kopiju",
     action_cancel: "Otkaži",
-    action_select_in_flash: "Izaberi za fleš",
     label_verify_only: "Samo proveri (čitanje bez upisa)",
     label_erase_all: "Obriši ceo flash pre upisa",
     label_verify_after_write: "Proveri SHA-256 posle upisa",
@@ -952,16 +864,12 @@ const SR: UiStrings = UiStrings {
     backup_scope_full: "Ceo flash",
     backup_scope_partitions: "Bootloader + particije (64 KB)",
     backup_scope_app0: "Slot app0 (do 6 MB)",
-    filter_all_chips: "Svi čipovi",
-    filter_placeholder: "Filtriraj...",
     nav_corpus: "Testovi korpusa",
 };
 
 const SL: UiStrings = UiStrings {
     nav_flash: "Flash",
     nav_backup: "Varnostna kopija",
-    nav_devices: "Naprave",
-    nav_firmwares: "Vdelana programska oprema",
     nav_debug: "Popravilo in odpravljanje",
     nav_settings: "Nastavitve",
     nav_about: "O programu",
@@ -993,7 +901,6 @@ const SL: UiStrings = UiStrings {
     flash_backup_required: "Pred zapisom je potrebna preverjena popolna varnostna kopija.",
     action_select_backup: "Izberi obstoječo kopijo",
     action_cancel: "Prekliči",
-    action_select_in_flash: "Izberi za pisanje",
     label_verify_only: "Samo preveri (branje brez pisanja)",
     label_erase_all: "Izbriši celoten flash pred pisanjem",
     label_verify_after_write: "Preveri SHA-256 po pisanju",
@@ -1002,16 +909,12 @@ const SL: UiStrings = UiStrings {
     backup_scope_full: "Celoten flash",
     backup_scope_partitions: "Zagonski nalagalnik + particije (64 KB)",
     backup_scope_app0: "Reža app0 (do 6 MB)",
-    filter_all_chips: "Vsi čipi",
-    filter_placeholder: "Filtriraj...",
     nav_corpus: "Testi korpusa",
 };
 
 const UK: UiStrings = UiStrings {
     nav_flash: "Прошивка",
     nav_backup: "Резервна копія",
-    nav_devices: "Пристрої",
-    nav_firmwares: "Каталог",
     nav_debug: "Відновлення",
     nav_settings: "Налаштування",
     nav_about: "Про програму",
@@ -1043,7 +946,6 @@ const UK: UiStrings = UiStrings {
     flash_backup_required: "Перед записом потрібна перевірена повна резервна копія.",
     action_select_backup: "Вибрати наявну копію",
     action_cancel: "Скасувати",
-    action_select_in_flash: "Вибрати для прошивки",
     label_verify_only: "Лише перевірка (читання без запису)",
     label_erase_all: "Очистити всю флеш-пам’ять перед записом",
     label_verify_after_write: "Перевіряти SHA-256 після запису",
@@ -1052,16 +954,12 @@ const UK: UiStrings = UiStrings {
     backup_scope_full: "Повна пам’ять",
     backup_scope_partitions: "Завантажувач + розділи (64 КБ)",
     backup_scope_app0: "Слот app0 (до 6 МБ)",
-    filter_all_chips: "Усі чипи",
-    filter_placeholder: "Фільтр...",
     nav_corpus: "Тести корпусу",
 };
 
 const RU: UiStrings = UiStrings {
     nav_flash: "Прошивка",
     nav_backup: "Бэкап",
-    nav_devices: "Устройства",
-    nav_firmwares: "Прошивки",
     nav_debug: "Восстановление",
     nav_settings: "Настройки",
     nav_about: "О программе",
@@ -1093,7 +991,6 @@ const RU: UiStrings = UiStrings {
     flash_backup_required: "Перед прошивкой требуется проверенная полная резервная копия.",
     action_select_backup: "Выбрать существующую копию",
     action_cancel: "Отмена",
-    action_select_in_flash: "Выбрать для прошивки",
     label_verify_only: "Только проверка (чтение без записи)",
     label_erase_all: "Стереть всю флеш-память перед записью",
     label_verify_after_write: "Проверять SHA-256 после записи",
@@ -1102,16 +999,12 @@ const RU: UiStrings = UiStrings {
     backup_scope_full: "Полная память",
     backup_scope_partitions: "Загрузчик + разделы (64 КБ)",
     backup_scope_app0: "Слот app0 (до 6 МБ)",
-    filter_all_chips: "Все чипы",
-    filter_placeholder: "Фильтр...",
     nav_corpus: "Тесты корпуса",
 };
 
 const BE: UiStrings = UiStrings {
     nav_flash: "Прашыўка",
     nav_backup: "Рэзервовая копія",
-    nav_devices: "Прылады",
-    nav_firmwares: "Прашыўкі",
     nav_debug: "Аднаўленне і адладка",
     nav_settings: "Налады",
     nav_about: "Пра праграму",
@@ -1143,7 +1036,6 @@ const BE: UiStrings = UiStrings {
     flash_backup_required: "Перад запісам патрэбна праверана поўная рэзервовая копія.",
     action_select_backup: "Выбраць існуючую копію",
     action_cancel: "Скасаваць",
-    action_select_in_flash: "Выбраць для прашыўкі",
     label_verify_only: "Толькі праверка (чытанне без запісу)",
     label_erase_all: "Сцерці ўсю флэш-памяць перад запісам",
     label_verify_after_write: "Правяраць SHA-256 пасля запісу",
@@ -1152,16 +1044,12 @@ const BE: UiStrings = UiStrings {
     backup_scope_full: "Поўная памяць",
     backup_scope_partitions: "Загрузнік + раздзелы (64 КБ)",
     backup_scope_app0: "Слот app0 (да 6 МБ)",
-    filter_all_chips: "Усе чыпы",
-    filter_placeholder: "Фільтр...",
     nav_corpus: "Тэсты корпуса",
 };
 
 const EL: UiStrings = UiStrings {
     nav_flash: "Εγγραφή",
     nav_backup: "Αντίγραφο",
-    nav_devices: "Συσκευές",
-    nav_firmwares: "Λογισμικό",
     nav_debug: "Επιδιόρθωση",
     nav_settings: "Ρυθμίσεις",
     nav_about: "Σχετικά",
@@ -1193,7 +1081,6 @@ const EL: UiStrings = UiStrings {
     flash_backup_required: "Απαιτείται επαληθευμένο πλήρες αντίγραφο πριν την εγγραφή.",
     action_select_backup: "Επιλογή υπάρχοντος αντιγράφου",
     action_cancel: "Ακύρωση",
-    action_select_in_flash: "Επιλογή για εγγραφή",
     label_verify_only: "Μόνο επαλήθευση (ανάγνωση χωρίς εγγραφή)",
     label_erase_all: "Διαγραφή όλης της flash πριν την εγγραφή",
     label_verify_after_write: "Επαλήθευση SHA-256 μετά την εγγραφή",
@@ -1202,16 +1089,12 @@ const EL: UiStrings = UiStrings {
     backup_scope_full: "Πλήρης μνήμη flash",
     backup_scope_partitions: "Bootloader + κατατμήσεις (64 KB)",
     backup_scope_app0: "Θέση app0 (έως 6 MB)",
-    filter_all_chips: "Όλα τα τσιπ",
-    filter_placeholder: "Φιλτράρισμα...",
     nav_corpus: "Δοκιμές Corpus",
 };
 
 const TR: UiStrings = UiStrings {
     nav_flash: "Yazdır",
     nav_backup: "Yedekle",
-    nav_devices: "Cihazlar",
-    nav_firmwares: "Yazılımlar",
     nav_debug: "Onarım ve Hata Ayıklama",
     nav_settings: "Ayarlar",
     nav_about: "Hakkında",
@@ -1243,7 +1126,6 @@ const TR: UiStrings = UiStrings {
     flash_backup_required: "Yazmadan önce doğrulanmış tam yedek gerekir.",
     action_select_backup: "Mevcut yedeği seç",
     action_cancel: "İptal",
-    action_select_in_flash: "Yazdırmada Seç",
     label_verify_only: "Yalnızca doğrula (yazmadan geri oku)",
     label_erase_all: "Yazmadan önce tüm flash'ı sil",
     label_verify_after_write: "Yazdıktan sonra SHA-256 doğrula",
@@ -1252,16 +1134,12 @@ const TR: UiStrings = UiStrings {
     backup_scope_full: "Tam flash",
     backup_scope_partitions: "Önyükleyici + bölümler (64 KB)",
     backup_scope_app0: "app0 yuvası (6 MB'a kadar)",
-    filter_all_chips: "Tüm Yongalar",
-    filter_placeholder: "Filtrele...",
     nav_corpus: "Korpus Testleri",
 };
 
 const HE: UiStrings = UiStrings {
     nav_flash: "צריבה",
     nav_backup: "גיבוי",
-    nav_devices: "מכשירים",
-    nav_firmwares: "קושחות",
     nav_debug: "תיקון וניפוי",
     nav_settings: "הגדרות",
     nav_about: "אודות",
@@ -1294,7 +1172,6 @@ const HE: UiStrings = UiStrings {
     flash_backup_required: "נדרש גיבוי מלא מאומת לפני הצריבה.",
     action_select_backup: "בחירת גיבוי קיים",
     action_cancel: "ביטול",
-    action_select_in_flash: "בחר לצריבה",
     label_verify_only: "אימות בלבד (קריאה ללא כתיבה)",
     label_erase_all: "מחק את כל הזיכרון לפני כתיבה",
     label_verify_after_write: "אמת SHA-256 לאחר כתיבה",
@@ -1303,16 +1180,12 @@ const HE: UiStrings = UiStrings {
     backup_scope_full: "זיכרון מלא",
     backup_scope_partitions: "מנהל אתחול + מחיצות (64 KB)",
     backup_scope_app0: "חריץ app0 (עד 6 MB)",
-    filter_all_chips: "כל השבבים",
-    filter_placeholder: "סינון...",
     nav_corpus: "בדיקות קורפוס",
 };
 
 const FA: UiStrings = UiStrings {
     nav_flash: "فلش",
     nav_backup: "پشتیبان",
-    nav_devices: "دستگاه‌ها",
-    nav_firmwares: "فریم‌ورها",
     nav_debug: "تعمیر و دیباگ",
     nav_settings: "تنظیمات",
     nav_about: "درباره",
@@ -1344,7 +1217,6 @@ const FA: UiStrings = UiStrings {
     flash_backup_required: "پیش از فلش، پشتیبان کامل تأییدشده لازم است.",
     action_select_backup: "انتخاب پشتیبان موجود",
     action_cancel: "لغو",
-    action_select_in_flash: "انتخاب برای فلش",
     label_verify_only: "فقط بررسی (خواندن بدون نوشتن)",
     label_erase_all: "پاک کردن کامل حافظه قبل از نوشتن",
     label_verify_after_write: "بررسی SHA-256 پس از نوشتن",
@@ -1353,16 +1225,12 @@ const FA: UiStrings = UiStrings {
     backup_scope_full: "حافظه کامل",
     backup_scope_partitions: "بوت‌لودر + پارتیشن‌ها (64 KB)",
     backup_scope_app0: "بخش app0 (تا 6 MB)",
-    filter_all_chips: "همه تراشه‌ها",
-    filter_placeholder: "فیلتر...",
     nav_corpus: "آزمون‌های کورپوس",
 };
 
 const HI: UiStrings = UiStrings {
     nav_flash: "फ़्लैश",
     nav_backup: "बैकअप",
-    nav_devices: "डिवाइस",
-    nav_firmwares: "फ़र्मवेयर",
     nav_debug: "डीबग और मरम्मत",
     nav_settings: "सेटिंग्स",
     nav_about: "परिचय",
@@ -1395,7 +1263,6 @@ const HI: UiStrings = UiStrings {
     flash_backup_required: "फ़्लैश से पहले सत्यापित पूर्ण बैकअप आवश्यक है।",
     action_select_backup: "मौजूदा बैकअप चुनें",
     action_cancel: "रद्द करें",
-    action_select_in_flash: "फ़्लैश में चुनें",
     label_verify_only: "केवल सत्यापित करें (बिना लिखे पढ़ें)",
     label_erase_all: "लिखने से पहले पूरा फ़्लैश मिटाएँ",
     label_verify_after_write: "लिखने के बाद SHA-256 जाँचें",
@@ -1404,16 +1271,12 @@ const HI: UiStrings = UiStrings {
     backup_scope_full: "पूरा फ़्लैश",
     backup_scope_partitions: "बूटलोडर + पार्टिशन (64 KB)",
     backup_scope_app0: "app0 स्लॉट (6 MB तक)",
-    filter_all_chips: "सभी चिप्स",
-    filter_placeholder: "फ़िल्टर...",
     nav_corpus: "कॉर्पस परीक्षण",
 };
 
 const BN: UiStrings = UiStrings {
     nav_flash: "ফ্ল্যাশ",
     nav_backup: "ব্যাকআপ",
-    nav_devices: "ডিভাইস",
-    nav_firmwares: "ফার্মওয়্যার",
     nav_debug: "ডিবাগ ও মেরামত",
     nav_settings: "সেটিংস",
     nav_about: "সম্পর্কে",
@@ -1447,7 +1310,6 @@ const BN: UiStrings = UiStrings {
     flash_backup_required: "ফ্ল্যাশের আগে যাচাইকৃত পূর্ণ ব্যাকআপ প্রয়োজন।",
     action_select_backup: "বিদ্যমান ব্যাকআপ নির্বাচন করুন",
     action_cancel: "বাতিল",
-    action_select_in_flash: "ফ্ল্যাশে নির্বাচন করুন",
     label_verify_only: "শুধু যাচাই করুন (না লিখে পড়ুন)",
     label_erase_all: "লেখার আগে পুরো ফ্ল্যাশ মুছুন",
     label_verify_after_write: "লেখার পর SHA-256 যাচাই করুন",
@@ -1456,16 +1318,12 @@ const BN: UiStrings = UiStrings {
     backup_scope_full: "সম্পূর্ণ ফ্ল্যাশ",
     backup_scope_partitions: "বুটলোডার + পার্টিশন (64 KB)",
     backup_scope_app0: "app0 স্লট (6 MB পর্যন্ত)",
-    filter_all_chips: "সব চিপ",
-    filter_placeholder: "ফিল্টার...",
     nav_corpus: "কর্পাস পরীক্ষা",
 };
 
 const TH: UiStrings = UiStrings {
     nav_flash: "แฟลช",
     nav_backup: "สำรองข้อมูล",
-    nav_devices: "อุปกรณ์",
-    nav_firmwares: "เฟิร์มแวร์",
     nav_debug: "แก้ไขและดีบัก",
     nav_settings: "ตั้งค่า",
     nav_about: "เกี่ยวกับ",
@@ -1497,7 +1355,6 @@ const TH: UiStrings = UiStrings {
     flash_backup_required: "ต้องมีข้อมูลสำรองเต็มรูปแบบที่ตรวจสอบแล้วก่อนแฟลช",
     action_select_backup: "เลือกข้อมูลสำรองที่มีอยู่",
     action_cancel: "ยกเลิก",
-    action_select_in_flash: "เลือกในหน้าแฟลช",
     label_verify_only: "ตรวจสอบเท่านั้น (อ่านกลับโดยไม่เขียน)",
     label_erase_all: "ล้างแฟลชทั้งหมดก่อนเขียน",
     label_verify_after_write: "ตรวจสอบ SHA-256 หลังเขียน",
@@ -1506,16 +1363,12 @@ const TH: UiStrings = UiStrings {
     backup_scope_full: "แฟลชทั้งหมด",
     backup_scope_partitions: "บูตโหลดเดอร์ + พาร์ติชัน (64 KB)",
     backup_scope_app0: "สล็อต app0 (สูงสุด 6 MB)",
-    filter_all_chips: "ชิปทั้งหมด",
-    filter_placeholder: "กรอง...",
     nav_corpus: "ชุดทดสอบคอร์ปัส",
 };
 
 const VI: UiStrings = UiStrings {
     nav_flash: "Nạp firmware",
     nav_backup: "Sao lưu",
-    nav_devices: "Thiết bị",
-    nav_firmwares: "Firmware",
     nav_debug: "Sửa lỗi",
     nav_settings: "Cài đặt",
     nav_about: "Giới thiệu",
@@ -1547,7 +1400,6 @@ const VI: UiStrings = UiStrings {
     flash_backup_required: "Cần bản sao lưu đầy đủ đã xác minh trước khi ghi.",
     action_select_backup: "Chọn bản sao lưu hiện có",
     action_cancel: "Hủy",
-    action_select_in_flash: "Chọn để nạp",
     label_verify_only: "Chỉ xác minh (đọc lại không ghi)",
     label_erase_all: "Xóa toàn bộ flash trước khi ghi",
     label_verify_after_write: "Xác minh SHA-256 sau khi ghi",
@@ -1556,16 +1408,12 @@ const VI: UiStrings = UiStrings {
     backup_scope_full: "Toàn bộ flash",
     backup_scope_partitions: "Bootloader + phân vùng (64 KB)",
     backup_scope_app0: "Phân vùng app0 (tối đa 6 MB)",
-    filter_all_chips: "Mọi chip",
-    filter_placeholder: "Lọc...",
     nav_corpus: "Kiểm thử Corpus",
 };
 
 const ID: UiStrings = UiStrings {
     nav_flash: "Flash",
     nav_backup: "Cadangan",
-    nav_devices: "Perangkat",
-    nav_firmwares: "Firmware",
     nav_debug: "Perbaikan & Debug",
     nav_settings: "Pengaturan",
     nav_about: "Tentang",
@@ -1597,7 +1445,6 @@ const ID: UiStrings = UiStrings {
     flash_backup_required: "Cadangan penuh terverifikasi diperlukan sebelum flash.",
     action_select_backup: "Pilih Cadangan yang Ada",
     action_cancel: "Batal",
-    action_select_in_flash: "Pilih di Flash",
     label_verify_only: "Hanya verifikasi (baca ulang tanpa menulis)",
     label_erase_all: "Hapus seluruh flash sebelum menulis",
     label_verify_after_write: "Verifikasi SHA-256 setelah menulis",
@@ -1606,16 +1453,12 @@ const ID: UiStrings = UiStrings {
     backup_scope_full: "Flash penuh",
     backup_scope_partitions: "Bootloader + partisi (64 KB)",
     backup_scope_app0: "Slot app0 (hingga 6 MB)",
-    filter_all_chips: "Semua Chip",
-    filter_placeholder: "Saring...",
     nav_corpus: "Uji Korpus",
 };
 
 const MS: UiStrings = UiStrings {
     nav_flash: "Flash",
     nav_backup: "Sandaran",
-    nav_devices: "Peranti",
-    nav_firmwares: "Perisian Tegar",
     nav_debug: "Baik Pulih & Nyahpepijat",
     nav_settings: "Tetapan",
     nav_about: "Perihal",
@@ -1647,7 +1490,6 @@ const MS: UiStrings = UiStrings {
     flash_backup_required: "Sandaran penuh yang disahkan diperlukan sebelum flash.",
     action_select_backup: "Pilih Sandaran Sedia Ada",
     action_cancel: "Batal",
-    action_select_in_flash: "Pilih dalam Flash",
     label_verify_only: "Sahkan sahaja (baca semula tanpa menulis)",
     label_erase_all: "Padam semua flash sebelum menulis",
     label_verify_after_write: "Sahkan SHA-256 selepas menulis",
@@ -1656,16 +1498,12 @@ const MS: UiStrings = UiStrings {
     backup_scope_full: "Flash penuh",
     backup_scope_partitions: "Bootloader + partisi (64 KB)",
     backup_scope_app0: "Slot app0 (sehingga 6 MB)",
-    filter_all_chips: "Semua Cip",
-    filter_placeholder: "Tapis...",
     nav_corpus: "Ujian Korpus",
 };
 
 const FIL: UiStrings = UiStrings {
     nav_flash: "Flash",
     nav_backup: "Backup",
-    nav_devices: "Mga Device",
-    nav_firmwares: "Mga Firmware",
     nav_debug: "Ayusin at Debug",
     nav_settings: "Mga Setting",
     nav_about: "Tungkol",
@@ -1697,7 +1535,6 @@ const FIL: UiStrings = UiStrings {
     flash_backup_required: "Kailangan ang na-verify na full backup bago mag-flash.",
     action_select_backup: "Piliin ang Existing Backup",
     action_cancel: "Kanselahin",
-    action_select_in_flash: "Piliin sa Flash",
     label_verify_only: "Suriin lamang (basahin nang hindi nagsusulat)",
     label_erase_all: "Burahin ang buong flash bago magsulat",
     label_verify_after_write: "Suriin ang SHA-256 pagkatapos magsulat",
@@ -1706,16 +1543,12 @@ const FIL: UiStrings = UiStrings {
     backup_scope_full: "Buong flash",
     backup_scope_partitions: "Bootloader + mga partition (64 KB)",
     backup_scope_app0: "Slot ng app0 (hanggang 6 MB)",
-    filter_all_chips: "Lahat ng Chip",
-    filter_placeholder: "Salain...",
     nav_corpus: "Mga Pagsusuri",
 };
 
 const ZH_CN: UiStrings = UiStrings {
     nav_flash: "刷写",
     nav_backup: "备份",
-    nav_devices: "设备",
-    nav_firmwares: "固件库",
     nav_debug: "修复与调试",
     nav_settings: "设置",
     nav_about: "关于",
@@ -1747,7 +1580,6 @@ const ZH_CN: UiStrings = UiStrings {
     flash_backup_required: "刷写前需要已验证的完整备份。",
     action_select_backup: "选择现有备份",
     action_cancel: "取消",
-    action_select_in_flash: "在刷写中选择",
     label_verify_only: "仅校验（回读而不写入）",
     label_erase_all: "写入前擦除整个闪存",
     label_verify_after_write: "写入后校验 SHA-256",
@@ -1756,16 +1588,12 @@ const ZH_CN: UiStrings = UiStrings {
     backup_scope_full: "完整闪存",
     backup_scope_partitions: "引导程序 + 分区表 (64 KB)",
     backup_scope_app0: "app0 槽位 (最大 6 MB)",
-    filter_all_chips: "全部芯片",
-    filter_placeholder: "筛选...",
     nav_corpus: "语料测试",
 };
 
 const ZH_TW: UiStrings = UiStrings {
     nav_flash: "刷寫",
     nav_backup: "備份",
-    nav_devices: "裝置",
-    nav_firmwares: "韌體庫",
     nav_debug: "修復與除錯",
     nav_settings: "設定",
     nav_about: "關於",
@@ -1797,7 +1625,6 @@ const ZH_TW: UiStrings = UiStrings {
     flash_backup_required: "刷寫前需要已驗證的完整備份。",
     action_select_backup: "選擇現有備份",
     action_cancel: "取消",
-    action_select_in_flash: "於刷寫中選取",
     label_verify_only: "僅驗證（回讀不寫入）",
     label_erase_all: "寫入前抹除整個快閃記憶體",
     label_verify_after_write: "寫入後驗證 SHA-256",
@@ -1806,16 +1633,12 @@ const ZH_TW: UiStrings = UiStrings {
     backup_scope_full: "完整快閃記憶體",
     backup_scope_partitions: "開機載入器 + 分區 (64 KB)",
     backup_scope_app0: "app0 插槽 (最多 6 MB)",
-    filter_all_chips: "所有晶片",
-    filter_placeholder: "篩選...",
     nav_corpus: "語料測試",
 };
 
 const KO: UiStrings = UiStrings {
     nav_flash: "플래시",
     nav_backup: "백업",
-    nav_devices: "기기",
-    nav_firmwares: "펌웨어",
     nav_debug: "복구 및 디버그",
     nav_settings: "설정",
     nav_about: "정보",
@@ -1847,7 +1670,6 @@ const KO: UiStrings = UiStrings {
     flash_backup_required: "플래시 전에 검증된 전체 백업이 필요합니다.",
     action_select_backup: "기존 백업 선택",
     action_cancel: "취소",
-    action_select_in_flash: "플래시에서 선택",
     label_verify_only: "검증만 (쓰기 없이 읽기 비교)",
     label_erase_all: "쓰기 전 전체 플래시 지우기",
     label_verify_after_write: "쓰기 후 SHA-256 검증",
@@ -1856,16 +1678,12 @@ const KO: UiStrings = UiStrings {
     backup_scope_full: "전체 플래시",
     backup_scope_partitions: "부트로더 + 파티션 (64 KB)",
     backup_scope_app0: "app0 슬롯 (최대 6 MB)",
-    filter_all_chips: "모든 칩",
-    filter_placeholder: "필터...",
     nav_corpus: "코퍼스 테스트",
 };
 
 const SV: UiStrings = UiStrings {
     nav_flash: "Flasha",
     nav_backup: "Säkerhetskopia",
-    nav_devices: "Enheter",
-    nav_firmwares: "Firmware",
     nav_debug: "Felsök och reparera",
     nav_settings: "Inställningar",
     nav_about: "Om",
@@ -1897,7 +1715,6 @@ const SV: UiStrings = UiStrings {
     flash_backup_required: "En verifierad fullständig säkerhetskopia krävs före flashning.",
     action_select_backup: "Välj befintlig säkerhetskopia",
     action_cancel: "Avbryt",
-    action_select_in_flash: "Välj i Flasha",
     label_verify_only: "Verifiera endast (läs tillbaka utan att skriva)",
     label_erase_all: "Radera hela flashen före skrivning",
     label_verify_after_write: "Verifiera SHA-256 efter skrivning",
@@ -1906,16 +1723,12 @@ const SV: UiStrings = UiStrings {
     backup_scope_full: "Hela flashen",
     backup_scope_partitions: "Bootloader + partitioner (64 KB)",
     backup_scope_app0: "app0-fack (upp till 6 MB)",
-    filter_all_chips: "Alla chip",
-    filter_placeholder: "Filtrera...",
     nav_corpus: "Korpustester",
 };
 
 const NO: UiStrings = UiStrings {
     nav_flash: "Flash",
     nav_backup: "Sikkerhetskopi",
-    nav_devices: "Enheter",
-    nav_firmwares: "Fastvare",
     nav_debug: "Feilsøk og reparer",
     nav_settings: "Innstillinger",
     nav_about: "Om",
@@ -1947,7 +1760,6 @@ const NO: UiStrings = UiStrings {
     flash_backup_required: "En verifisert full sikkerhetskopi kreves før flashing.",
     action_select_backup: "Velg eksisterende sikkerhetskopi",
     action_cancel: "Avbryt",
-    action_select_in_flash: "Velg i Flash",
     label_verify_only: "Kun verifiser (les tilbake uten skriving)",
     label_erase_all: "Slett hele flashen før skriving",
     label_verify_after_write: "Verifiser SHA-256 etter skriving",
@@ -1956,16 +1768,12 @@ const NO: UiStrings = UiStrings {
     backup_scope_full: "Hele flashen",
     backup_scope_partitions: "Bootloader + partisjoner (64 KB)",
     backup_scope_app0: "app0-spor (opptil 6 MB)",
-    filter_all_chips: "Alle brikker",
-    filter_placeholder: "Filtrer...",
     nav_corpus: "Korpustester",
 };
 
 const DA: UiStrings = UiStrings {
     nav_flash: "Flash",
     nav_backup: "Backup",
-    nav_devices: "Enheder",
-    nav_firmwares: "Firmware",
     nav_debug: "Fejlfinding og reparation",
     nav_settings: "Indstillinger",
     nav_about: "Om",
@@ -1997,7 +1805,6 @@ const DA: UiStrings = UiStrings {
     flash_backup_required: "En verificeret fuld sikkerhedskopi er påkrævet før flashing.",
     action_select_backup: "Vælg eksisterende sikkerhedskopi",
     action_cancel: "Annuller",
-    action_select_in_flash: "Vælg i Flash",
     label_verify_only: "Kun verificer (læs tilbage uden skrivning)",
     label_erase_all: "Slet hele flashen før skrivning",
     label_verify_after_write: "Verificer SHA-256 efter skrivning",
@@ -2006,16 +1813,12 @@ const DA: UiStrings = UiStrings {
     backup_scope_full: "Fuld flash",
     backup_scope_partitions: "Bootloader + partitioner (64 KB)",
     backup_scope_app0: "app0-plads (op til 6 MB)",
-    filter_all_chips: "Alle chips",
-    filter_placeholder: "Filtrer...",
     nav_corpus: "Korpustests",
 };
 
 const FI: UiStrings = UiStrings {
     nav_flash: "Flashaa",
     nav_backup: "Varmuuskopio",
-    nav_devices: "Laitteet",
-    nav_firmwares: "Laiteohjelmistot",
     nav_debug: "Korjaus ja vianmääritys",
     nav_settings: "Asetukset",
     nav_about: "Tietoja",
@@ -2047,7 +1850,6 @@ const FI: UiStrings = UiStrings {
     flash_backup_required: "Ennen kirjoitusta vaaditaan vahvistettu täysi varmuuskopio.",
     action_select_backup: "Valitse olemassa oleva varmuuskopio",
     action_cancel: "Peruuta",
-    action_select_in_flash: "Valitse flashaukseen",
     label_verify_only: "Vain tarkistus (luku ilman kirjoitusta)",
     label_erase_all: "Tyhjennä koko flash ennen kirjoitusta",
     label_verify_after_write: "Tarkista SHA-256 kirjoituksen jälkeen",
@@ -2056,16 +1858,12 @@ const FI: UiStrings = UiStrings {
     backup_scope_full: "Koko flash",
     backup_scope_partitions: "Käynnistyslatain + osiot (64 KB)",
     backup_scope_app0: "app0-paikka (enintään 6 MB)",
-    filter_all_chips: "Kaikki piirit",
-    filter_placeholder: "Suodata...",
     nav_corpus: "Korpustestit",
 };
 
 const IS: UiStrings = UiStrings {
     nav_flash: "Flasha",
     nav_backup: "Afrit",
-    nav_devices: "Tæki",
-    nav_firmwares: "Vélbúnaðarhugbúnaður",
     nav_debug: "Viðgerð og aflúsun",
     nav_settings: "Stillingar",
     nav_about: "Um",
@@ -2097,7 +1895,6 @@ const IS: UiStrings = UiStrings {
     flash_backup_required: "Staðfest heildarafrit er nauðsynlegt fyrir skrif.",
     action_select_backup: "Velja fyrirliggjandi afrit",
     action_cancel: "Hætta við",
-    action_select_in_flash: "Velja í Flash",
     label_verify_only: "Aðeins staðfesta (lesa án þess að skrifa)",
     label_erase_all: "Eyða öllu flash-minni fyrir skrif",
     label_verify_after_write: "Staðfesta SHA-256 eftir skrif",
@@ -2106,16 +1903,12 @@ const IS: UiStrings = UiStrings {
     backup_scope_full: "Fullt flash-minni",
     backup_scope_partitions: "Ræsiforrit + sneiðar (64 KB)",
     backup_scope_app0: "app0 hólf (allt að 6 MB)",
-    filter_all_chips: "Allar flögur",
-    filter_placeholder: "Sía...",
     nav_corpus: "Korpusprófanir",
 };
 
 const ET: UiStrings = UiStrings {
     nav_flash: "Välgu",
     nav_backup: "Varukoopia",
-    nav_devices: "Seadmed",
-    nav_firmwares: "Püsivara",
     nav_debug: "Parandus ja silumine",
     nav_settings: "Seaded",
     nav_about: "Teave",
@@ -2147,7 +1940,6 @@ const ET: UiStrings = UiStrings {
     flash_backup_required: "Enne kirjutamist on nõutav kinnitatud täielik varukoopia.",
     action_select_backup: "Vali olemasolev varukoopia",
     action_cancel: "Loobu",
-    action_select_in_flash: "Vali kirjutamiseks",
     label_verify_only: "Ainult kontrolli (lugemine ilma kirjutamiseta)",
     label_erase_all: "Kustuta kogu välkmälu enne kirjutamist",
     label_verify_after_write: "Kontrolli SHA-256 pärast kirjutamist",
@@ -2156,16 +1948,12 @@ const ET: UiStrings = UiStrings {
     backup_scope_full: "Täielik välkmälu",
     backup_scope_partitions: "Alglaadur + partitsioonid (64 KB)",
     backup_scope_app0: "app0 pesa (kuni 6 MB)",
-    filter_all_chips: "Kõik kiibid",
-    filter_placeholder: "Filtreeri...",
     nav_corpus: "Korpusetestid",
 };
 
 const LV: UiStrings = UiStrings {
     nav_flash: "Rakstīt",
     nav_backup: "Dublējums",
-    nav_devices: "Ierīces",
-    nav_firmwares: "Aparātprogrammatūra",
     nav_debug: "Labošana un atkļūdošana",
     nav_settings: "Iestatījumi",
     nav_about: "Par",
@@ -2197,7 +1985,6 @@ const LV: UiStrings = UiStrings {
     flash_backup_required: "Pirms rakstīšanas nepieciešama pārbaudīta pilna rezerves kopija.",
     action_select_backup: "Izvēlēties esošo rezerves kopiju",
     action_cancel: "Atcelt",
-    action_select_in_flash: "Izvēlēties rakstīšanai",
     label_verify_only: "Tikai pārbaudīt (lasīt bez rakstīšanas)",
     label_erase_all: "Dzēst visu flash atmiņu pirms rakstīšanas",
     label_verify_after_write: "Pārbaudīt SHA-256 pēc rakstīšanas",
@@ -2206,16 +1993,12 @@ const LV: UiStrings = UiStrings {
     backup_scope_full: "Pilna flash atmiņa",
     backup_scope_partitions: "Sāknētājs + partīcijas (64 KB)",
     backup_scope_app0: "app0 slots (līdz 6 MB)",
-    filter_all_chips: "Visi čipi",
-    filter_placeholder: "Filtrēt...",
     nav_corpus: "Korpusa testi",
 };
 
 const LT: UiStrings = UiStrings {
     nav_flash: "Įrašyti",
     nav_backup: "Kopija",
-    nav_devices: "Įrenginiai",
-    nav_firmwares: "Programinė įranga",
     nav_debug: "Taisymas ir derinimas",
     nav_settings: "Nustatymai",
     nav_about: "Apie",
@@ -2247,7 +2030,6 @@ const LT: UiStrings = UiStrings {
     flash_backup_required: "Prieš įrašant reikalinga patikrinta visa atsarginė kopija.",
     action_select_backup: "Pasirinkti esamą atsarginę kopiją",
     action_cancel: "Atšaukti",
-    action_select_in_flash: "Pasirinkti įrašymui",
     label_verify_only: "Tik patikrinti (skaityti be įrašymo)",
     label_erase_all: "Ištrinti visą flash atmintį prieš įrašymą",
     label_verify_after_write: "Patikrinti SHA-256 po įrašymo",
@@ -2256,16 +2038,12 @@ const LT: UiStrings = UiStrings {
     backup_scope_full: "Visa flash atmintis",
     backup_scope_partitions: "Įkrovos tvarkyklė + skirsniai (64 KB)",
     backup_scope_app0: "app0 lizdas (iki 6 MB)",
-    filter_all_chips: "Visi lustai",
-    filter_placeholder: "Filtruoti...",
     nav_corpus: "Korpuso testai",
 };
 
 const CA: UiStrings = UiStrings {
     nav_flash: "Flashejar",
     nav_backup: "Còpia",
-    nav_devices: "Dispositius",
-    nav_firmwares: "Firmwares",
     nav_debug: "Depuració i reparació",
     nav_settings: "Configuració",
     nav_about: "Quant a",
@@ -2297,7 +2075,6 @@ const CA: UiStrings = UiStrings {
     flash_backup_required: "Cal una còpia completa verificada abans de gravar.",
     action_select_backup: "Seleccionar còpia existent",
     action_cancel: "Cancel·la",
-    action_select_in_flash: "Selecciona a Flashejar",
     label_verify_only: "Només verifica (lectura sense escriptura)",
     label_erase_all: "Esborra tota la flash abans d'escriure",
     label_verify_after_write: "Verifica SHA-256 després d'escriure",
@@ -2306,16 +2083,12 @@ const CA: UiStrings = UiStrings {
     backup_scope_full: "Flash completa",
     backup_scope_partitions: "Gestor d'arrencada + particions (64 KB)",
     backup_scope_app0: "Ranura app0 (fins a 6 MB)",
-    filter_all_chips: "Tots els xips",
-    filter_placeholder: "Filtra...",
     nav_corpus: "Proves de corpus",
 };
 
 /// Supplemental localized table, filter, and diagnostic labels for native desktop views across all 44 locales.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExtraUiStrings {
-    pub clear_filters: &'static str,
-    pub no_matches: &'static str,
     pub col_segment: &'static str,
     pub col_offset: &'static str,
     pub col_file: &'static str,
@@ -2329,8 +2102,6 @@ pub struct ExtraUiStrings {
 }
 
 const EXTRA_EN: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Clear filters",
-    no_matches: "No entries match the active filter.",
     col_segment: "Segment",
     col_offset: "Offset",
     col_file: "File",
@@ -2408,8 +2179,6 @@ pub fn extra_strings(code: &str) -> &'static ExtraUiStrings {
 }
 
 const EXTRA_ES: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Limpiar filtros",
-    no_matches: "Ningún elemento coincide con el filtro.",
     col_segment: "Segmento",
     col_offset: "Desplazamiento",
     col_file: "Archivo",
@@ -2422,8 +2191,6 @@ const EXTRA_ES: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Nota: los glifos extendidos requieren fuentes del sistema.",
 };
 const EXTRA_FR: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Réinitialiser les filtres",
-    no_matches: "Aucun élément ne correspond au filtre.",
     col_segment: "Segment",
     col_offset: "Décalage",
     col_file: "Fichier",
@@ -2436,8 +2203,6 @@ const EXTRA_FR: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Note : les écritures étendues nécessitent des polices système.",
 };
 const EXTRA_DE: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Filter zurücksetzen",
-    no_matches: "Keine passenden Einträge gefunden.",
     col_segment: "Segment",
     col_offset: "Offset",
     col_file: "Datei",
@@ -2450,8 +2215,6 @@ const EXTRA_DE: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Hinweis: Erweiterte Schriften erfordern System-Fallback-Schriftarten.",
 };
 const EXTRA_IT: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Azzera filtri",
-    no_matches: "Nessun elemento corrisponde al filtro.",
     col_segment: "Segmento",
     col_offset: "Offset",
     col_file: "File",
@@ -2464,8 +2227,6 @@ const EXTRA_IT: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Nota: i caratteri estesi richiedono font di sistema.",
 };
 const EXTRA_PT: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Limpar filtros",
-    no_matches: "Nenhum item corresponde ao filtro.",
     col_segment: "Segmento",
     col_offset: "Deslocamento",
     col_file: "Arquivo",
@@ -2478,8 +2239,6 @@ const EXTRA_PT: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Nota: glifos estendidos exigem fontes do sistema.",
 };
 const EXTRA_NL: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Filters wissen",
-    no_matches: "Geen overeenkomstige items gevonden.",
     col_segment: "Segment",
     col_offset: "Offset",
     col_file: "Bestand",
@@ -2492,8 +2251,6 @@ const EXTRA_NL: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Opmerking: uitgebreide tekens vereisen systeemlettertypen.",
 };
 const EXTRA_PL: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Wyczyść filtry",
-    no_matches: "Brak pasujących wyników.",
     col_segment: "Segment",
     col_offset: "Offset",
     col_file: "Plik",
@@ -2506,8 +2263,6 @@ const EXTRA_PL: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Uwaga: rozszerzone znaki wymagają czcionek systemowych.",
 };
 const EXTRA_CS: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Vymazat filtry",
-    no_matches: "Žádné položky neodpovídají filtru.",
     col_segment: "Segment",
     col_offset: "Posun",
     col_file: "Soubor",
@@ -2520,8 +2275,6 @@ const EXTRA_CS: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Poznámka: rozšířená písma vyžadují systémová písma.",
 };
 const EXTRA_SK: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Vymazať filtre",
-    no_matches: "Žiadne položky nezodpovedajú filtru.",
     col_segment: "Segment",
     col_offset: "Posun",
     col_file: "Súbor",
@@ -2534,8 +2287,6 @@ const EXTRA_SK: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Poznámka: rozšírené písma vyžadujú systémové písma.",
 };
 const EXTRA_HU: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Szűrők törlése",
-    no_matches: "Nincs a szűrőnek megfelelő elem.",
     col_segment: "Szegmens",
     col_offset: "Eltolás",
     col_file: "Fájl",
@@ -2548,8 +2299,6 @@ const EXTRA_HU: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Megjegyzés: a bővített karakterekhez rendszerbetűtípus kell.",
 };
 const EXTRA_RO: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Șterge filtrele",
-    no_matches: "Niciun element nu corespunde filtrului.",
     col_segment: "Segment",
     col_offset: "Decalaj",
     col_file: "Fișier",
@@ -2562,8 +2311,6 @@ const EXTRA_RO: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Notă: caracterele extinse necesită fonturi de sistem.",
 };
 const EXTRA_BG: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Изчисти филтрите",
-    no_matches: "Няма съвпадащи елементи.",
     col_segment: "Сегмент",
     col_offset: "Отместване",
     col_file: "Файл",
@@ -2576,8 +2323,6 @@ const EXTRA_BG: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Забележка: разширените знаци изискват системни шрифтове.",
 };
 const EXTRA_HR: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Očisti filtre",
-    no_matches: "Nijedna stavka ne odgovara filtru.",
     col_segment: "Segment",
     col_offset: "Pomak",
     col_file: "Datoteka",
@@ -2590,8 +2335,6 @@ const EXTRA_HR: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Napomena: prošireno pismo zahtijeva sistemske fontove.",
 };
 const EXTRA_SR: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Obriši filtere",
-    no_matches: "Nijedna stavka ne odgovara filteru.",
     col_segment: "Segment",
     col_offset: "Pomak",
     col_file: "Datoteka",
@@ -2604,8 +2347,6 @@ const EXTRA_SR: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Napomena: proširena pisma zahtevaju sistemske fontove.",
 };
 const EXTRA_SL: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Počisti filtre",
-    no_matches: "Noben element ne ustreza filtru.",
     col_segment: "Segment",
     col_offset: "Odmik",
     col_file: "Datoteka",
@@ -2618,8 +2359,6 @@ const EXTRA_SL: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Opomba: razširjene pisave zahtevajo sistemske pisave.",
 };
 const EXTRA_UK: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Очистити фільтри",
-    no_matches: "Жоден елемент не відповідає фільтру.",
     col_segment: "Сегмент",
     col_offset: "Зсув",
     col_file: "Файл",
@@ -2632,8 +2371,6 @@ const EXTRA_UK: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Примітка: розширені символи потребують системних шрифтів.",
 };
 const EXTRA_RU: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Сбросить фильтры",
-    no_matches: "Ничего не найдено по фильтру.",
     col_segment: "Сегмент",
     col_offset: "Смещение",
     col_file: "Файл",
@@ -2646,8 +2383,6 @@ const EXTRA_RU: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Примечание: для расширенных шрифтов требуются системные шрифты.",
 };
 const EXTRA_BE: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Скінуць фільтры",
-    no_matches: "Нічога не знойдзена па фільтры.",
     col_segment: "Сегмент",
     col_offset: "Зрушэнне",
     col_file: "Файл",
@@ -2660,8 +2395,6 @@ const EXTRA_BE: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Заўвага: пашыраныя шрыфты патрабуюць сістэмных шрыфтоў.",
 };
 const EXTRA_EL: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Εκκαθάριση φίλτρων",
-    no_matches: "Δεν βρέθηκαν αντίστοιχες εγγραφές.",
     col_segment: "Τμήμα",
     col_offset: "Μετατόπιση",
     col_file: "Αρχείο",
@@ -2674,8 +2407,6 @@ const EXTRA_EL: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Σημείωση: οι εκτεταμένες γραφές απαιτούν γραμματοσειρές συστήματος.",
 };
 const EXTRA_TR: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Filtreleri temizle",
-    no_matches: "Filtreyle eşleşen öğe yok.",
     col_segment: "Bölüm",
     col_offset: "Ofset",
     col_file: "Dosya",
@@ -2688,8 +2419,6 @@ const EXTRA_TR: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Not: Genişletilmiş karakterler için sistem yazı tipleri gerekir.",
 };
 const EXTRA_AR: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "مسح عوامل التصفية",
-    no_matches: "لا توجد عناصر مطابقة لعامل التصفية.",
     col_segment: "المقطع",
     col_offset: "الإزاحة",
     col_file: "الملف",
@@ -2702,8 +2431,6 @@ const EXTRA_AR: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "ملاحظة: تتطلب المحارف الموسعة خطوط النظام.",
 };
 const EXTRA_HE: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "נקה מסננים",
-    no_matches: "לא נמצאו פריטים תואמים.",
     col_segment: "מקטע",
     col_offset: "היסט",
     col_file: "קובץ",
@@ -2716,8 +2443,6 @@ const EXTRA_HE: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "הערה: גופנים מורחבים דורשים גופני מערכת.",
 };
 const EXTRA_FA: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "پاک کردن فیلترها",
-    no_matches: "موردی با فیلتر مطابقت ندارد.",
     col_segment: "بخش",
     col_offset: "آفست",
     col_file: "فایل",
@@ -2730,8 +2455,6 @@ const EXTRA_FA: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "نکته: نویسه‌های گسترده به فونت‌های سیستم نیاز دارند.",
 };
 const EXTRA_HI: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "फ़िल्टर साफ़ करें",
-    no_matches: "सक्रिय फ़िल्टर से कोई मेल नहीं मिला।",
     col_segment: "सेगमेंट",
     col_offset: "ऑफ़सेट",
     col_file: "फ़ाइल",
@@ -2744,8 +2467,6 @@ const EXTRA_HI: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "नोट: विस्तारित लिपि के लिए सिस्टम फ़ॉन्ट आवश्यक हैं।",
 };
 const EXTRA_BN: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "ফিল্টার মুছুন",
-    no_matches: "সক্রিয় ফিল্টারের সাথে কোনো মিল নেই।",
     col_segment: "সেগমেন্ট",
     col_offset: "অফসেট",
     col_file: "ফাইল",
@@ -2758,8 +2479,6 @@ const EXTRA_BN: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "দ্রষ্টব্য: বর্ধিত অক্ষরের জন্য সিস্টেম ফন্ট প্রয়োজন।",
 };
 const EXTRA_TH: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "ล้างตัวกรอง",
-    no_matches: "ไม่พบรายการที่ตรงกับตัวกรอง",
     col_segment: "เซกเมนต์",
     col_offset: "ออฟเซต",
     col_file: "ไฟล์",
@@ -2772,8 +2491,6 @@ const EXTRA_TH: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "หมายเหตุ: อักขระขยายต้องใช้ฟอนต์ของระบบ",
 };
 const EXTRA_VI: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Xóa bộ lọc",
-    no_matches: "Không có mục nào khớp bộ lọc.",
     col_segment: "Phân đoạn",
     col_offset: "Địa chỉ",
     col_file: "Tệp",
@@ -2786,8 +2503,6 @@ const EXTRA_VI: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Lưu ý: Chữ viết mở rộng cần phông chữ hệ thống.",
 };
 const EXTRA_ID: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Hapus filter",
-    no_matches: "Tidak ada item yang cocok.",
     col_segment: "Segmen",
     col_offset: "Offset",
     col_file: "Berkas",
@@ -2800,8 +2515,6 @@ const EXTRA_ID: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Catatan: Glif aksara tambahan memerlukan font sistem.",
 };
 const EXTRA_MS: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Kosongkan penapis",
-    no_matches: "Tiada item sepadan dengan penapis.",
     col_segment: "Segmen",
     col_offset: "Ofset",
     col_file: "Fail",
@@ -2814,8 +2527,6 @@ const EXTRA_MS: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Nota: Glif skrip lanjutan memerlukan fon sistem.",
 };
 const EXTRA_FIL: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "I-clear ang mga filter",
-    no_matches: "Walang tumugmang entry.",
     col_segment: "Segment",
     col_offset: "Offset",
     col_file: "File",
@@ -2828,8 +2539,6 @@ const EXTRA_FIL: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Tandaan: Nangangailangan ng system font ang mga dagdag na karakter.",
 };
 const EXTRA_ZH_CN: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "清除筛选",
-    no_matches: "没有符合当前筛选条件的结果。",
     col_segment: "分区段",
     col_offset: "偏移量",
     col_file: "文件",
@@ -2842,8 +2551,6 @@ const EXTRA_ZH_CN: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "注意：扩展字符需要系统备用字体。",
 };
 const EXTRA_ZH_TW: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "清除篩選",
-    no_matches: "沒有符合目前篩選條件的項目。",
     col_segment: "區段",
     col_offset: "位移",
     col_file: "檔案",
@@ -2856,8 +2563,6 @@ const EXTRA_ZH_TW: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "注意：擴充字元需要系統備用字型。",
 };
 const EXTRA_JA: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "フィルターをクリア",
-    no_matches: "一致する項目がありません。",
     col_segment: "セグメント",
     col_offset: "オフセット",
     col_file: "ファイル",
@@ -2870,8 +2575,6 @@ const EXTRA_JA: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "注: 拡張文字にはシステムフォントが必要です。",
 };
 const EXTRA_KO: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "필터 지우기",
-    no_matches: "일치하는 항목이 없습니다.",
     col_segment: "세그먼트",
     col_offset: "오프셋",
     col_file: "파일",
@@ -2884,8 +2587,6 @@ const EXTRA_KO: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "참고: 확장 문자는 시스템 대체 글꼴이 필요합니다.",
 };
 const EXTRA_SV: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Rensa filter",
-    no_matches: "Inga poster matchar filtret.",
     col_segment: "Segment",
     col_offset: "Offset",
     col_file: "Fil",
@@ -2898,8 +2599,6 @@ const EXTRA_SV: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Obs: Utökade tecken kräver systemtypsnitt.",
 };
 const EXTRA_NO: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Tøm filtre",
-    no_matches: "Ingen oppføringer samsvarer med filteret.",
     col_segment: "Segment",
     col_offset: "Forskyvning",
     col_file: "Fil",
@@ -2912,8 +2611,6 @@ const EXTRA_NO: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Merk: Utvidede tegn krever systemfonter.",
 };
 const EXTRA_DA: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Ryd filtre",
-    no_matches: "Ingen poster matcher filteret.",
     col_segment: "Segment",
     col_offset: "Forskydning",
     col_file: "Fil",
@@ -2926,8 +2623,6 @@ const EXTRA_DA: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Bemærk: Udvidede tegn kræver systemskrifttyper.",
 };
 const EXTRA_FI: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Tyhjennä suodattimet",
-    no_matches: "Suodattimeen sopivia kohteita ei löytynyt.",
     col_segment: "Segmentti",
     col_offset: "Siirtymä",
     col_file: "Tiedosto",
@@ -2940,8 +2635,6 @@ const EXTRA_FI: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Huom: laajennetut merkit vaativat järjestelmäfontteja.",
 };
 const EXTRA_IS: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Hreinsa síur",
-    no_matches: "Engar færslur passa við síuna.",
     col_segment: "Hluti",
     col_offset: "Hliðrun",
     col_file: "Skrá",
@@ -2954,8 +2647,6 @@ const EXTRA_IS: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Ath: aukin tákn krefjast kerfisleturs.",
 };
 const EXTRA_ET: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Tühjenda filtrid",
-    no_matches: "Ühtegi sobivat kirjet ei leitud.",
     col_segment: "Segment",
     col_offset: "Nihe",
     col_file: "Fail",
@@ -2968,8 +2659,6 @@ const EXTRA_ET: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Märkus: laiendatud kirjad vajavad süsteemifonte.",
 };
 const EXTRA_LV: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Notīrīt filtrus",
-    no_matches: "Neviena vienība neatbilst filtram.",
     col_segment: "Segments",
     col_offset: "Nobīde",
     col_file: "Fails",
@@ -2982,8 +2671,6 @@ const EXTRA_LV: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Piezīme: paplašinātām zīmēm nepieciešami sistēmas fonti.",
 };
 const EXTRA_LT: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Išvalyti filtrus",
-    no_matches: "Pagal filtrą nieko nerasta.",
     col_segment: "Segmentas",
     col_offset: "Poslinkis",
     col_file: "Failas",
@@ -2996,8 +2683,6 @@ const EXTRA_LT: ExtraUiStrings = ExtraUiStrings {
     note_extended_fonts: "Pastaba: išplėstiniams rašmenims reikia sistemos šriftų.",
 };
 const EXTRA_CA: ExtraUiStrings = ExtraUiStrings {
-    clear_filters: "Neteja els filtres",
-    no_matches: "Cap element coincideix amb el filtre.",
     col_segment: "Segment",
     col_offset: "Desplaçament",
     col_file: "Fitxer",
@@ -3236,24 +2921,8 @@ mod tests {
                 s.theme_dark, EN.theme_dark,
                 "theme_dark untranslated for {code}"
             );
-            assert_ne!(
-                s.filter_all_chips, EN.filter_all_chips,
-                "filter_all_chips untranslated for {code}"
-            );
-            assert_ne!(
-                s.filter_placeholder, EN.filter_placeholder,
-                "filter_placeholder untranslated for {code}"
-            );
 
             let extra = extra_strings(code);
-            assert_ne!(
-                extra.clear_filters, EXTRA_EN.clear_filters,
-                "clear_filters untranslated for {code}"
-            );
-            assert_ne!(
-                extra.no_matches, EXTRA_EN.no_matches,
-                "no_matches untranslated for {code}"
-            );
             assert_ne!(
                 extra.col_purpose, EXTRA_EN.col_purpose,
                 "col_purpose untranslated for {code}"
