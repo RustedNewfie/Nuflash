@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Nuflash - E-Ink Reader Firmware Flasher
+GenericName=Firmware Flasher
+Comment=Back up, flash and repair firmware on ESP32 e-ink readers
+Exec=nuflash %F
+Icon=io.github.rustednewfie.nuflash
+Terminal=false
+Categories=Utility;Development;
+StartupNotify=true
+StartupWMClass=io.github.rustednewfie.nuflash

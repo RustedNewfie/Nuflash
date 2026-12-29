@@ -2,14 +2,16 @@
 set -euo pipefail
 
 # Build macOS .app bundle (in a temporary staging dir) and .dmg installer for Nuflash.
-# Usage: ./scripts/build-macos-dmg.sh [arm64|x86_64] [--skip-build]
+# Usage: ./scripts/build-macos-dmg.sh [arm64|x86_64|universal] [--skip-build]
+# universal lipo-joins the arm64 + x86_64 release binaries (both must exist
+# with --skip-build; without it both targets are built first).
 
 ARCH="${1:-arm64}"
 SKIP_BUILD=0
 if [[ "${2:-}" == "--skip-build" ]]; then
   SKIP_BUILD=1
 elif [[ -n "${2:-}" ]]; then
-  echo "Error: Unknown flag '${2}'. Usage: $0 [arm64|x86_64] [--skip-build]" >&2
+  echo "Error: Unknown flag '${2}'. Usage: $0 [arm64|x86_64|universal] [--skip-build]" >&2
   exit 1
 fi
 APP_NAME="Nuflash"
@@ -36,8 +38,11 @@ case "$ARCH" in
   x86_64)
     TARGET="x86_64-apple-darwin"
     ;;
+  universal)
+    TARGET="universal-apple-darwin"
+    ;;
   *)
-    echo "Error: Invalid arch '$ARCH'. Usage: $0 [arm64|x86_64]" >&2
+    echo "Error: Invalid arch '$ARCH'. Usage: $0 [arm64|x86_64|universal]" >&2
     exit 1
     ;;
 esac
@@ -48,9 +53,26 @@ if [[ ! -f "assets/Nuflash.icns" ]]; then
 fi
 
 BIN_PATH="target/$TARGET/release/nuflash"
-if [[ "$SKIP_BUILD" -eq 0 ]]; then
+if [[ "$ARCH" == "universal" ]]; then
+  if [[ "$SKIP_BUILD" -eq 0 ]]; then
+    echo "Building $APP_NAME v$VERSION for aarch64-apple-darwin + x86_64-apple-darwin..."
+    cargo build --release --locked --target aarch64-apple-darwin -p nuflash-app
+    cargo build --release --locked --target x86_64-apple-darwin -p nuflash-app
+  fi
+  for slice in aarch64-apple-darwin x86_64-apple-darwin; do
+    if [[ ! -f "target/$slice/release/nuflash" ]]; then
+      echo "Error: universal DMG needs target/$slice/release/nuflash (build it first or drop --skip-build)." >&2
+      exit 1
+    fi
+  done
+  mkdir -p "target/$TARGET/release"
+  lipo -create \
+    "target/aarch64-apple-darwin/release/nuflash" \
+    "target/x86_64-apple-darwin/release/nuflash" \
+    -output "$BIN_PATH"
+elif [[ "$SKIP_BUILD" -eq 0 ]]; then
   echo "Building $APP_NAME v$VERSION for $TARGET..."
-  cargo build --release --target "$TARGET" -p nuflash-app
+  cargo build --release --locked --target "$TARGET" -p nuflash-app
 elif [[ ! -f "$BIN_PATH" ]]; then
   echo "Error: --skip-build requested, but $BIN_PATH does not exist." >&2
   exit 1
@@ -62,7 +84,7 @@ trap 'rm -rf "$STAGE_DIR"' EXIT
 APP_BUNDLE="$STAGE_DIR/$APP_NAME.app"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources" dist
 
-cp "target/$TARGET/release/nuflash" "$APP_BUNDLE/Contents/MacOS/nuflash"
+cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/nuflash"
 chmod +x "$APP_BUNDLE/Contents/MacOS/nuflash"
 cp "assets/Nuflash.icns" "$APP_BUNDLE/Contents/Resources/Nuflash.icns"
 
@@ -94,14 +116,76 @@ if [[ -n "${MACOS_SIGN_IDENTITY:-}" ]]; then
   codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$APP_BUNDLE"
   codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
 else
-  echo "Note: MACOS_SIGN_IDENTITY not set; producing unsigned beta bundle."
+  # Companion parity: ad-hoc sign so Gatekeeper shows the recoverable
+  # "Open Anyway" path instead of treating the app as damaged.
+  echo "Note: MACOS_SIGN_IDENTITY not set; ad-hoc signing bundle (not notarized)."
+  codesign --force --deep --sign - "$APP_BUNDLE"
+fi
+ln -s /Applications "$STAGE_DIR/Applications"
+if [[ -f "assets/dmg_background.png" ]]; then
+  mkdir -p "$STAGE_DIR/.background"
+  cp "assets/dmg_background.png" "$STAGE_DIR/.background/dmg_background.png"
 fi
 
 DMG_OUT="dist/nuflash-${VERSION}-${TARGET}.dmg"
-if ! hdiutil create -volname "$APP_NAME" -srcfolder "$APP_BUNDLE" -ov -format UDZO "$DMG_OUT"; then
-  echo "hdiutil busy; retrying once after brief pause..." >&2
-  sleep 2
-  hdiutil create -volname "$APP_NAME" -srcfolder "$APP_BUNDLE" -ov -format UDZO "$DMG_OUT"
+MOUNTED_DEV=""
+cleanup_mount() {
+  if [[ -n "${MOUNTED_DEV:-}" ]]; then
+    hdiutil detach "$MOUNTED_DEV" -force -quiet || true
+    MOUNTED_DEV=""
+  fi
+}
+trap 'cleanup_mount; rm -rf "$STAGE_DIR"' EXIT
+if [[ -f "assets/dmg_background.png" ]]; then
+  # Companion-parity styled DMG: background image, drag-to-Applications layout.
+  # RW image must live outside the staged srcfolder.
+  RW_DMG="dist/.nuflash-${VERSION}-${TARGET}-rw.$$.dmg"
+  hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE_DIR" -fs HFS+ -ov -format UDRW "$RW_DMG" >/dev/null
+  ATTACH_OUT="$(hdiutil attach -readwrite -noverify -noautoopen "$RW_DMG")"
+  MOUNTED_DEV="$(printf '%s\n' "$ATTACH_OUT" | awk '/^\/dev\// {print $1; exit}')"
+  MOUNT_DIR="$(printf '%s\n' "$ATTACH_OUT" | awk -F'\t' '/\/Volumes\// {print $NF; exit}')"
+  if [[ -n "$MOUNT_DIR" && -d "$MOUNT_DIR" ]]; then
+    VOL_NAME="$(basename "$MOUNT_DIR")"
+    VOL_NAME_AS="${VOL_NAME//\\/\\\\}"
+    VOL_NAME_AS="${VOL_NAME_AS//\"/\\\"}"
+    sleep 1
+    if ! osascript <<APPLESCRIPT
+tell application "Finder"
+  tell disk "${VOL_NAME_AS}"
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set the bounds of container window to {100, 100, 760, 568}
+    set viewOptions to the icon view options of container window
+    set arrangement of viewOptions to not arranged
+    set icon size of viewOptions to 128
+    set text size of viewOptions to 12
+    set background picture of viewOptions to file ".background:dmg_background.png"
+    set position of item "Nuflash.app" of container window to {176, 210}
+    set position of item "Applications" of container window to {484, 210}
+    close
+    open
+    update without registering applications
+    delay 1
+    close
+  end tell
+end tell
+APPLESCRIPT
+    then
+      echo "Warning: Finder DMG layout customization skipped (headless session?)." >&2
+    fi
+    sync
+  fi
+  cleanup_mount
+  hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -ov -o "$DMG_OUT" >/dev/null
+  rm -f "$RW_DMG"
+else
+  if ! hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_OUT"; then
+    echo "hdiutil busy; retrying once after brief pause..." >&2
+    sleep 2
+    hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_OUT"
+  fi
 fi
 
 if [[ -n "${MACOS_SIGN_IDENTITY:-}" ]]; then

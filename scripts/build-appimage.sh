@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Build the Linux AppImage for the host architecture (companion parity).
+# Usage: bash scripts/build-appimage.sh [--arch x86_64|aarch64] [--skip-build]
+#   --skip-build reuses target/release/nuflash (CI builds it once for the
+#   tar.gz + AppImage pair).
+
+cd "$(dirname "$0")/.."
+
+arch="$(uname -m)"
+skip_build=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --arch)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        echo "ERROR: --arch requires a value (x86_64 or aarch64)" >&2
+        exit 1
+      fi
+      arch="$2"
+      shift 2
+      ;;
+    --skip-build)
+      skip_build=1
+      shift
+      ;;
+    *)
+      echo "ERROR: Unknown argument: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+# Pinned appimagetool digests, same pins as Nuflow/Nufolio/Nuframe.
+case "$arch" in
+  x86_64)
+    appimagetool_sha256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+    ;;
+  aarch64)
+    appimagetool_sha256="f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158"
+    ;;
+  *) echo "ERROR: Unsupported Linux arch: $arch" >&2; exit 1 ;;
+esac
+
+host_arch="$(uname -m)"
+if [[ "$host_arch" != "$arch" ]]; then
+  echo "ERROR: Requested --arch '$arch' does not match host architecture '$host_arch'; cross-compilation is not configured." >&2
+  exit 1
+fi
+
+appimagetool_version="1.9.1"
+version="$(bash scripts/get-version.sh)"
+if [[ "$skip_build" -eq 0 ]]; then
+  cargo build --locked --release -p nuflash-app
+elif [[ ! -f target/release/nuflash ]]; then
+  echo "ERROR: --skip-build requested, but target/release/nuflash does not exist." >&2
+  exit 1
+fi
+
+appdir="target/AppDir"
+out_appimage="dist/nuflash-${version}-${arch}-unknown-linux-gnu.AppImage"
+rm -rf "$appdir" "$out_appimage"
+mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/512x512/apps" "$appdir/usr/share/metainfo" dist
+
+cp target/release/nuflash "$appdir/usr/bin/nuflash"
+cp installer/linux/io.github.rustednewfie.nuflash.desktop "$appdir/usr/share/applications/"
+cp installer/linux/io.github.rustednewfie.nuflash.metainfo.xml "$appdir/usr/share/metainfo/"
+cp assets/icon.png "$appdir/usr/share/icons/hicolor/512x512/apps/io.github.rustednewfie.nuflash.png"
+ln -sf usr/share/applications/io.github.rustednewfie.nuflash.desktop "$appdir/"
+ln -sf usr/share/icons/hicolor/512x512/apps/io.github.rustednewfie.nuflash.png "$appdir/io.github.rustednewfie.nuflash.png"
+
+cat > "$appdir/AppRun" <<'EOF'
+#!/usr/bin/env bash
+HERE="$(dirname "$(readlink -f "${0}")")"
+exec "$HERE/usr/bin/nuflash" "$@"
+EOF
+chmod +x "$appdir/AppRun"
+
+if command -v appimagetool >/dev/null 2>&1; then
+  ARCH="$arch" appimagetool "$appdir" "$out_appimage"
+else
+  # Download pinned official appimagetool release and verify SHA-256 before execution
+  tool_url="https://github.com/AppImage/appimagetool/releases/download/${appimagetool_version}/appimagetool-${arch}.AppImage"
+  tool_bin="target/appimagetool-${appimagetool_version}-${arch}.AppImage"
+  tool_tmp="${tool_bin}.tmp"
+  if [[ ! -f "$tool_bin" ]]; then
+    curl -fsSL "$tool_url" -o "$tool_tmp"
+    if ! echo "${appimagetool_sha256}  ${tool_tmp}" | sha256sum -c -; then
+      rm -f "$tool_tmp"
+      echo "ERROR: SHA-256 verification failed for ${tool_url}" >&2
+      exit 1
+    fi
+    mv "$tool_tmp" "$tool_bin"
+  elif ! echo "${appimagetool_sha256}  ${tool_bin}" | sha256sum -c -; then
+    rm -f "$tool_bin"
+    echo "ERROR: Cached ${tool_bin} failed SHA-256 verification and was removed" >&2
+    exit 1
+  fi
+  chmod +x "$tool_bin"
+  ARCH="$arch" "$tool_bin" --appimage-extract-and-run "$appdir" "$out_appimage"
+fi
+
+echo "Created $out_appimage"
