@@ -9,10 +9,14 @@ use nuflash_catalog::{
 use nuflash_core::image::{
     verify_esp_image_integrity, verify_image_chip, verify_merged_flash_image,
 };
+#[cfg(feature = "espflash-backend")]
+use nuflash_core::sha256_hex;
 use nuflash_core::{validate_flash_plan, BaudRate, ChipFamily, APP_VERSION};
 #[cfg(feature = "espflash-backend")]
-use nuflash_esp::{backup_device_readonly, identify_device, DeviceIdentity, EspflashTransport};
-use nuflash_esp::{list_serial_ports, DetectedPort, FlashEvent, FlashStage};
+use nuflash_esp::{
+    backup_device_readonly, identify_device, spawn_flash_worker, DeviceIdentity, EspflashTransport,
+};
+use nuflash_esp::{list_serial_ports, BackupProof, DetectedPort, FlashEvent, FlashStage};
 use nuflash_i18n::{
     extra_strings, is_rtl, language_native_name, requires_extended_font_fallback, strings,
     UiStrings, SUPPORTED_LANGUAGES,
@@ -126,6 +130,8 @@ const REFERENCE_PARTITION_MAP: [(&str, &str, &str, &str, &str); 7] = [
     ),
 ];
 
+type IdentityResult = Result<(String, Option<BackupProof>), String>;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ProgressOwner {
     Flash,
@@ -160,8 +166,10 @@ struct NuflashApp {
     status_line: String,
     active_rx: Option<Receiver<FlashEvent>>,
     active_validation_rx: Option<Receiver<Result<String, String>>>,
-    identity_rx: Option<Receiver<Result<String, String>>>,
+    identity_rx: Option<Receiver<IdentityResult>>,
     identity_text: Option<String>,
+    backup_proof: Option<BackupProof>,
+    confirm_flash_open: bool,
     active_cancel: Option<Arc<AtomicBool>>,
     progress_owner: Option<ProgressOwner>,
     progress_percent: u8,
@@ -201,6 +209,8 @@ impl Default for NuflashApp {
             active_validation_rx: None,
             identity_rx: None,
             identity_text: None,
+            backup_proof: None,
+            confirm_flash_open: false,
             active_cancel: None,
             progress_owner: None,
             progress_percent: 0,
@@ -239,21 +249,26 @@ impl NuflashApp {
         self.accepted_risk
             && !self.is_busy()
             && self.selected_bin_path.is_some()
+            && self.backup_proof.is_some()
             && self.ports.get(self.selected_port_idx).is_some()
             && fw.supported_chips.contains(&device.chip)
-            && device.chip.supports_verified_hardware_flash()
+            && fw.layout_mode == LayoutMode::Merged0x0
     }
 
     fn flash_prerequisite_hint(&self) -> Option<&'static str> {
         let (Some(device), Some(fw)) = (self.current_reader(), self.current_firmware()) else {
             return Some("Select a valid reader and firmware profile.");
         };
-        if !device.chip.supports_verified_hardware_flash() {
-            return None; // Rendered prominently as chip-gated error banner.
-        }
         if !fw.supported_chips.contains(&device.chip) {
             return Some("Selected firmware does not support this chip family.");
         }
+        if fw.layout_mode != LayoutMode::Merged0x0 {
+            return Some(
+                "Split-segment presets are not flashable from the native UI yet;                  select a merged 0x0 image preset.",
+            );
+        }
+        // No backup proof: rendered as the localized backup-required note.
+        self.backup_proof.as_ref()?;
         if self.selected_bin_path.is_none() {
             return Some("Select a local firmware .bin file to enable flashing.");
         }
@@ -463,7 +478,7 @@ impl NuflashApp {
             .map_err(|e| e.to_string())?;
         validate_flash_plan(&plan).map_err(|e| e.to_string())?;
         Ok(format!(
-            "Validated merged {} ({file_len_u32} B) -> {} @ {} baud. Live espflash backend adapter pending toolchain verification.",
+            "Validated merged {} ({file_len_u32} B) -> {} @ {} baud.",
             path.display(),
             reader.name,
             baud_rate.as_u32()
@@ -546,7 +561,7 @@ impl NuflashApp {
         self.status_line = format!("Identifying device on {port} (read-only)...");
         thread::spawn(move || {
             let res = identify_device(&port, baud)
-                .map(|identity| format_identity(&identity))
+                .map(|identity| (format_identity(&identity), None))
                 .map_err(|err| err.to_string());
             let _ = tx.send(res);
         });
@@ -599,13 +614,24 @@ impl NuflashApp {
                 &cancel,
             )
             .map(|(probe, manifest)| {
-                format!(
-                    "Backup complete: {} ({} bytes, SHA-256 {}) from {} ({} MB flash). Manifest written alongside.",
-                    out_path.display(),
-                    manifest.length_bytes,
-                    manifest.sha256,
-                    probe.chip.as_str(),
-                    probe.flash_size_bytes / (1024 * 1024)
+                let proof = if start_offset == 0 && length.is_none() {
+                    Some(BackupProof {
+                        manifest: manifest.clone(),
+                        path: out_path.clone(),
+                    })
+                } else {
+                    None
+                };
+                (
+                    format!(
+                        "Backup complete: {} ({} bytes, SHA-256 {}) from {} ({} MB flash). Manifest written alongside.",
+                        out_path.display(),
+                        manifest.length_bytes,
+                        manifest.sha256,
+                        probe.chip.as_str(),
+                        probe.flash_size_bytes / (1024 * 1024)
+                    ),
+                    proof,
                 )
             })
             .map_err(|err| err.to_string());
@@ -618,6 +644,104 @@ impl NuflashApp {
         self.selected_backup_path = Some(out_path);
         self.status_line =
             "Live hardware transport is disabled in this build (espflash-backend feature off)."
+                .to_string();
+    }
+
+    fn select_existing_backup(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("Nuflash Backup", &["bin"])
+            .pick_file()
+        {
+            match BackupProof::load(&path) {
+                Ok(proof) => {
+                    self.status_line = format!(
+                        "Backup proof loaded: {} ({} , {} bytes, SHA-256 {}).                          It is re-verified against the device before flashing.",
+                        path.display(),
+                        proof.manifest.chip.as_str(),
+                        proof.manifest.length_bytes,
+                        proof.manifest.sha256
+                    );
+                    self.selected_backup_path = Some(path);
+                    self.backup_proof = Some(proof);
+                }
+                Err(err) => self.status_line = err.to_string(),
+            }
+        }
+    }
+
+    #[cfg(feature = "espflash-backend")]
+    fn start_flash(&mut self, reader: &'static ReaderProfile, fw: &'static FirmwareEntry) {
+        let (Some(port), Some(path), Some(proof)) = (
+            self.selected_port_name(),
+            self.selected_bin_path.clone(),
+            self.backup_proof.clone(),
+        ) else {
+            self.status_line =
+                "Flash requires a port, a firmware .bin and a verified full backup.".to_string();
+            return;
+        };
+        let bytes = match fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                self.status_line = format!("Cannot read {}: {err}", path.display());
+                return;
+            }
+        };
+        let opts = FlashPlanOptions {
+            erase_before_write: false,
+            verify_after_write: true,
+            repair_partitions: false,
+            user_accepted_risk: self.accepted_risk,
+            verify_only: false,
+            flash_mode: None,
+            flash_freq: None,
+        };
+        // Re-validate the exact bytes being flashed (merged image
+        // integrity + chip) before spawning the worker; the guarded
+        // state machine repeats every check against the probed device.
+        if let Err(err) = Self::validate_file_full(&path, reader, fw, self.baud_rate, opts) {
+            self.status_line = format!("Validation blocked flash: {err}");
+            return;
+        }
+        let Ok(file_len) = u32::try_from(bytes.len()) else {
+            self.status_line = "Firmware image exceeds u32 flash range.".to_string();
+            return;
+        };
+        let plan =
+            match build_flash_plan_with_options(reader, fw, self.baud_rate, &[file_len], opts) {
+                Ok(plan) => plan,
+                Err(err) => {
+                    self.status_line = err.to_string();
+                    return;
+                }
+            };
+        let expected_sha256 = sha256_hex(&bytes);
+        let (progress_tx, progress_rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.active_rx = Some(progress_rx);
+        self.active_cancel = Some(cancel.clone());
+        self.progress_owner = Some(ProgressOwner::Flash);
+        self.progress_percent = 0;
+        self.status_line = format!(
+            "Flashing {} to {} on {port} (backup-guarded, verify-after-write)...",
+            fw.name, reader.name
+        );
+        let segment = plan.segments[0].clone();
+        spawn_flash_worker(
+            EspflashTransport::new(),
+            port,
+            plan,
+            vec![(segment, bytes, Some(expected_sha256))],
+            Some(proof),
+            progress_tx,
+            cancel,
+        );
+    }
+
+    #[cfg(not(feature = "espflash-backend"))]
+    fn start_flash(&mut self, _reader: &'static ReaderProfile, _fw: &'static FirmwareEntry) {
+        self.status_line =
+            "Live hardware transport is disabled in this build (espflash-backend feature off);              flashing is simulated only."
                 .to_string();
     }
 
@@ -659,9 +783,12 @@ impl NuflashApp {
         if let Some(irx) = &self.identity_rx {
             while let Ok(res) = irx.try_recv() {
                 match res {
-                    Ok(msg) => {
+                    Ok((msg, proof)) => {
                         self.identity_text = Some(msg.clone());
                         self.status_line = msg;
+                        if proof.is_some() {
+                            self.backup_proof = proof;
+                        }
                     }
                     Err(msg) => self.status_line = msg,
                 }
@@ -810,6 +937,7 @@ impl eframe::App for NuflashApp {
                                         self.status_line =
                                             format!("Selected image: {}", path.display());
                                         self.selected_bin_path = Some(path);
+                                        self.start_async_validation(current_reader, current_fw);
                                     }
                                 }
                             });
@@ -848,21 +976,29 @@ impl eframe::App for NuflashApp {
                                 self.erase_before_write = false;
                                 self.repair_partitions = false;
                             }
+                            // Full erase / partition repair stay refused
+                            // in this phase; verify-after-write is
+                            // mandatory. Show the controls disabled so
+                            // the state is explicit, not hidden.
+                            self.erase_before_write = false;
+                            self.repair_partitions = false;
+                            self.verify_after_write = true;
                             ui.add_enabled(
-                                !self.verify_only,
+                                false,
                                 egui::Checkbox::new(
                                     &mut self.erase_before_write,
                                     t.label_erase_all,
                                 ),
                             );
-                            if ui
-                                .checkbox(&mut self.verify_after_write, t.label_verify_after_write)
-                                .changed()
-                            {
-                                self.save_prefs();
-                            }
                             ui.add_enabled(
-                                !self.verify_only,
+                                false,
+                                egui::Checkbox::new(
+                                    &mut self.verify_after_write,
+                                    t.label_verify_after_write,
+                                ),
+                            );
+                            ui.add_enabled(
+                                false,
                                 egui::Checkbox::new(
                                     &mut self.repair_partitions,
                                     t.label_repair_partitions,
@@ -891,18 +1027,27 @@ impl eframe::App for NuflashApp {
                                 }
                             });
 
-                        if !current_reader.chip.supports_verified_hardware_flash() {
-                            ui.colored_label(
-                                error_color(self.theme),
-                                format!(
-                                    "{} — {}",
-                                    current_reader.chip.as_str(),
-                                    t.error_chip_gated
-                                ),
-                            );
+                        ui.colored_label(error_color(self.theme), t.flash_unverified_note);
+                        if self.backup_proof.is_none() {
+                            ui.small(t.flash_backup_required);
                         } else if let Some(hint) = self.flash_prerequisite_hint() {
                             ui.small(hint);
                         }
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add_enabled(!busy, egui::Button::new(t.action_select_backup))
+                                .clicked()
+                            {
+                                self.select_existing_backup();
+                            }
+                            if let Some(proof) = &self.backup_proof {
+                                ui.small(format!(
+                                    "Backup: {} (SHA-256 {}…)",
+                                    proof.path.display(),
+                                    &proof.manifest.sha256[..12.min(proof.manifest.sha256.len())]
+                                ));
+                            }
+                        });
 
                         let enabled = self.can_initiate_flash();
                         ui.horizontal(|ui| {
@@ -910,7 +1055,7 @@ impl eframe::App for NuflashApp {
                                 .add_enabled(enabled, egui::Button::new(t.action_flash))
                                 .clicked()
                             {
-                                self.start_async_validation(current_reader, current_fw);
+                                self.confirm_flash_open = true;
                             }
                             if let Some(cancel) = &self.active_cancel {
                                 if ui.button(t.action_cancel).clicked() {
@@ -930,6 +1075,61 @@ impl eframe::App for NuflashApp {
                                         self.progress_percent
                                     )),
                             );
+                        }
+
+                        if self.confirm_flash_open {
+                            let mut open = true;
+                            let mut confirmed = false;
+                            let mut cancelled = false;
+                            egui::Window::new(t.flash_confirm_title)
+                                .collapsible(false)
+                                .resizable(false)
+                                .open(&mut open)
+                                .show(ctx, |ui| {
+                                    ui.colored_label(error_color(self.theme), t.warning_title);
+                                    ui.label(t.warning_body);
+                                    ui.label(t.flash_unverified_note);
+                                    ui.separator();
+                                    ui.monospace(format!(
+                                        "{} ({}, {} MB) @ {}",
+                                        current_reader.name,
+                                        current_reader.chip.as_str(),
+                                        current_reader.flash_size_mb,
+                                        self.ports
+                                            .get(self.selected_port_idx)
+                                            .map(|p| p.name.as_str())
+                                            .unwrap_or("—")
+                                    ));
+                                    ui.monospace(format!(
+                                        "{} -> merged @ 0x00000000, {} baud, verify-after-write",
+                                        current_fw.name,
+                                        self.baud_rate.as_u32()
+                                    ));
+                                    if let Some(path) = &self.selected_bin_path {
+                                        ui.monospace(format!("Image: {}", path.display()));
+                                    }
+                                    if let Some(proof) = &self.backup_proof {
+                                        ui.monospace(format!(
+                                            "Backup: {} (SHA-256 {})",
+                                            proof.path.display(),
+                                            proof.manifest.sha256
+                                        ));
+                                    }
+                                    ui.horizontal(|ui| {
+                                        if ui.button(t.action_flash).clicked() {
+                                            confirmed = true;
+                                        }
+                                        if ui.button(t.action_cancel).clicked() {
+                                            cancelled = true;
+                                        }
+                                    });
+                                });
+                            if confirmed {
+                                self.confirm_flash_open = false;
+                                self.start_flash(current_reader, current_fw);
+                            } else if !open || cancelled {
+                                self.confirm_flash_open = false;
+                            }
                         }
 
                         ui.separator();
@@ -1433,7 +1633,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn flash_button_requires_risk_acceptance_file_port_and_compatible_verified_chip() {
+    fn flash_button_requires_risk_backup_file_port_and_merged_preset() {
         let mut app = NuflashApp::default();
         assert!(!app.can_initiate_flash());
 
@@ -1442,12 +1642,36 @@ mod tests {
         assert!(!app.can_initiate_flash());
 
         app.selected_bin_path = Some(PathBuf::from("firmware.bin"));
+        // No backup proof yet: still disabled (default preset is split
+        // CrossPoint too).
+        assert!(!app.can_initiate_flash());
+        app.backup_proof = Some(BackupProof {
+            manifest: nuflash_core::BackupManifest {
+                device_id: "x4".into(),
+                chip: ChipFamily::Esp32C3,
+                start_offset: 0,
+                length_bytes: 16 * 1024 * 1024,
+                sha256: "0".repeat(64),
+                created_at_utc: "2026-12-29T00:00:00Z".parse().unwrap(),
+                nuflash_version: APP_VERSION.into(),
+                flash_size_bytes: Some(16 * 1024 * 1024),
+                jedec_id: None,
+            },
+            path: PathBuf::from("backup.bin"),
+        });
         app.ports.push(DetectedPort {
             name: "/dev/ttyACM0".into(),
             product: "ESP32-C3".into(),
             vid_pid: Some((0x303A, 0x1001)),
             likely_esp: true,
         });
+        // Split preset cannot flash from the UI yet.
+        assert!(!app.can_initiate_flash());
+        let crossink_idx = firmware_entries()
+            .iter()
+            .position(|f| f.id == "crossink")
+            .unwrap();
+        app.selected_firmware_idx = crossink_idx;
         assert!(app.can_initiate_flash());
 
         let s31_idx = reader_profiles()
@@ -1460,7 +1684,8 @@ mod tests {
             .unwrap();
         app.selected_device_idx = s31_idx;
         app.selected_firmware_idx = s31_fw;
-        assert!(!app.can_initiate_flash());
+        // ESP32-S31 is no longer gated; backup guardrail protects it.
+        assert!(app.can_initiate_flash());
     }
 
     #[test]

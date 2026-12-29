@@ -51,9 +51,11 @@ impl EspImageHeader {
     /// Returns the detected `ChipFamily` if `chip_id` maps to a supported MCU.
     pub fn detected_chip(&self) -> Option<ChipFamily> {
         match self.chip_id {
-            // Espressif ROM chip IDs: ESP32-C3 = 5, ESP32-S3 = 9.
+            // Espressif ROM chip IDs: ESP32-C3 = 5, ESP32-S3 = 9,
+            // ESP32-S31 = 32 (espflash 4.7 `Chip::id()`).
             5 => Some(ChipFamily::Esp32C3),
             9 => Some(ChipFamily::Esp32S3),
+            32 => Some(ChipFamily::Esp32S31),
             _ => None,
         }
     }
@@ -434,8 +436,8 @@ pub fn verify_merged_flash_image(
 
 /// Verify that an ESP-IDF image binary's embedded chip ID matches `expected_chip`.
 ///
-/// Note: `ChipFamily::Esp32S31` ROM chip ID verification is rejected conservatively
-/// until an official Espressif chip ID specification is validated against hardware.
+/// ESP32-S31 uses ROM chip ID 32 per espflash 4.7 `Chip::id()`; it is
+/// not yet confirmed against a physical S31 image.
 pub fn verify_image_chip(
     bytes: &[u8],
     expected_chip: ChipFamily,

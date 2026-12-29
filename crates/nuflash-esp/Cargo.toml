@@ -20,6 +20,7 @@ chrono.workspace = true
 serialport.workspace = true
 espflash = { workspace = true, optional = true }
 thiserror.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
