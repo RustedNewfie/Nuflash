@@ -5,6 +5,39 @@ set -euo pipefail
 # Usage: ./scripts/build-macos-dmg.sh [arm64|x86_64|universal] [--skip-build]
 # universal lipo-joins the arm64 + x86_64 release binaries (both must exist
 # with --skip-build; without it both targets are built first).
+# Logging is hybrid: by default only arch/signing and the final
+# path/size/SHA-256 line are printed, and tool chatter (including hdiutil
+# deprecation warnings) is suppressed; VERBOSE=1 shows everything.
+
+VERBOSE="${VERBOSE:-0}"
+export VERBOSE
+
+# Suppress tool output (incl. deprecation warnings) unless VERBOSE=1;
+# on failure the captured output is shown (minus deprecation warnings).
+run_quiet() {
+  if [[ "$VERBOSE" == "1" ]]; then
+    "$@"
+    return
+  fi
+  local log_file status
+  log_file="$(mktemp)"
+  if "$@" >"$log_file" 2>&1; then
+    rm -f "$log_file"
+  else
+    status=$?
+    grep -viE 'deprecat' "$log_file" >&2 || true
+    rm -f "$log_file"
+    return "$status"
+  fi
+}
+
+cargo_build() {
+  if [[ "$VERBOSE" == "1" ]]; then
+    cargo build --release --locked --target "$1" -p nuflash-app
+  else
+    cargo build --quiet --release --locked --target "$1" -p nuflash-app
+  fi
+}
 
 ARCH="${1:-arm64}"
 SKIP_BUILD=0
@@ -50,6 +83,17 @@ case "$ARCH" in
     ;;
 esac
 
+if [[ -n "${MACOS_SIGN_IDENTITY:-}" ]]; then
+  if [[ -n "${APPLE_NOTARY_PROFILE:-}" || ( -n "${APPLE_API_KEY_PATH:-}" && -n "${APPLE_API_KEY_ID:-}" && -n "${APPLE_API_ISSUER:-}" ) || ( -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWORD:-}" ) ]]; then
+    SIGNING="Developer ID + notarization"
+  else
+    SIGNING="Developer ID (not notarized)"
+  fi
+else
+  SIGNING="ad-hoc (not notarized)"
+fi
+echo "[$ASSET_LABEL] Nuflash v$VERSION ($TARGET), signing: $SIGNING"
+
 if [[ ! -f "assets/Nuflash.icns" ]]; then
   echo "Error: Missing assets/Nuflash.icns. Run ./scripts/generate-icns.sh on macOS first." >&2
   exit 1
@@ -58,9 +102,9 @@ fi
 BIN_PATH="target/$TARGET/release/nuflash"
 if [[ "$ARCH" == "universal" ]]; then
   if [[ "$SKIP_BUILD" -eq 0 ]]; then
-    echo "Building $APP_NAME v$VERSION for aarch64-apple-darwin + x86_64-apple-darwin..."
-    cargo build --release --locked --target aarch64-apple-darwin -p nuflash-app
-    cargo build --release --locked --target x86_64-apple-darwin -p nuflash-app
+    echo "[$ASSET_LABEL] Building aarch64-apple-darwin + x86_64-apple-darwin..."
+    cargo_build aarch64-apple-darwin
+    cargo_build x86_64-apple-darwin
   fi
   for slice in aarch64-apple-darwin x86_64-apple-darwin; do
     if [[ ! -f "target/$slice/release/nuflash" ]]; then
@@ -69,13 +113,13 @@ if [[ "$ARCH" == "universal" ]]; then
     fi
   done
   mkdir -p "target/$TARGET/release"
-  lipo -create \
+  run_quiet lipo -create \
     "target/aarch64-apple-darwin/release/nuflash" \
     "target/x86_64-apple-darwin/release/nuflash" \
     -output "$BIN_PATH"
 elif [[ "$SKIP_BUILD" -eq 0 ]]; then
-  echo "Building $APP_NAME v$VERSION for $TARGET..."
-  cargo build --release --locked --target "$TARGET" -p nuflash-app
+  echo "[$ASSET_LABEL] Building $TARGET..."
+  cargo_build "$TARGET"
 elif [[ ! -f "$BIN_PATH" ]]; then
   echo "Error: --skip-build requested, but $BIN_PATH does not exist." >&2
   exit 1
@@ -115,14 +159,16 @@ EOF
 
 # Optional Developer ID signing hook gated on CI secrets.
 if [[ -n "${MACOS_SIGN_IDENTITY:-}" ]]; then
-  echo "Signing $APP_BUNDLE with Developer ID..."
-  codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$APP_BUNDLE"
-  codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+  run_quiet codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$APP_BUNDLE"
+  if [[ "$VERBOSE" == "1" ]]; then
+    codesign --verify --deep --strict --verbose=2 "$APP_BUNDLE"
+  else
+    run_quiet codesign --verify --deep --strict "$APP_BUNDLE"
+  fi
 else
   # Companion parity: ad-hoc sign so Gatekeeper shows the recoverable
   # "Open Anyway" path instead of treating the app as damaged.
-  echo "Note: MACOS_SIGN_IDENTITY not set; ad-hoc signing bundle (not notarized)."
-  codesign --force --deep --sign - "$APP_BUNDLE"
+  run_quiet codesign --force --deep --sign - "$APP_BUNDLE"
 fi
 ln -s /Applications "$STAGE_DIR/Applications"
 if [[ -f "assets/dmg_background.png" ]]; then
@@ -135,7 +181,7 @@ DMG_OUT="dist/Nuflash-${VERSION}-${ASSET_LABEL}.dmg"
 MOUNTED_DEV=""
 cleanup_mount() {
   if [[ -n "${MOUNTED_DEV:-}" ]]; then
-    hdiutil detach "$MOUNTED_DEV" -force -quiet || true
+    run_quiet hdiutil detach "$MOUNTED_DEV" -force -quiet || true
     MOUNTED_DEV=""
   fi
 }
@@ -144,8 +190,22 @@ if [[ -f "assets/dmg_background.png" ]]; then
   # Companion-parity styled DMG: background image, drag-to-Applications layout.
   # RW image must live outside the staged srcfolder.
   RW_DMG="dist/.Nuflash-${VERSION}-${ASSET_LABEL}-rw.$$.dmg"
-  hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE_DIR" -fs HFS+ -ov -format UDRW "$RW_DMG" >/dev/null
-  ATTACH_OUT="$(hdiutil attach -readwrite -noverify -noautoopen "$RW_DMG")"
+  run_quiet hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE_DIR" -fs HFS+ -ov -format UDRW "$RW_DMG"
+  # attach output is parsed for device/mount point; keep it off the log
+  # unless VERBOSE=1, and drop deprecation warnings from stderr.
+  ATTACH_ERR="$(mktemp)"
+  ATTACH_STATUS=0
+  ATTACH_OUT="$(hdiutil attach -readwrite -noverify -noautoopen "$RW_DMG" 2>"$ATTACH_ERR")" || ATTACH_STATUS=$?
+  if [[ "$ATTACH_STATUS" -ne 0 ]]; then
+    grep -viE 'deprecat' "$ATTACH_ERR" >&2 || true
+    rm -f "$ATTACH_ERR"
+    exit "$ATTACH_STATUS"
+  fi
+  if [[ "$VERBOSE" == "1" ]]; then
+    printf '%s\n' "$ATTACH_OUT"
+    cat "$ATTACH_ERR" >&2
+  fi
+  rm -f "$ATTACH_ERR"
   MOUNTED_DEV="$(printf '%s\n' "$ATTACH_OUT" | awk '/^\/dev\// {print $1; exit}')"
   MOUNT_DIR="$(printf '%s\n' "$ATTACH_OUT" | awk -F'\t' '/\/Volumes\// {print $NF; exit}')"
   if [[ -n "$MOUNT_DIR" && -d "$MOUNT_DIR" ]]; then
@@ -153,7 +213,7 @@ if [[ -f "assets/dmg_background.png" ]]; then
     VOL_NAME_AS="${VOL_NAME//\\/\\\\}"
     VOL_NAME_AS="${VOL_NAME_AS//\"/\\\"}"
     sleep 1
-    if ! osascript <<APPLESCRIPT
+    if ! run_quiet osascript <<APPLESCRIPT
 tell application "Finder"
   tell disk "${VOL_NAME_AS}"
     open
@@ -182,33 +242,32 @@ APPLESCRIPT
     sync
   fi
   cleanup_mount
-  hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -ov -o "$DMG_OUT" >/dev/null
+  run_quiet hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -ov -o "$DMG_OUT"
   rm -f "$RW_DMG"
 else
-  if ! hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_OUT"; then
+  if ! run_quiet hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_OUT"; then
     echo "hdiutil busy; retrying once after brief pause..." >&2
     sleep 2
-    hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_OUT"
+    run_quiet hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE_DIR" -ov -format UDZO "$DMG_OUT"
   fi
 fi
 
 if [[ -n "${MACOS_SIGN_IDENTITY:-}" ]]; then
-  echo "Signing $DMG_OUT with Developer ID..."
-  codesign --force --timestamp --sign "$MACOS_SIGN_IDENTITY" "$DMG_OUT"
+  run_quiet codesign --force --timestamp --sign "$MACOS_SIGN_IDENTITY" "$DMG_OUT"
 fi
 
 # Optional notarization hook: prefer keychain profile or App Store Connect API key
 # so no app-specific password is exposed on the command line.
 NOTARIZED=0
 if [[ -n "${APPLE_NOTARY_PROFILE:-}" ]]; then
-  echo "Submitting $DMG_OUT for notarization via keychain profile..."
-  xcrun notarytool submit "$DMG_OUT" \
+  echo "[$ASSET_LABEL] Notarizing via keychain profile..."
+  run_quiet xcrun notarytool submit "$DMG_OUT" \
     --keychain-profile "$APPLE_NOTARY_PROFILE" \
     --wait
   NOTARIZED=1
 elif [[ -n "${APPLE_API_KEY_PATH:-}" && -n "${APPLE_API_KEY_ID:-}" && -n "${APPLE_API_ISSUER:-}" ]]; then
-  echo "Submitting $DMG_OUT for notarization via App Store Connect API key..."
-  xcrun notarytool submit "$DMG_OUT" \
+  echo "[$ASSET_LABEL] Notarizing via App Store Connect API key..."
+  run_quiet xcrun notarytool submit "$DMG_OUT" \
     --key "$APPLE_API_KEY_PATH" \
     --key-id "$APPLE_API_KEY_ID" \
     --issuer "$APPLE_API_ISSUER" \
@@ -216,7 +275,7 @@ elif [[ -n "${APPLE_API_KEY_PATH:-}" && -n "${APPLE_API_KEY_ID:-}" && -n "${APPL
   NOTARIZED=1
 elif [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWORD:-}" ]]; then
   echo "Warning: APPLE_APP_PASSWORD passed via argv; prefer APPLE_NOTARY_PROFILE or App Store Connect API key." >&2
-  xcrun notarytool submit "$DMG_OUT" \
+  run_quiet xcrun notarytool submit "$DMG_OUT" \
     --apple-id "$APPLE_ID" \
     --team-id "$APPLE_TEAM_ID" \
     --password "$APPLE_APP_PASSWORD" \
@@ -225,9 +284,22 @@ elif [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWOR
 fi
 
 if [[ "$NOTARIZED" -eq 1 ]]; then
-  xcrun stapler staple "$DMG_OUT"
-  xcrun stapler validate "$DMG_OUT"
-  spctl --assess --type open --context context:primary-signature --verbose "$DMG_OUT"
+  run_quiet xcrun stapler staple "$DMG_OUT"
+  run_quiet xcrun stapler validate "$DMG_OUT"
+  if [[ "$VERBOSE" == "1" ]]; then
+    spctl --assess --type open --context context:primary-signature --verbose "$DMG_OUT"
+  else
+    run_quiet spctl --assess --type open --context context:primary-signature "$DMG_OUT"
+  fi
 fi
 
-echo "Created $DMG_OUT"
+# Hybrid summary: path, size and SHA-256 (asset naming unchanged).
+DMG_SIZE="$(wc -c < "$DMG_OUT" | tr -d ' ')"
+if command -v shasum >/dev/null 2>&1; then
+  DMG_SHA256="$(shasum -a 256 "$DMG_OUT" | awk '{print $1}')"
+elif command -v sha256sum >/dev/null 2>&1; then
+  DMG_SHA256="$(sha256sum "$DMG_OUT" | awk '{print $1}')"
+else
+  DMG_SHA256="unavailable"
+fi
+echo "[$ASSET_LABEL] $DMG_OUT (${DMG_SIZE} bytes, sha256 $DMG_SHA256)"
