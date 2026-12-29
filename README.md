@@ -42,16 +42,16 @@ No public release has been published yet (`v0.0.1-beta` is the in-development ve
 
 | Platform | Asset |
 | :--- | :--- |
-| macOS (Apple Silicon + Intel) | `nuflash-0.0.1-beta-universal-apple-darwin.dmg` |
-| macOS (Apple Silicon) | `nuflash-0.0.1-beta-aarch64-apple-darwin.dmg` |
-| macOS (Intel) | `nuflash-0.0.1-beta-x86_64-apple-darwin.dmg` |
-| Windows 11/10 (x64, installer) | `nuflash-0.0.1-beta-x86_64-pc-windows-msvc-setup.exe` |
-| Windows 11/10 (x64, portable) | `nuflash-0.0.1-beta-x86_64-pc-windows-msvc.zip` |
-| Windows (ARM64, portable) | `nuflash-0.0.1-beta-aarch64-pc-windows-msvc.zip` |
-| Linux (x86_64, AppImage) | `nuflash-0.0.1-beta-x86_64-unknown-linux-gnu.AppImage` |
-| Linux (x86_64, tarball) | `nuflash-0.0.1-beta-x86_64-unknown-linux-gnu.tar.gz` |
-| Linux (aarch64, AppImage) | `nuflash-0.0.1-beta-aarch64-unknown-linux-gnu.AppImage` |
-| Linux (aarch64, tarball) | `nuflash-0.0.1-beta-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS (Apple Silicon + Intel) | `Nuflash-0.0.1-beta-universal.dmg` |
+| macOS (Apple Silicon) | `Nuflash-0.0.1-beta-apple-silicon.dmg` |
+| macOS (Intel) | `Nuflash-0.0.1-beta-intel.dmg` |
+| Windows 11/10 (x64, installer) | `Nuflash-0.0.1-beta-windows-x64-setup.exe` |
+| Windows 11/10 (x64, portable) | `Nuflash-0.0.1-beta-windows-x64-portable.zip` |
+| Windows (ARM64, portable) | `Nuflash-0.0.1-beta-windows-arm64-portable.zip` |
+| Linux (x86_64, AppImage) | `Nuflash-0.0.1-beta-linux-x86_64.AppImage` |
+| Linux (x86_64, tarball) | `Nuflash-0.0.1-beta-linux-x86_64.tar.gz` |
+| Linux (aarch64, AppImage) | `Nuflash-0.0.1-beta-linux-aarch64.AppImage` |
+| Linux (aarch64, tarball) | `Nuflash-0.0.1-beta-linux-aarch64.tar.gz` |
 | Checksums | `SHA256SUMS.txt` |
 
 ### macOS
@@ -64,7 +64,7 @@ Run the `-setup.exe` installer (Inno Setup) or unzip the portable archive anywhe
 
 ### Linux
 
-AppImage: `chmod +x nuflash-*.AppImage && ./nuflash-*.AppImage` (needs FUSE or `--appimage-extract-and-run`). Tarball: extract and run `./nuflash`. For serial-port access once hardware support lands, add your user to the `dialout`/`uucp` group or grant the device node with `sudo setfacl -m u:$USER:rw /dev/ttyACM0`.
+AppImage: `chmod +x Nuflash-*.AppImage && ./Nuflash-*.AppImage` (needs FUSE or `--appimage-extract-and-run`). Tarball: extract and run `./nuflash`. For serial-port access once hardware support lands, add your user to the `dialout`/`uucp` group or grant the device node with `sudo setfacl -m u:$USER:rw /dev/ttyACM0`.
 
 ## Requirements and building on macOS, Windows & Linux
 
@@ -93,14 +93,14 @@ DMGs are ad-hoc signed with the styled background (`assets/dmg_background.png`) 
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1 -RequireInstaller
 ```
 
-Produces the portable `dist\nuflash-0.0.1-beta-x86_64-pc-windows-msvc.zip` and the installer `dist\nuflash-0.0.1-beta-x86_64-pc-windows-msvc-setup.exe` (via `installer/windows/nuflash.iss`).
+Produces the portable `dist\Nuflash-0.0.1-beta-windows-x64-portable.zip` and the installer `dist\Nuflash-0.0.1-beta-windows-x64-setup.exe` (via `installer/windows/nuflash.iss`).
 
 ### Linux packaging
 
 - **System development libraries:** `libgtk-3-dev`, `libxkbcommon-dev`, `libudev-dev`, `pkg-config` (plus Wayland/X11/GL dev packages as in CI)
 
 ```sh
-bash scripts/build-appimage.sh   # dist/nuflash-0.0.1-beta-<arch>-unknown-linux-gnu.AppImage
+bash scripts/build-appimage.sh   # dist/Nuflash-0.0.1-beta-linux-<arch>.AppImage
 ```
 
 Uses the Freedesktop entry `installer/linux/io.github.rustednewfie.nuflash.desktop` and AppStream metadata `installer/linux/io.github.rustednewfie.nuflash.metainfo.xml`, with a SHA-256-pinned `appimagetool` (same pins as the companions).

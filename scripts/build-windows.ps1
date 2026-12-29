@@ -32,7 +32,7 @@ Copy-Item "target\release\nuflash.exe" "$stage\nuflash.exe"
 Copy-Item "LICENSE" "$stage\LICENSE.txt"
 Copy-Item "README.md" "$stage\README.md"
 
-$zipPath = "dist\nuflash-$Version-x86_64-pc-windows-msvc.zip"
+$zipPath = "dist\Nuflash-$Version-windows-x64-portable.zip"
 if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
 Compress-Archive -Path "$stage\*" -DestinationPath $zipPath
 Write-Host "Created $zipPath"

@@ -58,7 +58,7 @@ elif [[ ! -f target/release/nuflash ]]; then
 fi
 
 appdir="target/AppDir"
-out_appimage="dist/nuflash-${version}-${arch}-unknown-linux-gnu.AppImage"
+out_appimage="dist/Nuflash-${version}-linux-${arch}.AppImage"
 rm -rf "$appdir" "$out_appimage"
 mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/512x512/apps" "$appdir/usr/share/metainfo" dist
 

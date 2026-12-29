@@ -34,12 +34,15 @@ xml_escape() {
 case "$ARCH" in
   arm64)
     TARGET="aarch64-apple-darwin"
+    ASSET_LABEL="apple-silicon"
     ;;
   x86_64)
     TARGET="x86_64-apple-darwin"
+    ASSET_LABEL="intel"
     ;;
   universal)
     TARGET="universal-apple-darwin"
+    ASSET_LABEL="universal"
     ;;
   *)
     echo "Error: Invalid arch '$ARCH'. Usage: $0 [arm64|x86_64|universal]" >&2
@@ -127,7 +130,8 @@ if [[ -f "assets/dmg_background.png" ]]; then
   cp "assets/dmg_background.png" "$STAGE_DIR/.background/dmg_background.png"
 fi
 
-DMG_OUT="dist/nuflash-${VERSION}-${TARGET}.dmg"
+# Companion asset scheme: Nuflash-<version>-<apple-silicon|intel|universal>.dmg
+DMG_OUT="dist/Nuflash-${VERSION}-${ASSET_LABEL}.dmg"
 MOUNTED_DEV=""
 cleanup_mount() {
   if [[ -n "${MOUNTED_DEV:-}" ]]; then
@@ -139,7 +143,7 @@ trap 'cleanup_mount; rm -rf "$STAGE_DIR"' EXIT
 if [[ -f "assets/dmg_background.png" ]]; then
   # Companion-parity styled DMG: background image, drag-to-Applications layout.
   # RW image must live outside the staged srcfolder.
-  RW_DMG="dist/.nuflash-${VERSION}-${TARGET}-rw.$$.dmg"
+  RW_DMG="dist/.Nuflash-${VERSION}-${ASSET_LABEL}-rw.$$.dmg"
   hdiutil create -volname "$APP_NAME" -srcfolder "$STAGE_DIR" -fs HFS+ -ov -format UDRW "$RW_DMG" >/dev/null
   ATTACH_OUT="$(hdiutil attach -readwrite -noverify -noautoopen "$RW_DMG")"
   MOUNTED_DEV="$(printf '%s\n' "$ATTACH_OUT" | awk '/^\/dev\// {print $1; exit}')"
