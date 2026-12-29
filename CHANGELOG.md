@@ -3,6 +3,14 @@
 All notable changes to **Nuflash** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Workspace compiles again:** fixed ambiguous-integer score in `nuflash-esp::classify_esp_port`, removed `Deserialize` derives from `nuflash-catalog` static registry structs (`SegmentSpec`, `ReaderProfile`, `FirmwareEntry` — `&'static` slices cannot deserialize; `Serialize` kept), fixed two test assertions comparing `Result` values without `PartialEq`, resolved Clippy lints in `nuflash-core`/`nuflash-app` (including ones masked behind the first compile errors), added the missing Serbian `filter_placeholder` and Indonesian `action_flash` translations, and applied `cargo fmt` across the workspace.
+- **Reproducible builds:** committed `Cargo.lock`, CI now builds/tests with `--locked`, added `/target/` to `.gitignore`, and set the executable bit on `scripts/*.sh`.
+- **MSRV corrected 1.82 → 1.95** (the declared 1.82 floor was false; the resolved dependency graph requires at least 1.89): `rust-version` in `Cargo.toml`, the CI `msrv` job (`1.95.0`), README, USER_GUIDE, and SKILL.md.
+- Known remaining issues: two `nuflash-esp` tests fail on real logic bugs uncovered once the workspace compiled (`esp_rom_crc32_le` does not match the IEEE CRC-32 check vector; cancelled-worker progress reports 40% instead of preserving ≥75%) — fixing those is tracked separately and the tests were not weakened. `cargo audit` still reports vulnerabilities via `eframe 0.31` / `espflash 3.3`; upgrading those dependencies is tracked separately, so the CI `security-audit` job is expected to stay red until then.
+
 ## [0.0.1-beta] — 2026-12-29
 
 ### Added

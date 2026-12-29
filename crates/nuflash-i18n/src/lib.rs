@@ -1,10 +1,9 @@
 //! 44-language locale registry, UI strings, native names, tooltips, and RTL/font script helpers.
 
 pub const SUPPORTED_LANGUAGES: [&str; 44] = [
-    "en", "es", "fr", "de", "it", "pt", "nl", "pl", "cs", "sk", "hu", "ro",
-    "bg", "hr", "sr", "sl", "uk", "ru", "be", "el", "tr", "ar", "he", "fa",
-    "hi", "bn", "th", "vi", "id", "ms", "fil", "zh-CN", "zh-TW", "ja", "ko",
-    "sv", "no", "da", "fi", "is", "et", "lv", "lt", "ca",
+    "en", "es", "fr", "de", "it", "pt", "nl", "pl", "cs", "sk", "hu", "ro", "bg", "hr", "sr", "sl",
+    "uk", "ru", "be", "el", "tr", "ar", "he", "fa", "hi", "bn", "th", "vi", "id", "ms", "fil",
+    "zh-CN", "zh-TW", "ja", "ko", "sv", "no", "da", "fi", "is", "et", "lv", "lt", "ca",
 ];
 
 /// Native display names aligned with `src/i18n/languages.ts`.
@@ -335,7 +334,8 @@ const AR: UiStrings = UiStrings {
     nav_settings: "الإعدادات",
     nav_about: "حول",
     warning_title: "تحذير: قد يؤدي التثبيت إلى تعطيل الجهاز",
-    warning_body: "قد يؤدي تثبيت النظام إلى تعطيل القارئ نهائياً. أنشئ نسخة احتياطية أولاً وتابع على مسؤوليتك.",
+    warning_body:
+        "قد يؤدي تثبيت النظام إلى تعطيل القارئ نهائياً. أنشئ نسخة احتياطية أولاً وتابع على مسؤوليتك.",
     risk_acknowledge: "أفهم المخاطر وأتحمل كامل المسؤولية عن عملية التثبيت.",
     action_flash: "بدء التثبيت",
     action_backup: "بدء النسخ الاحتياطي",
@@ -862,7 +862,7 @@ const SR: UiStrings = UiStrings {
     backup_scope_partitions: "Bootloader + particije (64 KB)",
     backup_scope_app0: "Slot app0 (do 6 MB)",
     filter_all_chips: "Svi čipovi",
-    filter_placeholder: "Filter...",
+    filter_placeholder: "Filtriraj...",
     nav_corpus: "Testovi korpusa",
 };
 
@@ -1145,7 +1145,8 @@ const HE: UiStrings = UiStrings {
     nav_settings: "הגדרות",
     nav_about: "אודות",
     warning_title: "אזהרה: הצריבה עלולה להשבית את המכשיר",
-    warning_body: "צריבת קושחה עלולה להשבית את הקורא לצמיתות. בצע גיבוי מלא תחילה והמשך באחריותך הבלעדית.",
+    warning_body:
+        "צריבת קושחה עלולה להשבית את הקורא לצמיתות. בצע גיבוי מלא תחילה והמשך באחריותך הבלעדית.",
     risk_acknowledge: "אני מבין שהצריבה עלולה להשבית את המכשיר ולוקח אחריות מלאה.",
     action_flash: "צרוב קושחה",
     action_backup: "התחל גיבוי",
@@ -1235,7 +1236,8 @@ const HI: UiStrings = UiStrings {
     nav_settings: "सेटिंग्स",
     nav_about: "परिचय",
     warning_title: "चेतावनी: फ़्लैश करने से डिवाइस ख़राब हो सकता है",
-    warning_body: "फ़र्मवेयर लिखने से ई-रीडर स्थायी रूप से बंद हो सकता है। पहले पूरा बैकअप लें और अपनी ज़िम्मेदारी पर आगे बढ़ें।",
+    warning_body:
+        "फ़र्मवेयर लिखने से ई-रीडर स्थायी रूप से बंद हो सकता है। पहले पूरा बैकअप लें और अपनी ज़िम्मेदारी पर आगे बढ़ें।",
     risk_acknowledge: "मैं समझता हूँ कि फ़्लैश करने से डिवाइस ख़राब हो सकता है और पूरी ज़िम्मेदारी लेता हूँ।",
     action_flash: "फ़र्मवेयर फ़्लैश करें",
     action_backup: "बैकअप शुरू करें",
@@ -1280,7 +1282,8 @@ const BN: UiStrings = UiStrings {
     nav_settings: "সেটিংস",
     nav_about: "সম্পর্কে",
     warning_title: "সতর্কতা: ফ্ল্যাশ করলে ডিভাইস নষ্ট হতে পারে",
-    warning_body: "ফার্মওয়্যার লিখলে ই-রিডার স্থায়ীভাবে অকেজো হতে পারে। প্রথমে সম্পূর্ণ ব্যাকআপ নিন এবং নিজ দায়িত্বে এগিয়ে যান।",
+    warning_body:
+        "ফার্মওয়্যার লিখলে ই-রিডার স্থায়ীভাবে অকেজো হতে পারে। প্রথমে সম্পূর্ণ ব্যাকআপ নিন এবং নিজ দায়িত্বে এগিয়ে যান।",
     risk_acknowledge: "আমি ঝুঁকি বুঝি এবং সম্পূর্ণ দায়িত্ব গ্রহণ করছি।",
     action_flash: "ফার্মওয়্যার ফ্ল্যাশ করুন",
     action_backup: "ব্যাকআপ শুরু করুন",
@@ -1417,7 +1420,7 @@ const ID: UiStrings = UiStrings {
     warning_title: "Peringatan: Flash dapat merusak perangkat (brick)",
     warning_body: "Menulis firmware dapat merusak pembaca e-ink secara permanen. Buat cadangan penuh terlebih dahulu dan lanjutkan atas tanggung jawab Anda.",
     risk_acknowledge: "Saya memahami risiko kerusakan perangkat dan bertanggung jawab penuh.",
-    action_flash: "Flash Firmware",
+    action_flash: "Tulis Firmware",
     action_backup: "Mulai Cadangan",
     action_refresh_ports: "Segarkan Port",
     action_choose_file: "Pilih File .bin",
@@ -2177,55 +2180,611 @@ pub fn extra_strings(code: &str) -> &'static ExtraUiStrings {
     }
 }
 
-const EXTRA_ES: ExtraUiStrings = ExtraUiStrings { clear_filters: "Limpiar filtros", no_matches: "Ningún elemento coincide con el filtro.", col_segment: "Segmento", col_offset: "Desplazamiento", col_file: "Archivo", col_partition: "Partición", col_type: "Tipo", col_size: "Tamaño", col_purpose: "Propósito", segment_offset_preview: "Vista previa de segmentos:", reference_partition_map: "Mapa de particiones 16 MB de referencia (crosspointreader.com/debug)", note_extended_fonts: "Nota: los glifos extendidos requieren fuentes del sistema." };
-const EXTRA_FR: ExtraUiStrings = ExtraUiStrings { clear_filters: "Réinitialiser les filtres", no_matches: "Aucun élément ne correspond au filtre.", col_segment: "Segment", col_offset: "Décalage", col_file: "Fichier", col_partition: "Partition", col_type: "Type", col_size: "Taille", col_purpose: "Rôle", segment_offset_preview: "Aperçu des segments :", reference_partition_map: "Carte des partitions 16 Mo (crosspointreader.com/debug)", note_extended_fonts: "Note : les écritures étendues nécessitent des polices système." };
-const EXTRA_DE: ExtraUiStrings = ExtraUiStrings { clear_filters: "Filter zurücksetzen", no_matches: "Keine passenden Einträge gefunden.", col_segment: "Segment", col_offset: "Offset", col_file: "Datei", col_partition: "Partition", col_type: "Typ", col_size: "Größe", col_purpose: "Zweck", segment_offset_preview: "Segment-Offset-Vorschau:", reference_partition_map: "16-MB-Referenzpartitionstabelle (crosspointreader.com/debug)", note_extended_fonts: "Hinweis: Erweiterte Schriften erfordern System-Fallback-Schriftarten." };
-const EXTRA_IT: ExtraUiStrings = ExtraUiStrings { clear_filters: "Azzera filtri", no_matches: "Nessun elemento corrisponde al filtro.", col_segment: "Segmento", col_offset: "Offset", col_file: "File", col_partition: "Partizione", col_type: "Tipo", col_size: "Dimensione", col_purpose: "Scopo", segment_offset_preview: "Anteprima offset segmenti:", reference_partition_map: "Mappa partizioni di riferimento 16 MB (crosspointreader.com/debug)", note_extended_fonts: "Nota: i caratteri estesi richiedono font di sistema." };
-const EXTRA_PT: ExtraUiStrings = ExtraUiStrings { clear_filters: "Limpar filtros", no_matches: "Nenhum item corresponde ao filtro.", col_segment: "Segmento", col_offset: "Deslocamento", col_file: "Arquivo", col_partition: "Partição", col_type: "Tipo", col_size: "Tamanho", col_purpose: "Finalidade", segment_offset_preview: "Pré-visualização de segmentos:", reference_partition_map: "Mapa de partições de referência 16 MB (crosspointreader.com/debug)", note_extended_fonts: "Nota: glifos estendidos exigem fontes do sistema." };
-const EXTRA_NL: ExtraUiStrings = ExtraUiStrings { clear_filters: "Filters wissen", no_matches: "Geen overeenkomstige items gevonden.", col_segment: "Segment", col_offset: "Offset", col_file: "Bestand", col_partition: "Partitie", col_type: "Type", col_size: "Grootte", col_purpose: "Doel", segment_offset_preview: "Voorbeeld segmentoffsets:", reference_partition_map: "16 MB-referentiepartitiekaart (crosspointreader.com/debug)", note_extended_fonts: "Opmerking: uitgebreide tekens vereisen systeemlettertypen." };
-const EXTRA_PL: ExtraUiStrings = ExtraUiStrings { clear_filters: "Wyczyść filtry", no_matches: "Brak pasujących wyników.", col_segment: "Segment", col_offset: "Offset", col_file: "Plik", col_partition: "Partycja", col_type: "Typ", col_size: "Rozmiar", col_purpose: "Przeznaczenie", segment_offset_preview: "Podgląd offsetów segmentów:", reference_partition_map: "Referencyjna mapa partycji 16 MB (crosspointreader.com/debug)", note_extended_fonts: "Uwaga: rozszerzone znaki wymagają czcionek systemowych." };
-const EXTRA_CS: ExtraUiStrings = ExtraUiStrings { clear_filters: "Vymazat filtry", no_matches: "Žádné položky neodpovídají filtru.", col_segment: "Segment", col_offset: "Posun", col_file: "Soubor", col_partition: "Oddíl", col_type: "Typ", col_size: "Velikost", col_purpose: "Účel", segment_offset_preview: "Náhled posunů segmentů:", reference_partition_map: "Referenční mapa oddílů 16 MB (crosspointreader.com/debug)", note_extended_fonts: "Poznámka: rozšířená písma vyžadují systémová písma." };
-const EXTRA_SK: ExtraUiStrings = ExtraUiStrings { clear_filters: "Vymazať filtre", no_matches: "Žiadne položky nezodpovedajú filtru.", col_segment: "Segment", col_offset: "Posun", col_file: "Súbor", col_partition: "Oddiel", col_type: "Typ", col_size: "Veľkosť", col_purpose: "Účel", segment_offset_preview: "Náhľad posunov segmentov:", reference_partition_map: "Referenčná mapa oddielov 16 MB (crosspointreader.com/debug)", note_extended_fonts: "Poznámka: rozšírené písma vyžadujú systémové písma." };
-const EXTRA_HU: ExtraUiStrings = ExtraUiStrings { clear_filters: "Szűrők törlése", no_matches: "Nincs a szűrőnek megfelelő elem.", col_segment: "Szegmens", col_offset: "Eltolás", col_file: "Fájl", col_partition: "Partíció", col_type: "Típus", col_size: "Méret", col_purpose: "Cél", segment_offset_preview: "Szegmens-eltolási előnézet:", reference_partition_map: "16 MB-os referencia partíciós térkép (crosspointreader.com/debug)", note_extended_fonts: "Megjegyzés: a bővített karakterekhez rendszerbetűtípus kell." };
-const EXTRA_RO: ExtraUiStrings = ExtraUiStrings { clear_filters: "Șterge filtrele", no_matches: "Niciun element nu corespunde filtrului.", col_segment: "Segment", col_offset: "Decalaj", col_file: "Fișier", col_partition: "Partiție", col_type: "Tip", col_size: "Dimensiune", col_purpose: "Scop", segment_offset_preview: "Previzualizare decalaje segmente:", reference_partition_map: "Hartă de partiții 16 MB de referință (crosspointreader.com/debug)", note_extended_fonts: "Notă: caracterele extinse necesită fonturi de sistem." };
-const EXTRA_BG: ExtraUiStrings = ExtraUiStrings { clear_filters: "Изчисти филтрите", no_matches: "Няма съвпадащи елементи.", col_segment: "Сегмент", col_offset: "Отместване", col_file: "Файл", col_partition: "Дял", col_type: "Тип", col_size: "Размер", col_purpose: "Предназначение", segment_offset_preview: "Преглед на отместванията:", reference_partition_map: "Референтна 16 MB таблица с дялове (crosspointreader.com/debug)", note_extended_fonts: "Забележка: разширените знаци изискват системни шрифтове." };
-const EXTRA_HR: ExtraUiStrings = ExtraUiStrings { clear_filters: "Očisti filtre", no_matches: "Nijedna stavka ne odgovara filtru.", col_segment: "Segment", col_offset: "Pomak", col_file: "Datoteka", col_partition: "Particija", col_type: "Vrsta", col_size: "Veličina", col_purpose: "Namjena", segment_offset_preview: "Pregled pomaka segmenata:", reference_partition_map: "Referentna 16 MB karta particija (crosspointreader.com/debug)", note_extended_fonts: "Napomena: prošireno pismo zahtijeva sistemske fontove." };
-const EXTRA_SR: ExtraUiStrings = ExtraUiStrings { clear_filters: "Obriši filtere", no_matches: "Nijedna stavka ne odgovara filteru.", col_segment: "Segment", col_offset: "Pomak", col_file: "Datoteka", col_partition: "Particija", col_type: "Tip", col_size: "Veličina", col_purpose: "Namena", segment_offset_preview: "Pregled pomaka segmenata:", reference_partition_map: "Referentna 16 MB mapa particija (crosspointreader.com/debug)", note_extended_fonts: "Napomena: proširena pisma zahtevaju sistemske fontove." };
-const EXTRA_SL: ExtraUiStrings = ExtraUiStrings { clear_filters: "Počisti filtre", no_matches: "Noben element ne ustreza filtru.", col_segment: "Segment", col_offset: "Odmik", col_file: "Datoteka", col_partition: "Particija", col_type: "Vrsta", col_size: "Velikost", col_purpose: "Namen", segment_offset_preview: "Predogled odmikov segmentov:", reference_partition_map: "Referenčna 16 MB karta particij (crosspointreader.com/debug)", note_extended_fonts: "Opomba: razširjene pisave zahtevajo sistemske pisave." };
-const EXTRA_UK: ExtraUiStrings = ExtraUiStrings { clear_filters: "Очистити фільтри", no_matches: "Жоден елемент не відповідає фільтру.", col_segment: "Сегмент", col_offset: "Зсув", col_file: "Файл", col_partition: "Розділ", col_type: "Тип", col_size: "Розмір", col_purpose: "Призначення", segment_offset_preview: "Попередній перегляд зсувів:", reference_partition_map: "Еталонна карта розділів 16 МБ (crosspointreader.com/debug)", note_extended_fonts: "Примітка: розширені символи потребують системних шрифтів." };
-const EXTRA_RU: ExtraUiStrings = ExtraUiStrings { clear_filters: "Сбросить фильтры", no_matches: "Ничего не найдено по фильтру.", col_segment: "Сегмент", col_offset: "Смещение", col_file: "Файл", col_partition: "Раздел", col_type: "Тип", col_size: "Размер", col_purpose: "Назначение", segment_offset_preview: "Предпросмотр смещений сегментов:", reference_partition_map: "Эталонная карта разделов 16 МБ (crosspointreader.com/debug)", note_extended_fonts: "Примечание: для расширенных шрифтов требуются системные шрифты." };
-const EXTRA_BE: ExtraUiStrings = ExtraUiStrings { clear_filters: "Скінуць фільтры", no_matches: "Нічога не знойдзена па фільтры.", col_segment: "Сегмент", col_offset: "Зрушэнне", col_file: "Файл", col_partition: "Раздзел", col_type: "Тып", col_size: "Памер", col_purpose: "Прызначэнне", segment_offset_preview: "Перадпрагляд зрушэнняў:", reference_partition_map: "Эталонная карта раздзелаў 16 МБ (crosspointreader.com/debug)", note_extended_fonts: "Заўвага: пашыраныя шрыфты патрабуюць сістэмных шрыфтоў." };
-const EXTRA_EL: ExtraUiStrings = ExtraUiStrings { clear_filters: "Εκκαθάριση φίλτρων", no_matches: "Δεν βρέθηκαν αντίστοιχες εγγραφές.", col_segment: "Τμήμα", col_offset: "Μετατόπιση", col_file: "Αρχείο", col_partition: "Κατάτμηση", col_type: "Τύπος", col_size: "Μέγεθος", col_purpose: "Σκοπός", segment_offset_preview: "Προεπισκόπηση μετατοπίσεων:", reference_partition_map: "Χάρτης κατατμήσεων αναφοράς 16 MB (crosspointreader.com/debug)", note_extended_fonts: "Σημείωση: οι εκτεταμένες γραφές απαιτούν γραμματοσειρές συστήματος." };
-const EXTRA_TR: ExtraUiStrings = ExtraUiStrings { clear_filters: "Filtreleri temizle", no_matches: "Filtreyle eşleşen öğe yok.", col_segment: "Bölüm", col_offset: "Ofset", col_file: "Dosya", col_partition: "Bölümleme", col_type: "Tür", col_size: "Boyut", col_purpose: "Amaç", segment_offset_preview: "Bölüm ofset önizlemesi:", reference_partition_map: "Referans 16 MB Bölüm Haritası (crosspointreader.com/debug)", note_extended_fonts: "Not: Genişletilmiş karakterler için sistem yazı tipleri gerekir." };
-const EXTRA_AR: ExtraUiStrings = ExtraUiStrings { clear_filters: "مسح عوامل التصفية", no_matches: "لا توجد عناصر مطابقة لعامل التصفية.", col_segment: "المقطع", col_offset: "الإزاحة", col_file: "الملف", col_partition: "القسم", col_type: "النوع", col_size: "الحجم", col_purpose: "الغرض", segment_offset_preview: "معاينة إزاحة المقاطع:", reference_partition_map: "خريطة أقسام مرجعية 16 MB (crosspointreader.com/debug)", note_extended_fonts: "ملاحظة: تتطلب المحارف الموسعة خطوط النظام." };
-const EXTRA_HE: ExtraUiStrings = ExtraUiStrings { clear_filters: "נקה מסננים", no_matches: "לא נמצאו פריטים תואמים.", col_segment: "מקטע", col_offset: "היסט", col_file: "קובץ", col_partition: "מחיצה", col_type: "סוג", col_size: "גודל", col_purpose: "מטרה", segment_offset_preview: "תצוגה מקדימה של היסטים:", reference_partition_map: "מפת מחיצות ייחוס 16 MB (crosspointreader.com/debug)", note_extended_fonts: "הערה: גופנים מורחבים דורשים גופני מערכת." };
-const EXTRA_FA: ExtraUiStrings = ExtraUiStrings { clear_filters: "پاک کردن فیلترها", no_matches: "موردی با فیلتر مطابقت ندارد.", col_segment: "بخش", col_offset: "آفست", col_file: "فایل", col_partition: "پارتیشن", col_type: "نوع", col_size: "اندازه", col_purpose: "کاربرد", segment_offset_preview: "پیش‌نمایش آفست بخش‌ها:", reference_partition_map: "نقشه مرجع پارتیشن 16 MB (crosspointreader.com/debug)", note_extended_fonts: "نکته: نویسه‌های گسترده به فونت‌های سیستم نیاز دارند." };
-const EXTRA_HI: ExtraUiStrings = ExtraUiStrings { clear_filters: "फ़िल्टर साफ़ करें", no_matches: "सक्रिय फ़िल्टर से कोई मेल नहीं मिला।", col_segment: "सेगमेंट", col_offset: "ऑफ़सेट", col_file: "फ़ाइल", col_partition: "पार्टिशन", col_type: "प्रकार", col_size: "आकार", col_purpose: "उद्देश्य", segment_offset_preview: "सेगमेंट ऑफ़सेट पूर्वावलोकन:", reference_partition_map: "संदर्भ 16 MB पार्टिशन मानचित्र (crosspointreader.com/debug)", note_extended_fonts: "नोट: विस्तारित लिपि के लिए सिस्टम फ़ॉन्ट आवश्यक हैं।" };
-const EXTRA_BN: ExtraUiStrings = ExtraUiStrings { clear_filters: "ফিল্টার মুছুন", no_matches: "সক্রিয় ফিল্টারের সাথে কোনো মিল নেই।", col_segment: "সেগমেন্ট", col_offset: "অফসেট", col_file: "ফাইল", col_partition: "পার্টিশন", col_type: "ধরন", col_size: "আকার", col_purpose: "উদ্দেশ্য", segment_offset_preview: "সেগমেন্ট অফসেট প্রাকদর্শন:", reference_partition_map: "রেফারেন্স 16 MB পার্টিশন মানচিত্র (crosspointreader.com/debug)", note_extended_fonts: "দ্রষ্টব্য: বর্ধিত অক্ষরের জন্য সিস্টেম ফন্ট প্রয়োজন।" };
-const EXTRA_TH: ExtraUiStrings = ExtraUiStrings { clear_filters: "ล้างตัวกรอง", no_matches: "ไม่พบรายการที่ตรงกับตัวกรอง", col_segment: "เซกเมนต์", col_offset: "ออฟเซต", col_file: "ไฟล์", col_partition: "พาร์ติชัน", col_type: "ชนิด", col_size: "ขนาด", col_purpose: "หน้าที่", segment_offset_preview: "ตัวอย่างออฟเซตเซกเมนต์:", reference_partition_map: "แผนผังพาร์ติชันอ้างอิง 16 MB (crosspointreader.com/debug)", note_extended_fonts: "หมายเหตุ: อักขระขยายต้องใช้ฟอนต์ของระบบ" };
-const EXTRA_VI: ExtraUiStrings = ExtraUiStrings { clear_filters: "Xóa bộ lọc", no_matches: "Không có mục nào khớp bộ lọc.", col_segment: "Phân đoạn", col_offset: "Địa chỉ", col_file: "Tệp", col_partition: "Phân vùng", col_type: "Loại", col_size: "Kích thước", col_purpose: "Mục đích", segment_offset_preview: "Xem trước địa chỉ phân đoạn:", reference_partition_map: "Bản đồ phân vùng tham chiếu 16 MB (crosspointreader.com/debug)", note_extended_fonts: "Lưu ý: Chữ viết mở rộng cần phông chữ hệ thống." };
-const EXTRA_ID: ExtraUiStrings = ExtraUiStrings { clear_filters: "Hapus filter", no_matches: "Tidak ada item yang cocok.", col_segment: "Segmen", col_offset: "Offset", col_file: "Berkas", col_partition: "Partisi", col_type: "Tipe", col_size: "Ukuran", col_purpose: "Fungsi", segment_offset_preview: "Pratinjau offset segmen:", reference_partition_map: "Peta Partisi Referensi 16 MB (crosspointreader.com/debug)", note_extended_fonts: "Catatan: Glif aksara tambahan memerlukan font sistem." };
-const EXTRA_MS: ExtraUiStrings = ExtraUiStrings { clear_filters: "Kosongkan penapis", no_matches: "Tiada item sepadan dengan penapis.", col_segment: "Segmen", col_offset: "Ofset", col_file: "Fail", col_partition: "Partisi", col_type: "Jenis", col_size: "Saiz", col_purpose: "Tujuan", segment_offset_preview: "Pratonton ofset segmen:", reference_partition_map: "Peta Partisi Rujukan 16 MB (crosspointreader.com/debug)", note_extended_fonts: "Nota: Glif skrip lanjutan memerlukan fon sistem." };
-const EXTRA_FIL: ExtraUiStrings = ExtraUiStrings { clear_filters: "I-clear ang mga filter", no_matches: "Walang tumugmang entry.", col_segment: "Segment", col_offset: "Offset", col_file: "File", col_partition: "Partition", col_type: "Uri", col_size: "Laki", col_purpose: "Layunin", segment_offset_preview: "Preview ng offset ng segment:", reference_partition_map: "Sangguniang 16 MB Partition Map (crosspointreader.com/debug)", note_extended_fonts: "Tandaan: Nangangailangan ng system font ang mga dagdag na karakter." };
-const EXTRA_ZH_CN: ExtraUiStrings = ExtraUiStrings { clear_filters: "清除筛选", no_matches: "没有符合当前筛选条件的结果。", col_segment: "分区段", col_offset: "偏移量", col_file: "文件", col_partition: "分区", col_type: "类型", col_size: "大小", col_purpose: "用途", segment_offset_preview: "段偏移预览：", reference_partition_map: "参考 16 MB 分区表 (crosspointreader.com/debug)", note_extended_fonts: "注意：扩展字符需要系统备用字体。" };
-const EXTRA_ZH_TW: ExtraUiStrings = ExtraUiStrings { clear_filters: "清除篩選", no_matches: "沒有符合目前篩選條件的項目。", col_segment: "區段", col_offset: "位移", col_file: "檔案", col_partition: "分區", col_type: "類型", col_size: "大小", col_purpose: "用途", segment_offset_preview: "區段位移預覽：", reference_partition_map: "參考 16 MB 分區圖 (crosspointreader.com/debug)", note_extended_fonts: "注意：擴充字元需要系統備用字型。" };
-const EXTRA_JA: ExtraUiStrings = ExtraUiStrings { clear_filters: "フィルターをクリア", no_matches: "一致する項目がありません。", col_segment: "セグメント", col_offset: "オフセット", col_file: "ファイル", col_partition: "パーティション", col_type: "種別", col_size: "サイズ", col_purpose: "用途", segment_offset_preview: "セグメントオフセット一覧:", reference_partition_map: "16 MB リファレンスパーティション表 (crosspointreader.com/debug)", note_extended_fonts: "注: 拡張文字にはシステムフォントが必要です。" };
-const EXTRA_KO: ExtraUiStrings = ExtraUiStrings { clear_filters: "필터 지우기", no_matches: "일치하는 항목이 없습니다.", col_segment: "세그먼트", col_offset: "오프셋", col_file: "파일", col_partition: "파티션", col_type: "유형", col_size: "크기", col_purpose: "용도", segment_offset_preview: "세그먼트 오프셋 미리보기:", reference_partition_map: "참조 16 MB 파티션 맵 (crosspointreader.com/debug)", note_extended_fonts: "참고: 확장 문자는 시스템 대체 글꼴이 필요합니다." };
-const EXTRA_SV: ExtraUiStrings = ExtraUiStrings { clear_filters: "Rensa filter", no_matches: "Inga poster matchar filtret.", col_segment: "Segment", col_offset: "Offset", col_file: "Fil", col_partition: "Partition", col_type: "Typ", col_size: "Storlek", col_purpose: "Syfte", segment_offset_preview: "Förhandsvisning av segmentoffset:", reference_partition_map: "Referenskarta för 16 MB-partitioner (crosspointreader.com/debug)", note_extended_fonts: "Obs: Utökade tecken kräver systemtypsnitt." };
-const EXTRA_NO: ExtraUiStrings = ExtraUiStrings { clear_filters: "Tøm filtre", no_matches: "Ingen oppføringer samsvarer med filteret.", col_segment: "Segment", col_offset: "Forskyvning", col_file: "Fil", col_partition: "Partisjon", col_type: "Type", col_size: "Størrelse", col_purpose: "Formål", segment_offset_preview: "Forhåndsvisning av segmenter:", reference_partition_map: "Referanse 16 MB partisjonskart (crosspointreader.com/debug)", note_extended_fonts: "Merk: Utvidede tegn krever systemfonter." };
-const EXTRA_DA: ExtraUiStrings = ExtraUiStrings { clear_filters: "Ryd filtre", no_matches: "Ingen poster matcher filteret.", col_segment: "Segment", col_offset: "Forskydning", col_file: "Fil", col_partition: "Partition", col_type: "Type", col_size: "Størrelse", col_purpose: "Formål", segment_offset_preview: "Eksempel på segmentforskydning:", reference_partition_map: "Reference 16 MB partitionskort (crosspointreader.com/debug)", note_extended_fonts: "Bemærk: Udvidede tegn kræver systemskrifttyper." };
-const EXTRA_FI: ExtraUiStrings = ExtraUiStrings { clear_filters: "Tyhjennä suodattimet", no_matches: "Suodattimeen sopivia kohteita ei löytynyt.", col_segment: "Segmentti", col_offset: "Siirtymä", col_file: "Tiedosto", col_partition: "Osio", col_type: "Tyyppi", col_size: "Koko", col_purpose: "Käyttötarkoitus", segment_offset_preview: "Segmenttisiirtymien esikatselu:", reference_partition_map: "16 MB viiteosiokartta (crosspointreader.com/debug)", note_extended_fonts: "Huom: laajennetut merkit vaativat järjestelmäfontteja." };
-const EXTRA_IS: ExtraUiStrings = ExtraUiStrings { clear_filters: "Hreinsa síur", no_matches: "Engar færslur passa við síuna.", col_segment: "Hluti", col_offset: "Hliðrun", col_file: "Skrá", col_partition: "Sneið", col_type: "Tegund", col_size: "Stærð", col_purpose: "Tilgangur", segment_offset_preview: "Forskoðun hlutahliðrunar:", reference_partition_map: "Viðmiðunar 16 MB sneiðakort (crosspointreader.com/debug)", note_extended_fonts: "Ath: aukin tákn krefjast kerfisleturs." };
-const EXTRA_ET: ExtraUiStrings = ExtraUiStrings { clear_filters: "Tühjenda filtrid", no_matches: "Ühtegi sobivat kirjet ei leitud.", col_segment: "Segment", col_offset: "Nihe", col_file: "Fail", col_partition: "Partitsioon", col_type: "Tüüp", col_size: "Suurus", col_purpose: "Otstarve", segment_offset_preview: "Segmendinihete eelvaade:", reference_partition_map: "16 MB näidispartitsioonikaart (crosspointreader.com/debug)", note_extended_fonts: "Märkus: laiendatud kirjad vajavad süsteemifonte." };
-const EXTRA_LV: ExtraUiStrings = ExtraUiStrings { clear_filters: "Notīrīt filtrus", no_matches: "Neviena vienība neatbilst filtram.", col_segment: "Segments", col_offset: "Nobīde", col_file: "Fails", col_partition: "Partīcija", col_type: "Veids", col_size: "Izmērs", col_purpose: "Mērķis", segment_offset_preview: "Segmentu nobīdes priekšskatījums:", reference_partition_map: "16 MB atsauces partīciju karte (crosspointreader.com/debug)", note_extended_fonts: "Piezīme: paplašinātām zīmēm nepieciešami sistēmas fonti." };
-const EXTRA_LT: ExtraUiStrings = ExtraUiStrings { clear_filters: "Išvalyti filtrus", no_matches: "Pagal filtrą nieko nerasta.", col_segment: "Segmentas", col_offset: "Poslinkis", col_file: "Failas", col_partition: "Skirsnis", col_type: "Tipas", col_size: "Dydis", col_purpose: "Paskirtis", segment_offset_preview: "Segmentų poslinkių peržiūra:", reference_partition_map: "16 MB etaloninis skirsnių planas (crosspointreader.com/debug)", note_extended_fonts: "Pastaba: išplėstiniams rašmenims reikia sistemos šriftų." };
-const EXTRA_CA: ExtraUiStrings = ExtraUiStrings { clear_filters: "Neteja els filtres", no_matches: "Cap element coincideix amb el filtre.", col_segment: "Segment", col_offset: "Desplaçament", col_file: "Fitxer", col_partition: "Partició", col_type: "Tipus", col_size: "Mida", col_purpose: "Propòsit", segment_offset_preview: "Previsualització de segments:", reference_partition_map: "Mapa de particions de referència 16 MB (crosspointreader.com/debug)", note_extended_fonts: "Nota: els glifs estesos requereixen fonts del sistema." };
+const EXTRA_ES: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Limpiar filtros",
+    no_matches: "Ningún elemento coincide con el filtro.",
+    col_segment: "Segmento",
+    col_offset: "Desplazamiento",
+    col_file: "Archivo",
+    col_partition: "Partición",
+    col_type: "Tipo",
+    col_size: "Tamaño",
+    col_purpose: "Propósito",
+    segment_offset_preview: "Vista previa de segmentos:",
+    reference_partition_map: "Mapa de particiones 16 MB de referencia (crosspointreader.com/debug)",
+    note_extended_fonts: "Nota: los glifos extendidos requieren fuentes del sistema.",
+};
+const EXTRA_FR: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Réinitialiser les filtres",
+    no_matches: "Aucun élément ne correspond au filtre.",
+    col_segment: "Segment",
+    col_offset: "Décalage",
+    col_file: "Fichier",
+    col_partition: "Partition",
+    col_type: "Type",
+    col_size: "Taille",
+    col_purpose: "Rôle",
+    segment_offset_preview: "Aperçu des segments :",
+    reference_partition_map: "Carte des partitions 16 Mo (crosspointreader.com/debug)",
+    note_extended_fonts: "Note : les écritures étendues nécessitent des polices système.",
+};
+const EXTRA_DE: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Filter zurücksetzen",
+    no_matches: "Keine passenden Einträge gefunden.",
+    col_segment: "Segment",
+    col_offset: "Offset",
+    col_file: "Datei",
+    col_partition: "Partition",
+    col_type: "Typ",
+    col_size: "Größe",
+    col_purpose: "Zweck",
+    segment_offset_preview: "Segment-Offset-Vorschau:",
+    reference_partition_map: "16-MB-Referenzpartitionstabelle (crosspointreader.com/debug)",
+    note_extended_fonts: "Hinweis: Erweiterte Schriften erfordern System-Fallback-Schriftarten.",
+};
+const EXTRA_IT: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Azzera filtri",
+    no_matches: "Nessun elemento corrisponde al filtro.",
+    col_segment: "Segmento",
+    col_offset: "Offset",
+    col_file: "File",
+    col_partition: "Partizione",
+    col_type: "Tipo",
+    col_size: "Dimensione",
+    col_purpose: "Scopo",
+    segment_offset_preview: "Anteprima offset segmenti:",
+    reference_partition_map: "Mappa partizioni di riferimento 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "Nota: i caratteri estesi richiedono font di sistema.",
+};
+const EXTRA_PT: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Limpar filtros",
+    no_matches: "Nenhum item corresponde ao filtro.",
+    col_segment: "Segmento",
+    col_offset: "Deslocamento",
+    col_file: "Arquivo",
+    col_partition: "Partição",
+    col_type: "Tipo",
+    col_size: "Tamanho",
+    col_purpose: "Finalidade",
+    segment_offset_preview: "Pré-visualização de segmentos:",
+    reference_partition_map: "Mapa de partições de referência 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "Nota: glifos estendidos exigem fontes do sistema.",
+};
+const EXTRA_NL: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Filters wissen",
+    no_matches: "Geen overeenkomstige items gevonden.",
+    col_segment: "Segment",
+    col_offset: "Offset",
+    col_file: "Bestand",
+    col_partition: "Partitie",
+    col_type: "Type",
+    col_size: "Grootte",
+    col_purpose: "Doel",
+    segment_offset_preview: "Voorbeeld segmentoffsets:",
+    reference_partition_map: "16 MB-referentiepartitiekaart (crosspointreader.com/debug)",
+    note_extended_fonts: "Opmerking: uitgebreide tekens vereisen systeemlettertypen.",
+};
+const EXTRA_PL: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Wyczyść filtry",
+    no_matches: "Brak pasujących wyników.",
+    col_segment: "Segment",
+    col_offset: "Offset",
+    col_file: "Plik",
+    col_partition: "Partycja",
+    col_type: "Typ",
+    col_size: "Rozmiar",
+    col_purpose: "Przeznaczenie",
+    segment_offset_preview: "Podgląd offsetów segmentów:",
+    reference_partition_map: "Referencyjna mapa partycji 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "Uwaga: rozszerzone znaki wymagają czcionek systemowych.",
+};
+const EXTRA_CS: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Vymazat filtry",
+    no_matches: "Žádné položky neodpovídají filtru.",
+    col_segment: "Segment",
+    col_offset: "Posun",
+    col_file: "Soubor",
+    col_partition: "Oddíl",
+    col_type: "Typ",
+    col_size: "Velikost",
+    col_purpose: "Účel",
+    segment_offset_preview: "Náhled posunů segmentů:",
+    reference_partition_map: "Referenční mapa oddílů 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "Poznámka: rozšířená písma vyžadují systémová písma.",
+};
+const EXTRA_SK: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Vymazať filtre",
+    no_matches: "Žiadne položky nezodpovedajú filtru.",
+    col_segment: "Segment",
+    col_offset: "Posun",
+    col_file: "Súbor",
+    col_partition: "Oddiel",
+    col_type: "Typ",
+    col_size: "Veľkosť",
+    col_purpose: "Účel",
+    segment_offset_preview: "Náhľad posunov segmentov:",
+    reference_partition_map: "Referenčná mapa oddielov 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "Poznámka: rozšírené písma vyžadujú systémové písma.",
+};
+const EXTRA_HU: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Szűrők törlése",
+    no_matches: "Nincs a szűrőnek megfelelő elem.",
+    col_segment: "Szegmens",
+    col_offset: "Eltolás",
+    col_file: "Fájl",
+    col_partition: "Partíció",
+    col_type: "Típus",
+    col_size: "Méret",
+    col_purpose: "Cél",
+    segment_offset_preview: "Szegmens-eltolási előnézet:",
+    reference_partition_map: "16 MB-os referencia partíciós térkép (crosspointreader.com/debug)",
+    note_extended_fonts: "Megjegyzés: a bővített karakterekhez rendszerbetűtípus kell.",
+};
+const EXTRA_RO: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Șterge filtrele",
+    no_matches: "Niciun element nu corespunde filtrului.",
+    col_segment: "Segment",
+    col_offset: "Decalaj",
+    col_file: "Fișier",
+    col_partition: "Partiție",
+    col_type: "Tip",
+    col_size: "Dimensiune",
+    col_purpose: "Scop",
+    segment_offset_preview: "Previzualizare decalaje segmente:",
+    reference_partition_map: "Hartă de partiții 16 MB de referință (crosspointreader.com/debug)",
+    note_extended_fonts: "Notă: caracterele extinse necesită fonturi de sistem.",
+};
+const EXTRA_BG: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Изчисти филтрите",
+    no_matches: "Няма съвпадащи елементи.",
+    col_segment: "Сегмент",
+    col_offset: "Отместване",
+    col_file: "Файл",
+    col_partition: "Дял",
+    col_type: "Тип",
+    col_size: "Размер",
+    col_purpose: "Предназначение",
+    segment_offset_preview: "Преглед на отместванията:",
+    reference_partition_map: "Референтна 16 MB таблица с дялове (crosspointreader.com/debug)",
+    note_extended_fonts: "Забележка: разширените знаци изискват системни шрифтове.",
+};
+const EXTRA_HR: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Očisti filtre",
+    no_matches: "Nijedna stavka ne odgovara filtru.",
+    col_segment: "Segment",
+    col_offset: "Pomak",
+    col_file: "Datoteka",
+    col_partition: "Particija",
+    col_type: "Vrsta",
+    col_size: "Veličina",
+    col_purpose: "Namjena",
+    segment_offset_preview: "Pregled pomaka segmenata:",
+    reference_partition_map: "Referentna 16 MB karta particija (crosspointreader.com/debug)",
+    note_extended_fonts: "Napomena: prošireno pismo zahtijeva sistemske fontove.",
+};
+const EXTRA_SR: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Obriši filtere",
+    no_matches: "Nijedna stavka ne odgovara filteru.",
+    col_segment: "Segment",
+    col_offset: "Pomak",
+    col_file: "Datoteka",
+    col_partition: "Particija",
+    col_type: "Tip",
+    col_size: "Veličina",
+    col_purpose: "Namena",
+    segment_offset_preview: "Pregled pomaka segmenata:",
+    reference_partition_map: "Referentna 16 MB mapa particija (crosspointreader.com/debug)",
+    note_extended_fonts: "Napomena: proširena pisma zahtevaju sistemske fontove.",
+};
+const EXTRA_SL: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Počisti filtre",
+    no_matches: "Noben element ne ustreza filtru.",
+    col_segment: "Segment",
+    col_offset: "Odmik",
+    col_file: "Datoteka",
+    col_partition: "Particija",
+    col_type: "Vrsta",
+    col_size: "Velikost",
+    col_purpose: "Namen",
+    segment_offset_preview: "Predogled odmikov segmentov:",
+    reference_partition_map: "Referenčna 16 MB karta particij (crosspointreader.com/debug)",
+    note_extended_fonts: "Opomba: razširjene pisave zahtevajo sistemske pisave.",
+};
+const EXTRA_UK: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Очистити фільтри",
+    no_matches: "Жоден елемент не відповідає фільтру.",
+    col_segment: "Сегмент",
+    col_offset: "Зсув",
+    col_file: "Файл",
+    col_partition: "Розділ",
+    col_type: "Тип",
+    col_size: "Розмір",
+    col_purpose: "Призначення",
+    segment_offset_preview: "Попередній перегляд зсувів:",
+    reference_partition_map: "Еталонна карта розділів 16 МБ (crosspointreader.com/debug)",
+    note_extended_fonts: "Примітка: розширені символи потребують системних шрифтів.",
+};
+const EXTRA_RU: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Сбросить фильтры",
+    no_matches: "Ничего не найдено по фильтру.",
+    col_segment: "Сегмент",
+    col_offset: "Смещение",
+    col_file: "Файл",
+    col_partition: "Раздел",
+    col_type: "Тип",
+    col_size: "Размер",
+    col_purpose: "Назначение",
+    segment_offset_preview: "Предпросмотр смещений сегментов:",
+    reference_partition_map: "Эталонная карта разделов 16 МБ (crosspointreader.com/debug)",
+    note_extended_fonts: "Примечание: для расширенных шрифтов требуются системные шрифты.",
+};
+const EXTRA_BE: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Скінуць фільтры",
+    no_matches: "Нічога не знойдзена па фільтры.",
+    col_segment: "Сегмент",
+    col_offset: "Зрушэнне",
+    col_file: "Файл",
+    col_partition: "Раздзел",
+    col_type: "Тып",
+    col_size: "Памер",
+    col_purpose: "Прызначэнне",
+    segment_offset_preview: "Перадпрагляд зрушэнняў:",
+    reference_partition_map: "Эталонная карта раздзелаў 16 МБ (crosspointreader.com/debug)",
+    note_extended_fonts: "Заўвага: пашыраныя шрыфты патрабуюць сістэмных шрыфтоў.",
+};
+const EXTRA_EL: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Εκκαθάριση φίλτρων",
+    no_matches: "Δεν βρέθηκαν αντίστοιχες εγγραφές.",
+    col_segment: "Τμήμα",
+    col_offset: "Μετατόπιση",
+    col_file: "Αρχείο",
+    col_partition: "Κατάτμηση",
+    col_type: "Τύπος",
+    col_size: "Μέγεθος",
+    col_purpose: "Σκοπός",
+    segment_offset_preview: "Προεπισκόπηση μετατοπίσεων:",
+    reference_partition_map: "Χάρτης κατατμήσεων αναφοράς 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "Σημείωση: οι εκτεταμένες γραφές απαιτούν γραμματοσειρές συστήματος.",
+};
+const EXTRA_TR: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Filtreleri temizle",
+    no_matches: "Filtreyle eşleşen öğe yok.",
+    col_segment: "Bölüm",
+    col_offset: "Ofset",
+    col_file: "Dosya",
+    col_partition: "Bölümleme",
+    col_type: "Tür",
+    col_size: "Boyut",
+    col_purpose: "Amaç",
+    segment_offset_preview: "Bölüm ofset önizlemesi:",
+    reference_partition_map: "Referans 16 MB Bölüm Haritası (crosspointreader.com/debug)",
+    note_extended_fonts: "Not: Genişletilmiş karakterler için sistem yazı tipleri gerekir.",
+};
+const EXTRA_AR: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "مسح عوامل التصفية",
+    no_matches: "لا توجد عناصر مطابقة لعامل التصفية.",
+    col_segment: "المقطع",
+    col_offset: "الإزاحة",
+    col_file: "الملف",
+    col_partition: "القسم",
+    col_type: "النوع",
+    col_size: "الحجم",
+    col_purpose: "الغرض",
+    segment_offset_preview: "معاينة إزاحة المقاطع:",
+    reference_partition_map: "خريطة أقسام مرجعية 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "ملاحظة: تتطلب المحارف الموسعة خطوط النظام.",
+};
+const EXTRA_HE: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "נקה מסננים",
+    no_matches: "לא נמצאו פריטים תואמים.",
+    col_segment: "מקטע",
+    col_offset: "היסט",
+    col_file: "קובץ",
+    col_partition: "מחיצה",
+    col_type: "סוג",
+    col_size: "גודל",
+    col_purpose: "מטרה",
+    segment_offset_preview: "תצוגה מקדימה של היסטים:",
+    reference_partition_map: "מפת מחיצות ייחוס 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "הערה: גופנים מורחבים דורשים גופני מערכת.",
+};
+const EXTRA_FA: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "پاک کردن فیلترها",
+    no_matches: "موردی با فیلتر مطابقت ندارد.",
+    col_segment: "بخش",
+    col_offset: "آفست",
+    col_file: "فایل",
+    col_partition: "پارتیشن",
+    col_type: "نوع",
+    col_size: "اندازه",
+    col_purpose: "کاربرد",
+    segment_offset_preview: "پیش‌نمایش آفست بخش‌ها:",
+    reference_partition_map: "نقشه مرجع پارتیشن 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "نکته: نویسه‌های گسترده به فونت‌های سیستم نیاز دارند.",
+};
+const EXTRA_HI: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "फ़िल्टर साफ़ करें",
+    no_matches: "सक्रिय फ़िल्टर से कोई मेल नहीं मिला।",
+    col_segment: "सेगमेंट",
+    col_offset: "ऑफ़सेट",
+    col_file: "फ़ाइल",
+    col_partition: "पार्टिशन",
+    col_type: "प्रकार",
+    col_size: "आकार",
+    col_purpose: "उद्देश्य",
+    segment_offset_preview: "सेगमेंट ऑफ़सेट पूर्वावलोकन:",
+    reference_partition_map: "संदर्भ 16 MB पार्टिशन मानचित्र (crosspointreader.com/debug)",
+    note_extended_fonts: "नोट: विस्तारित लिपि के लिए सिस्टम फ़ॉन्ट आवश्यक हैं।",
+};
+const EXTRA_BN: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "ফিল্টার মুছুন",
+    no_matches: "সক্রিয় ফিল্টারের সাথে কোনো মিল নেই।",
+    col_segment: "সেগমেন্ট",
+    col_offset: "অফসেট",
+    col_file: "ফাইল",
+    col_partition: "পার্টিশন",
+    col_type: "ধরন",
+    col_size: "আকার",
+    col_purpose: "উদ্দেশ্য",
+    segment_offset_preview: "সেগমেন্ট অফসেট প্রাকদর্শন:",
+    reference_partition_map: "রেফারেন্স 16 MB পার্টিশন মানচিত্র (crosspointreader.com/debug)",
+    note_extended_fonts: "দ্রষ্টব্য: বর্ধিত অক্ষরের জন্য সিস্টেম ফন্ট প্রয়োজন।",
+};
+const EXTRA_TH: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "ล้างตัวกรอง",
+    no_matches: "ไม่พบรายการที่ตรงกับตัวกรอง",
+    col_segment: "เซกเมนต์",
+    col_offset: "ออฟเซต",
+    col_file: "ไฟล์",
+    col_partition: "พาร์ติชัน",
+    col_type: "ชนิด",
+    col_size: "ขนาด",
+    col_purpose: "หน้าที่",
+    segment_offset_preview: "ตัวอย่างออฟเซตเซกเมนต์:",
+    reference_partition_map: "แผนผังพาร์ติชันอ้างอิง 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "หมายเหตุ: อักขระขยายต้องใช้ฟอนต์ของระบบ",
+};
+const EXTRA_VI: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Xóa bộ lọc",
+    no_matches: "Không có mục nào khớp bộ lọc.",
+    col_segment: "Phân đoạn",
+    col_offset: "Địa chỉ",
+    col_file: "Tệp",
+    col_partition: "Phân vùng",
+    col_type: "Loại",
+    col_size: "Kích thước",
+    col_purpose: "Mục đích",
+    segment_offset_preview: "Xem trước địa chỉ phân đoạn:",
+    reference_partition_map: "Bản đồ phân vùng tham chiếu 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "Lưu ý: Chữ viết mở rộng cần phông chữ hệ thống.",
+};
+const EXTRA_ID: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Hapus filter",
+    no_matches: "Tidak ada item yang cocok.",
+    col_segment: "Segmen",
+    col_offset: "Offset",
+    col_file: "Berkas",
+    col_partition: "Partisi",
+    col_type: "Tipe",
+    col_size: "Ukuran",
+    col_purpose: "Fungsi",
+    segment_offset_preview: "Pratinjau offset segmen:",
+    reference_partition_map: "Peta Partisi Referensi 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "Catatan: Glif aksara tambahan memerlukan font sistem.",
+};
+const EXTRA_MS: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Kosongkan penapis",
+    no_matches: "Tiada item sepadan dengan penapis.",
+    col_segment: "Segmen",
+    col_offset: "Ofset",
+    col_file: "Fail",
+    col_partition: "Partisi",
+    col_type: "Jenis",
+    col_size: "Saiz",
+    col_purpose: "Tujuan",
+    segment_offset_preview: "Pratonton ofset segmen:",
+    reference_partition_map: "Peta Partisi Rujukan 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "Nota: Glif skrip lanjutan memerlukan fon sistem.",
+};
+const EXTRA_FIL: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "I-clear ang mga filter",
+    no_matches: "Walang tumugmang entry.",
+    col_segment: "Segment",
+    col_offset: "Offset",
+    col_file: "File",
+    col_partition: "Partition",
+    col_type: "Uri",
+    col_size: "Laki",
+    col_purpose: "Layunin",
+    segment_offset_preview: "Preview ng offset ng segment:",
+    reference_partition_map: "Sangguniang 16 MB Partition Map (crosspointreader.com/debug)",
+    note_extended_fonts: "Tandaan: Nangangailangan ng system font ang mga dagdag na karakter.",
+};
+const EXTRA_ZH_CN: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "清除筛选",
+    no_matches: "没有符合当前筛选条件的结果。",
+    col_segment: "分区段",
+    col_offset: "偏移量",
+    col_file: "文件",
+    col_partition: "分区",
+    col_type: "类型",
+    col_size: "大小",
+    col_purpose: "用途",
+    segment_offset_preview: "段偏移预览：",
+    reference_partition_map: "参考 16 MB 分区表 (crosspointreader.com/debug)",
+    note_extended_fonts: "注意：扩展字符需要系统备用字体。",
+};
+const EXTRA_ZH_TW: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "清除篩選",
+    no_matches: "沒有符合目前篩選條件的項目。",
+    col_segment: "區段",
+    col_offset: "位移",
+    col_file: "檔案",
+    col_partition: "分區",
+    col_type: "類型",
+    col_size: "大小",
+    col_purpose: "用途",
+    segment_offset_preview: "區段位移預覽：",
+    reference_partition_map: "參考 16 MB 分區圖 (crosspointreader.com/debug)",
+    note_extended_fonts: "注意：擴充字元需要系統備用字型。",
+};
+const EXTRA_JA: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "フィルターをクリア",
+    no_matches: "一致する項目がありません。",
+    col_segment: "セグメント",
+    col_offset: "オフセット",
+    col_file: "ファイル",
+    col_partition: "パーティション",
+    col_type: "種別",
+    col_size: "サイズ",
+    col_purpose: "用途",
+    segment_offset_preview: "セグメントオフセット一覧:",
+    reference_partition_map: "16 MB リファレンスパーティション表 (crosspointreader.com/debug)",
+    note_extended_fonts: "注: 拡張文字にはシステムフォントが必要です。",
+};
+const EXTRA_KO: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "필터 지우기",
+    no_matches: "일치하는 항목이 없습니다.",
+    col_segment: "세그먼트",
+    col_offset: "오프셋",
+    col_file: "파일",
+    col_partition: "파티션",
+    col_type: "유형",
+    col_size: "크기",
+    col_purpose: "용도",
+    segment_offset_preview: "세그먼트 오프셋 미리보기:",
+    reference_partition_map: "참조 16 MB 파티션 맵 (crosspointreader.com/debug)",
+    note_extended_fonts: "참고: 확장 문자는 시스템 대체 글꼴이 필요합니다.",
+};
+const EXTRA_SV: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Rensa filter",
+    no_matches: "Inga poster matchar filtret.",
+    col_segment: "Segment",
+    col_offset: "Offset",
+    col_file: "Fil",
+    col_partition: "Partition",
+    col_type: "Typ",
+    col_size: "Storlek",
+    col_purpose: "Syfte",
+    segment_offset_preview: "Förhandsvisning av segmentoffset:",
+    reference_partition_map: "Referenskarta för 16 MB-partitioner (crosspointreader.com/debug)",
+    note_extended_fonts: "Obs: Utökade tecken kräver systemtypsnitt.",
+};
+const EXTRA_NO: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Tøm filtre",
+    no_matches: "Ingen oppføringer samsvarer med filteret.",
+    col_segment: "Segment",
+    col_offset: "Forskyvning",
+    col_file: "Fil",
+    col_partition: "Partisjon",
+    col_type: "Type",
+    col_size: "Størrelse",
+    col_purpose: "Formål",
+    segment_offset_preview: "Forhåndsvisning av segmenter:",
+    reference_partition_map: "Referanse 16 MB partisjonskart (crosspointreader.com/debug)",
+    note_extended_fonts: "Merk: Utvidede tegn krever systemfonter.",
+};
+const EXTRA_DA: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Ryd filtre",
+    no_matches: "Ingen poster matcher filteret.",
+    col_segment: "Segment",
+    col_offset: "Forskydning",
+    col_file: "Fil",
+    col_partition: "Partition",
+    col_type: "Type",
+    col_size: "Størrelse",
+    col_purpose: "Formål",
+    segment_offset_preview: "Eksempel på segmentforskydning:",
+    reference_partition_map: "Reference 16 MB partitionskort (crosspointreader.com/debug)",
+    note_extended_fonts: "Bemærk: Udvidede tegn kræver systemskrifttyper.",
+};
+const EXTRA_FI: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Tyhjennä suodattimet",
+    no_matches: "Suodattimeen sopivia kohteita ei löytynyt.",
+    col_segment: "Segmentti",
+    col_offset: "Siirtymä",
+    col_file: "Tiedosto",
+    col_partition: "Osio",
+    col_type: "Tyyppi",
+    col_size: "Koko",
+    col_purpose: "Käyttötarkoitus",
+    segment_offset_preview: "Segmenttisiirtymien esikatselu:",
+    reference_partition_map: "16 MB viiteosiokartta (crosspointreader.com/debug)",
+    note_extended_fonts: "Huom: laajennetut merkit vaativat järjestelmäfontteja.",
+};
+const EXTRA_IS: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Hreinsa síur",
+    no_matches: "Engar færslur passa við síuna.",
+    col_segment: "Hluti",
+    col_offset: "Hliðrun",
+    col_file: "Skrá",
+    col_partition: "Sneið",
+    col_type: "Tegund",
+    col_size: "Stærð",
+    col_purpose: "Tilgangur",
+    segment_offset_preview: "Forskoðun hlutahliðrunar:",
+    reference_partition_map: "Viðmiðunar 16 MB sneiðakort (crosspointreader.com/debug)",
+    note_extended_fonts: "Ath: aukin tákn krefjast kerfisleturs.",
+};
+const EXTRA_ET: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Tühjenda filtrid",
+    no_matches: "Ühtegi sobivat kirjet ei leitud.",
+    col_segment: "Segment",
+    col_offset: "Nihe",
+    col_file: "Fail",
+    col_partition: "Partitsioon",
+    col_type: "Tüüp",
+    col_size: "Suurus",
+    col_purpose: "Otstarve",
+    segment_offset_preview: "Segmendinihete eelvaade:",
+    reference_partition_map: "16 MB näidispartitsioonikaart (crosspointreader.com/debug)",
+    note_extended_fonts: "Märkus: laiendatud kirjad vajavad süsteemifonte.",
+};
+const EXTRA_LV: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Notīrīt filtrus",
+    no_matches: "Neviena vienība neatbilst filtram.",
+    col_segment: "Segments",
+    col_offset: "Nobīde",
+    col_file: "Fails",
+    col_partition: "Partīcija",
+    col_type: "Veids",
+    col_size: "Izmērs",
+    col_purpose: "Mērķis",
+    segment_offset_preview: "Segmentu nobīdes priekšskatījums:",
+    reference_partition_map: "16 MB atsauces partīciju karte (crosspointreader.com/debug)",
+    note_extended_fonts: "Piezīme: paplašinātām zīmēm nepieciešami sistēmas fonti.",
+};
+const EXTRA_LT: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Išvalyti filtrus",
+    no_matches: "Pagal filtrą nieko nerasta.",
+    col_segment: "Segmentas",
+    col_offset: "Poslinkis",
+    col_file: "Failas",
+    col_partition: "Skirsnis",
+    col_type: "Tipas",
+    col_size: "Dydis",
+    col_purpose: "Paskirtis",
+    segment_offset_preview: "Segmentų poslinkių peržiūra:",
+    reference_partition_map: "16 MB etaloninis skirsnių planas (crosspointreader.com/debug)",
+    note_extended_fonts: "Pastaba: išplėstiniams rašmenims reikia sistemos šriftų.",
+};
+const EXTRA_CA: ExtraUiStrings = ExtraUiStrings {
+    clear_filters: "Neteja els filtres",
+    no_matches: "Cap element coincideix amb el filtre.",
+    col_segment: "Segment",
+    col_offset: "Desplaçament",
+    col_file: "Fitxer",
+    col_partition: "Partició",
+    col_type: "Tipus",
+    col_size: "Mida",
+    col_purpose: "Propòsit",
+    segment_offset_preview: "Previsualització de segments:",
+    reference_partition_map: "Mapa de particions de referència 16 MB (crosspointreader.com/debug)",
+    note_extended_fonts: "Nota: els glifs estesos requereixen fonts del sistema.",
+};
 
 fn primary_subtag_str(code: &str) -> &str {
-    code.trim()
-        .split(['-', '_'])
-        .next()
-        .unwrap_or("")
+    code.trim().split(['-', '_']).next().unwrap_or("")
 }
 
 /// Extract lowercase BCP-47 primary language subtag (e.g., `"ar-SA"` -> `"ar"`).
@@ -2376,10 +2935,22 @@ mod tests {
     fn primary_locales_do_not_leak_english_tips_or_themes() {
         for code in ["de", "es", "fr", "ja", "ar"] {
             let s = strings(code);
-            assert_ne!(s.tip_device, EN.tip_device, "tip_device untranslated for {code}");
-            assert_ne!(s.tip_baud_rate, EN.tip_baud_rate, "tip_baud_rate untranslated for {code}");
-            assert_ne!(s.theme_light, EN.theme_light, "theme_light untranslated for {code}");
-            assert_ne!(s.theme_dark, EN.theme_dark, "theme_dark untranslated for {code}");
+            assert_ne!(
+                s.tip_device, EN.tip_device,
+                "tip_device untranslated for {code}"
+            );
+            assert_ne!(
+                s.tip_baud_rate, EN.tip_baud_rate,
+                "tip_baud_rate untranslated for {code}"
+            );
+            assert_ne!(
+                s.theme_light, EN.theme_light,
+                "theme_light untranslated for {code}"
+            );
+            assert_ne!(
+                s.theme_dark, EN.theme_dark,
+                "theme_dark untranslated for {code}"
+            );
         }
     }
 
@@ -2390,25 +2961,76 @@ mod tests {
                 continue;
             }
             let s = strings(code);
-            assert_ne!(s.warning_title, EN.warning_title, "warning_title untranslated for {code}");
-            assert_ne!(s.warning_body, EN.warning_body, "warning_body untranslated for {code}");
-            assert_ne!(s.risk_acknowledge, EN.risk_acknowledge, "risk_acknowledge untranslated for {code}");
-            assert_ne!(s.action_flash, EN.action_flash, "action_flash untranslated for {code}");
-            assert_ne!(s.action_backup, EN.action_backup, "action_backup untranslated for {code}");
-            assert_ne!(s.action_cancel, EN.action_cancel, "action_cancel untranslated for {code}");
-            assert_ne!(s.tip_device, EN.tip_device, "tip_device untranslated for {code}");
-            assert_ne!(s.backup_desc, EN.backup_desc, "backup_desc untranslated for {code}");
-            assert_ne!(s.about_disclaimer, EN.about_disclaimer, "about_disclaimer untranslated for {code}");
-            assert_ne!(s.error_chip_gated, EN.error_chip_gated, "error_chip_gated untranslated for {code}");
-            assert_ne!(s.theme_light, EN.theme_light, "theme_light untranslated for {code}");
-            assert_ne!(s.theme_dark, EN.theme_dark, "theme_dark untranslated for {code}");
-            assert_ne!(s.filter_all_chips, EN.filter_all_chips, "filter_all_chips untranslated for {code}");
-            assert_ne!(s.filter_placeholder, EN.filter_placeholder, "filter_placeholder untranslated for {code}");
+            assert_ne!(
+                s.warning_title, EN.warning_title,
+                "warning_title untranslated for {code}"
+            );
+            assert_ne!(
+                s.warning_body, EN.warning_body,
+                "warning_body untranslated for {code}"
+            );
+            assert_ne!(
+                s.risk_acknowledge, EN.risk_acknowledge,
+                "risk_acknowledge untranslated for {code}"
+            );
+            assert_ne!(
+                s.action_flash, EN.action_flash,
+                "action_flash untranslated for {code}"
+            );
+            assert_ne!(
+                s.action_backup, EN.action_backup,
+                "action_backup untranslated for {code}"
+            );
+            assert_ne!(
+                s.action_cancel, EN.action_cancel,
+                "action_cancel untranslated for {code}"
+            );
+            assert_ne!(
+                s.tip_device, EN.tip_device,
+                "tip_device untranslated for {code}"
+            );
+            assert_ne!(
+                s.backup_desc, EN.backup_desc,
+                "backup_desc untranslated for {code}"
+            );
+            assert_ne!(
+                s.about_disclaimer, EN.about_disclaimer,
+                "about_disclaimer untranslated for {code}"
+            );
+            assert_ne!(
+                s.error_chip_gated, EN.error_chip_gated,
+                "error_chip_gated untranslated for {code}"
+            );
+            assert_ne!(
+                s.theme_light, EN.theme_light,
+                "theme_light untranslated for {code}"
+            );
+            assert_ne!(
+                s.theme_dark, EN.theme_dark,
+                "theme_dark untranslated for {code}"
+            );
+            assert_ne!(
+                s.filter_all_chips, EN.filter_all_chips,
+                "filter_all_chips untranslated for {code}"
+            );
+            assert_ne!(
+                s.filter_placeholder, EN.filter_placeholder,
+                "filter_placeholder untranslated for {code}"
+            );
 
             let extra = extra_strings(code);
-            assert_ne!(extra.clear_filters, EXTRA_EN.clear_filters, "clear_filters untranslated for {code}");
-            assert_ne!(extra.no_matches, EXTRA_EN.no_matches, "no_matches untranslated for {code}");
-            assert_ne!(extra.col_purpose, EXTRA_EN.col_purpose, "col_purpose untranslated for {code}");
+            assert_ne!(
+                extra.clear_filters, EXTRA_EN.clear_filters,
+                "clear_filters untranslated for {code}"
+            );
+            assert_ne!(
+                extra.no_matches, EXTRA_EN.no_matches,
+                "no_matches untranslated for {code}"
+            );
+            assert_ne!(
+                extra.col_purpose, EXTRA_EN.col_purpose,
+                "col_purpose untranslated for {code}"
+            );
         }
     }
 

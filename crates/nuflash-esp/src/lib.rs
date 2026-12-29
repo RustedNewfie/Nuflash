@@ -200,7 +200,15 @@ pub trait FlashTransport: Send {
         chunk_size: u32,
         on_chunk: &mut dyn FnMut(&[u8]) -> Result<(), EspError>,
     ) -> Result<(), EspError> {
-        read_region_chunked_inner(self, offset, length, chunk_size, None, FlashStage::Reading, on_chunk)
+        read_region_chunked_inner(
+            self,
+            offset,
+            length,
+            chunk_size,
+            None,
+            FlashStage::Reading,
+            on_chunk,
+        )
     }
 
     /// Stream flash data in bounded chunks while polling `cancel` before reads, between retry
@@ -214,7 +222,15 @@ pub trait FlashTransport: Send {
         stage: FlashStage,
         on_chunk: &mut dyn FnMut(&[u8]) -> Result<(), EspError>,
     ) -> Result<(), EspError> {
-        read_region_chunked_inner(self, offset, length, chunk_size, Some(cancel), stage, on_chunk)
+        read_region_chunked_inner(
+            self,
+            offset,
+            length,
+            chunk_size,
+            Some(cancel),
+            stage,
+            on_chunk,
+        )
     }
 }
 
@@ -310,7 +326,7 @@ pub fn is_likely_esp_port(vid_pid: Option<(u16, u16)>) -> bool {
 /// Compute a deterministic ranking score for port discovery (higher = stronger ESP32 match).
 pub fn classify_esp_port(vid_pid: Option<(u16, u16)>, product: &str) -> u8 {
     let lower = product.to_ascii_lowercase();
-    let keyword_bonus = if lower.contains("espressif")
+    let keyword_bonus: u8 = if lower.contains("espressif")
         || lower.contains("esp32")
         || lower.contains("xteink")
         || lower.contains("jtag/serial")
@@ -322,7 +338,7 @@ pub fn classify_esp_port(vid_pid: Option<(u16, u16)>, product: &str) -> u8 {
         0
     };
 
-    let vid_pid_score = match vid_pid {
+    let vid_pid_score: u8 = match vid_pid {
         Some((0x303A, pid)) if KNOWN_ESPRESSIF_PIDS.contains(&pid) => 80,
         Some((0x303A, _)) => 70,
         Some((0x10C4, 0xEA60)) | Some((0x1A86, 0x55D4)) | Some((0x1A86, 0x7523)) => 50,
@@ -398,9 +414,8 @@ pub fn build_backup_manifest(
     start_offset: u32,
     dump: &[u8],
 ) -> Result<BackupManifest, EspError> {
-    let length_u32 = u32::try_from(dump.len()).map_err(|_| EspError::LengthOverflow {
-        actual: dump.len(),
-    })?;
+    let length_u32 =
+        u32::try_from(dump.len()).map_err(|_| EspError::LengthOverflow { actual: dump.len() })?;
     Ok(BackupManifest {
         device_id: device_id.to_string(),
         chip,
@@ -509,9 +524,7 @@ fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
         for attempt in 0u8..3 {
             match fs::rename(from, to) {
                 Ok(()) => return Ok(()),
-                Err(err)
-                    if attempt < 2 && err.kind() == io::ErrorKind::PermissionDenied =>
-                {
+                Err(err) if attempt < 2 && err.kind() == io::ErrorKind::PermissionDenied => {
                     thread::sleep(Duration::from_millis(25 * u64::from(attempt + 1)));
                 }
                 Err(err) => return Err(err),
@@ -642,7 +655,7 @@ pub fn backup_flash_to_file_with_progress<T: FlashTransport>(
                 chip: chip.as_str().to_string(),
             });
         }
-        if start_offset % FLASH_SECTOR_SIZE != 0 {
+        if !start_offset.is_multiple_of(FLASH_SECTOR_SIZE) {
             return Err(EspError::InvalidBackupRequest(format!(
                 "start_offset {start_offset:#x} is not aligned to {FLASH_SECTOR_SIZE:#x} byte sector boundary"
             )));
@@ -705,9 +718,11 @@ pub fn backup_flash_to_file_with_progress<T: FlashTransport>(
                     check_cancel(cancel, FlashStage::Reading)?;
                     writer.write_all(chunk)?;
                     hasher.update(chunk);
-                    written_bytes = written_bytes
-                        .checked_add(chunk.len() as u64)
-                        .ok_or_else(|| EspError::LengthOverflow { actual: chunk.len() })?;
+                    written_bytes = written_bytes.checked_add(chunk.len() as u64).ok_or(
+                        EspError::LengthOverflow {
+                            actual: chunk.len(),
+                        },
+                    )?;
                     let pct = 20 + ((written_bytes.saturating_mul(70)) / total_u64) as u8;
                     tracker.emit(
                         FlashStage::Reading,
@@ -925,10 +940,9 @@ pub fn validate_flash_payloads(
         }
 
         let label = seg.label.to_ascii_lowercase();
-        let is_partitions =
-            label == "partitions" || seg.offset == DEFAULT_PARTITION_TABLE_OFFSET;
-        let is_otadata =
-            label == "otadata" || (seg.offset == 0xE000 && data_len == ESP_OTADATA_SIZE_BYTES as u32);
+        let is_partitions = label == "partitions" || seg.offset == DEFAULT_PARTITION_TABLE_OFFSET;
+        let is_otadata = label == "otadata"
+            || (seg.offset == 0xE000 && data_len == ESP_OTADATA_SIZE_BYTES as u32);
         let is_bootloader_label = label == "bootloader";
         let is_merged = label == "merged"
             || label == "full"
@@ -977,7 +991,9 @@ pub fn validate_flash_payloads(
     }
 
     if let Some((_, entries)) = &parsed_partitions {
-        let has_app_slots = entries.iter().any(|e| e.part_type == ESP_PARTITION_TYPE_APP);
+        let has_app_slots = entries
+            .iter()
+            .any(|e| e.part_type == ESP_PARTITION_TYPE_APP);
         for (app_seg, app_len) in app_segments {
             if let Some(slot) = entries
                 .iter()
@@ -1036,7 +1052,7 @@ impl ProgressTracker {
         let now = Instant::now();
         let interval_elapsed = self
             .last_emit_at
-            .map_or(true, |prev| now.duration_since(prev) >= PROGRESS_THROTTLE_INTERVAL);
+            .is_none_or(|prev| now.duration_since(prev) >= PROGRESS_THROTTLE_INTERVAL);
 
         if !is_stage_change && !is_terminal && !pct_advanced && !interval_elapsed {
             return;
@@ -1091,6 +1107,7 @@ fn check_cancel(cancel: &AtomicBool, stage: FlashStage) -> Result<(), EspError> 
     Ok(())
 }
 
+#[cfg(test)]
 fn verify_segment_streaming<T: FlashTransport>(
     transport: &mut T,
     segment: &FlashSegment,
@@ -1125,11 +1142,12 @@ fn verify_segment_streaming_with_progress<T: FlashTransport>(
         FlashStage::Verifying,
         &mut |chunk| {
             check_cancel(cancel, FlashStage::Verifying)?;
-            let end = cursor.checked_add(chunk.len()).ok_or_else(|| {
-                EspError::VerificationFailed {
-                    label: segment.label.clone(),
-                }
-            })?;
+            let end =
+                cursor
+                    .checked_add(chunk.len())
+                    .ok_or_else(|| EspError::VerificationFailed {
+                        label: segment.label.clone(),
+                    })?;
             // Exact byte-for-byte comparison guarantees hash equivalence without re-hashing
             // the entire expected buffer a second time after streaming completes.
             if end > expected.len() || &expected[cursor..end] != chunk {
@@ -1604,7 +1622,9 @@ mod tests {
                 None,
                 &cancel,
             ),
-            Err(EspError::Validation(ValidationError::ConflictingOptions { .. }))
+            Err(EspError::Validation(
+                ValidationError::ConflictingOptions { .. }
+            ))
         ));
     }
 
@@ -1663,7 +1683,9 @@ mod tests {
                 None,
                 &cancel
             ),
-            Err(EspError::ImageValidation(ImageParseError::InvalidChecksum { .. }))
+            Err(EspError::ImageValidation(
+                ImageParseError::InvalidChecksum { .. }
+            ))
         ));
         assert!(!mock.erased);
 
@@ -1679,7 +1701,9 @@ mod tests {
                 None,
                 &cancel
             ),
-            Err(EspError::ImageValidation(ImageParseError::TruncatedImage { .. }))
+            Err(EspError::ImageValidation(
+                ImageParseError::TruncatedImage { .. }
+            ))
         ));
         assert!(!mock.erased);
 
@@ -1815,11 +1839,19 @@ mod tests {
         )
         .join()
         .unwrap();
-        assert!(matches!(res, Err(EspError::Cancelled { stage: FlashStage::Verifying })));
+        assert!(matches!(
+            res,
+            Err(EspError::Cancelled {
+                stage: FlashStage::Verifying
+            })
+        ));
         let events: Vec<FlashEvent> = rx.try_iter().collect();
         let last = events.last().unwrap();
         assert_eq!(last.stage, FlashStage::Cancelled);
-        assert!(last.progress_percent >= 75, "progress must not reset to 0: {last:?}");
+        assert!(
+            last.progress_percent >= 75,
+            "progress must not reset to 0: {last:?}"
+        );
         assert!(last.message.contains("download mode"));
 
         let mut disconnect_mock = MockTransport::new(ChipFamily::Esp32C3);
@@ -1865,7 +1897,10 @@ mod tests {
                 None,
                 &cancel,
             );
-            assert!(matches!(err, Err(EspError::Transport(_))), "case {case} did not fail: {err:?}");
+            assert!(
+                matches!(err, Err(EspError::Transport(_))),
+                "case {case} did not fail: {err:?}"
+            );
         }
     }
 
@@ -1881,11 +1916,8 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
-        let out_dir = std::env::temp_dir().join(format!(
-            "nuflash_test_{}_{}",
-            std::process::id(),
-            nanos
-        ));
+        let out_dir =
+            std::env::temp_dir().join(format!("nuflash_test_{}_{}", std::process::id(), nanos));
         let _ = fs::remove_dir_all(&out_dir);
         fs::create_dir_all(&out_dir).unwrap();
         let _cleanup = TempDirGuard(out_dir.clone());
@@ -1894,27 +1926,81 @@ mod tests {
 
         // Invalid backup requests.
         assert!(matches!(
-            backup_flash_to_file(&mut mock, "/dev/ttyACM0", BaudRate::B921600, "x4", ChipFamily::Esp32C3, 1, 4096, &out_path),
+            backup_flash_to_file(
+                &mut mock,
+                "/dev/ttyACM0",
+                BaudRate::B921600,
+                "x4",
+                ChipFamily::Esp32C3,
+                1,
+                4096,
+                &out_path
+            ),
             Err(EspError::InvalidBackupRequest(_))
         ));
         assert!(matches!(
-            backup_flash_to_file(&mut mock, "/dev/ttyACM0", BaudRate::B921600, "x4", ChipFamily::Esp32C3, 0, 0, &out_path),
+            backup_flash_to_file(
+                &mut mock,
+                "/dev/ttyACM0",
+                BaudRate::B921600,
+                "x4",
+                ChipFamily::Esp32C3,
+                0,
+                0,
+                &out_path
+            ),
             Err(EspError::InvalidBackupRequest(_))
         ));
         assert!(matches!(
-            backup_flash_to_file(&mut mock, "/dev/ttyACM0", BaudRate::B921600, "x4", ChipFamily::Esp32C3, 0xFFFF_F000, 0x2000, &out_path),
+            backup_flash_to_file(
+                &mut mock,
+                "/dev/ttyACM0",
+                BaudRate::B921600,
+                "x4",
+                ChipFamily::Esp32C3,
+                0xFFFF_F000,
+                0x2000,
+                &out_path
+            ),
             Err(EspError::InvalidBackupRequest(_))
         ));
         assert!(matches!(
-            backup_flash_to_file(&mut mock, "/dev/ttyACM0", BaudRate::B921600, "x4", ChipFamily::Esp32S31, 0, 4096, &out_path),
+            backup_flash_to_file(
+                &mut mock,
+                "/dev/ttyACM0",
+                BaudRate::B921600,
+                "x4",
+                ChipFamily::Esp32S31,
+                0,
+                4096,
+                &out_path
+            ),
             Err(EspError::UnsupportedChip { .. })
         ));
         assert!(matches!(
-            backup_flash_to_file(&mut mock, "/dev/ttyACM0", BaudRate::B921600, "x4", ChipFamily::Esp32S3, 0, 4096, &out_path),
+            backup_flash_to_file(
+                &mut mock,
+                "/dev/ttyACM0",
+                BaudRate::B921600,
+                "x4",
+                ChipFamily::Esp32S3,
+                0,
+                4096,
+                &out_path
+            ),
             Err(EspError::BackupChipMismatch { .. })
         ));
         assert!(matches!(
-            backup_flash_to_file(&mut mock, "/dev/ttyACM0", BaudRate::B921600, "x4", ChipFamily::Esp32C3, 16 * 1024 * 1024, 4096, &out_path),
+            backup_flash_to_file(
+                &mut mock,
+                "/dev/ttyACM0",
+                BaudRate::B921600,
+                "x4",
+                ChipFamily::Esp32C3,
+                16 * 1024 * 1024,
+                4096,
+                &out_path
+            ),
             Err(EspError::InvalidBackupRequest(_))
         ));
 
@@ -2007,10 +2093,30 @@ mod tests {
     #[test]
     fn classifies_and_sorts_esp_ports_deterministically() {
         let mut ports = vec![
-            DetectedPort { name: "/dev/ttyS0".into(), product: "Legacy".into(), vid_pid: None, likely_esp: false },
-            DetectedPort { name: "/dev/ttyUSB0".into(), product: "CP2102".into(), vid_pid: Some((0x10C4, 0xEA60)), likely_esp: is_likely_esp_port(Some((0x10C4, 0xEA60))) },
-            DetectedPort { name: "/dev/ttyACM0".into(), product: "Espressif USB JTAG/Serial".into(), vid_pid: Some((0x303A, 0x1001)), likely_esp: is_likely_esp_port(Some((0x303A, 0x1001))) },
-            DetectedPort { name: "/dev/ttyUSB1".into(), product: "FTDI Generic".into(), vid_pid: Some((0x0403, 0x6001)), likely_esp: is_likely_esp_port(Some((0x0403, 0x6001))) },
+            DetectedPort {
+                name: "/dev/ttyS0".into(),
+                product: "Legacy".into(),
+                vid_pid: None,
+                likely_esp: false,
+            },
+            DetectedPort {
+                name: "/dev/ttyUSB0".into(),
+                product: "CP2102".into(),
+                vid_pid: Some((0x10C4, 0xEA60)),
+                likely_esp: is_likely_esp_port(Some((0x10C4, 0xEA60))),
+            },
+            DetectedPort {
+                name: "/dev/ttyACM0".into(),
+                product: "Espressif USB JTAG/Serial".into(),
+                vid_pid: Some((0x303A, 0x1001)),
+                likely_esp: is_likely_esp_port(Some((0x303A, 0x1001))),
+            },
+            DetectedPort {
+                name: "/dev/ttyUSB1".into(),
+                product: "FTDI Generic".into(),
+                vid_pid: Some((0x0403, 0x6001)),
+                likely_esp: is_likely_esp_port(Some((0x0403, 0x6001))),
+            },
         ];
         sort_detected_ports(&mut ports);
         assert_eq!(ports[0].name, "/dev/ttyACM0");
@@ -2052,7 +2158,11 @@ mod tests {
         assert!(validate_otadata(&ota).is_ok());
 
         // Manifest JSON round-trips with serde_json including escaped chars and optional fields.
-        for chip in [ChipFamily::Esp32C3, ChipFamily::Esp32S3, ChipFamily::Esp32S31] {
+        for chip in [
+            ChipFamily::Esp32C3,
+            ChipFamily::Esp32S3,
+            ChipFamily::Esp32S31,
+        ] {
             let manifest = BackupManifest {
                 device_id: "xteink \"x4\"\nrev\t1".into(),
                 chip,
@@ -2091,7 +2201,9 @@ mod tests {
         let big_boot = make_valid_esp_image(ChipFamily::Esp32C3, 0x9000);
         assert!(matches!(
             validate_flash_payloads(&plan, &[(&plan.segments[0], &big_boot)]),
-            Err(EspError::Validation(ValidationError::OverlappingSegments { .. }))
+            Err(EspError::Validation(
+                ValidationError::OverlappingSegments { .. }
+            ))
         ));
 
         struct FlakyReadTransport {
@@ -2162,7 +2274,9 @@ mod tests {
         let cancel = AtomicBool::new(true);
         assert!(matches!(
             verify_segment_streaming(&mut mock, &seg, &payload, &cancel),
-            Err(EspError::Cancelled { stage: FlashStage::Verifying })
+            Err(EspError::Cancelled {
+                stage: FlashStage::Verifying
+            })
         ));
     }
 
@@ -2217,26 +2331,47 @@ mod tests {
         // read_region_chunked_with_cancel must abort immediately without exhausting retries.
         struct CountingFailTransport(u8);
         impl FlashTransport for CountingFailTransport {
-            fn connect(&mut self, _: &str, _: BaudRate, _: Duration) -> Result<(), EspError> { Ok(()) }
-            fn probe(&mut self) -> Result<ProbeInfo, EspError> {
-                Ok(ProbeInfo { chip: ChipFamily::Esp32C3, flash_size_bytes: 4 * 1024 * 1024, jedec_id: 0 })
+            fn connect(&mut self, _: &str, _: BaudRate, _: Duration) -> Result<(), EspError> {
+                Ok(())
             }
-            fn erase_full(&mut self) -> Result<(), EspError> { Ok(()) }
-            fn repair_partitions(&mut self) -> Result<(), EspError> { Ok(()) }
-            fn write_segment(&mut self, _: &FlashSegment, _: &[u8]) -> Result<(), EspError> { Ok(()) }
+            fn probe(&mut self) -> Result<ProbeInfo, EspError> {
+                Ok(ProbeInfo {
+                    chip: ChipFamily::Esp32C3,
+                    flash_size_bytes: 4 * 1024 * 1024,
+                    jedec_id: 0,
+                })
+            }
+            fn erase_full(&mut self) -> Result<(), EspError> {
+                Ok(())
+            }
+            fn repair_partitions(&mut self) -> Result<(), EspError> {
+                Ok(())
+            }
+            fn write_segment(&mut self, _: &FlashSegment, _: &[u8]) -> Result<(), EspError> {
+                Ok(())
+            }
             fn read_region(&mut self, _: u32, _: u32) -> Result<Vec<u8>, EspError> {
                 self.0 += 1;
                 Err(EspError::Transport("glitched".into()))
             }
-            fn hard_reset(&mut self) -> Result<(), EspError> { Ok(()) }
+            fn hard_reset(&mut self) -> Result<(), EspError> {
+                Ok(())
+            }
         }
         let mut counting = CountingFailTransport(0);
         let pre_cancelled = AtomicBool::new(true);
         assert!(matches!(
             counting.read_region_chunked_with_cancel(
-                0, 4096, 4096, &pre_cancelled, FlashStage::Reading, &mut |_| Ok(())
+                0,
+                4096,
+                4096,
+                &pre_cancelled,
+                FlashStage::Reading,
+                &mut |_| Ok(())
             ),
-            Err(EspError::Cancelled { stage: FlashStage::Reading })
+            Err(EspError::Cancelled {
+                stage: FlashStage::Reading
+            })
         ));
         assert_eq!(counting.0, 0);
     }
@@ -2275,25 +2410,41 @@ mod tests {
     fn rejects_zero_chunk_size_and_skips_retries_on_fatal_error() {
         struct FatalTransport(u8);
         impl FlashTransport for FatalTransport {
-            fn connect(&mut self, _: &str, _: BaudRate, _: Duration) -> Result<(), EspError> { Ok(()) }
-            fn probe(&mut self) -> Result<ProbeInfo, EspError> {
-                Ok(ProbeInfo { chip: ChipFamily::Esp32C3, flash_size_bytes: 4 * 1024 * 1024, jedec_id: 0 })
+            fn connect(&mut self, _: &str, _: BaudRate, _: Duration) -> Result<(), EspError> {
+                Ok(())
             }
-            fn erase_full(&mut self) -> Result<(), EspError> { Ok(()) }
-            fn repair_partitions(&mut self) -> Result<(), EspError> { Ok(()) }
-            fn write_segment(&mut self, _: &FlashSegment, _: &[u8]) -> Result<(), EspError> { Ok(()) }
+            fn probe(&mut self) -> Result<ProbeInfo, EspError> {
+                Ok(ProbeInfo {
+                    chip: ChipFamily::Esp32C3,
+                    flash_size_bytes: 4 * 1024 * 1024,
+                    jedec_id: 0,
+                })
+            }
+            fn erase_full(&mut self) -> Result<(), EspError> {
+                Ok(())
+            }
+            fn repair_partitions(&mut self) -> Result<(), EspError> {
+                Ok(())
+            }
+            fn write_segment(&mut self, _: &FlashSegment, _: &[u8]) -> Result<(), EspError> {
+                Ok(())
+            }
             fn read_region(&mut self, _: u32, _: u32) -> Result<Vec<u8>, EspError> {
                 self.0 += 1;
                 Err(EspError::Transport("device disconnected".into()))
             }
-            fn hard_reset(&mut self) -> Result<(), EspError> { Ok(()) }
+            fn hard_reset(&mut self) -> Result<(), EspError> {
+                Ok(())
+            }
         }
         let mut t = FatalTransport(0);
         assert!(matches!(
             t.read_region_chunked(0, 4096, 0, &mut |_| Ok(())),
             Err(EspError::InvalidBackupRequest(_))
         ));
-        assert!(t.read_region_chunked(0, 4096, 4096, &mut |_| Ok(())).is_err());
+        assert!(t
+            .read_region_chunked(0, 4096, 4096, &mut |_| Ok(()))
+            .is_err());
         assert_eq!(t.0, 1);
     }
 
