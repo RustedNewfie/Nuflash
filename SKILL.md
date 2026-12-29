@@ -39,9 +39,9 @@ Guidelines for maintaining and extending **Nuflash**, part of the RustedNewfie R
 
 ## 4. Verification & Release Checklist
 
-1. `Cargo.lock` is committed — regenerate it after manifest changes (`cargo generate-lockfile`) and run `cargo audit`.
+1. `Cargo.lock` is committed — regenerate it after manifest changes (`cargo generate-lockfile`) and run `cargo audit`. Current key deps: `eframe`/`egui` 0.38 (companion parity), `espflash` 4.7 (requires Rust 1.95, the MSRV), `rfd` 0.18; audit is clean of vulnerabilities (4 unmaintained warnings) with no ignore file.
 2. Run Rust format, lint, unit, feature-check, MSRV `1.95.0`, and corpus checks: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo check -p nuflash-esp --features espflash-backend`, and `cargo test --workspace`.
 3. Install with `bun install --frozen-lockfile` and run Web Preview unit + 28-case corpus tests: `npm test`.
 4. Build Web Preview: `npm run lint` and `npm run build`.
-5. Verify dual themes (Paper Light + Obsidian Dark) and RTL/CJK locales have zero contrast or layout regressions (including native `SidePanel::right` RTL mirroring).
+5. Verify dual themes (Paper Light + Obsidian Dark) and RTL/CJK locales have zero contrast or layout regressions (including native `egui::Panel::right` RTL mirroring).
 6. Tag releases as `vX.Y.Z[-beta]` so `.github/workflows/release.yml` builds all 6 versioned desktop targets (`nuflash-<version>-<target>.<ext>`) and publishes GitHub Release assets (after pinning action SHAs online).
