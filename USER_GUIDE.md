@@ -2,7 +2,7 @@
 
 **Version:** `v0.0.1-beta`
 
-> **Beta status — please read first:** In `v0.0.1-beta` Nuflash **cannot back up or flash a physical reader yet**. The native app and Web Preview run the complete workflow against a simulated transport (`MockTransport`); the live `espflash` hardware adapter is still pending verification on real devices. Sections 2–4 describe the workflow as designed (and as you can rehearse it today in the app) — treat every "connected reader" step as simulated until a release announces live hardware support. For real flashing today, use your reader vendor's or firmware project's own tool, and back up first.
+> **Beta status — please read first:** In `v0.0.1-beta` the native app can **identify and back up a physical reader read-only** via the `espflash` adapter (not yet verified on real devices), but it **cannot flash, erase or repair yet** — write paths are disabled in this build. The Web Preview remains a simulation. For real flashing today, use your reader vendor's or firmware project's own tool, and back up first.
 
 > **Important Safety Notice:** Flashing firmware modifies low-level bootloaders, partition tables, and application storage on your e-reader. Interrupted transfers, mismatched firmware images, or poor-quality USB cables can leave your device unbootable ("bricked"). Always make a full backup first. You proceed entirely at your own responsibility.
 
@@ -16,7 +16,7 @@ No public release has been published yet; when the first one lands, assets will 
 - **Windows:** run the `-setup.exe` installer or unzip the portable archive and run `nuflash.exe`. Unsigned builds may trigger SmartScreen (**More info → Run anyway** only for downloads from this repository with a matching checksum).
 - **Linux:** `chmod +x` the AppImage and run it, or extract the tarball and run `./nuflash`.
 
-Once live hardware support lands, before any backup/flash:
+Before any backup (and, in a future release, flashing):
 
 1. **Use a data-capable USB-C cable.** Charging-only cables do not expose the serial port (`ttyACM0`, `ttyUSB0`, `cu.usbmodem*`, or `COMx`).
 2. **Charge your e-reader above 50%** before flashing or backing up.
@@ -29,15 +29,17 @@ Once live hardware support lands, before any backup/flash:
 
 ---
 
-## 2. Backing Up Your Current Firmware (Recommended First Step — simulated in this beta)
+## 2. Identifying and Backing Up Your Current Firmware (read-only)
 
-1. Open the **Backup** tab.
-2. Select your connected **ESP32 reader** profile (or keep `Generic ESP32-C3/S3`).
+> Identify/backup are read-only: Nuflash never writes to the reader in this phase. The flow below is implemented against real hardware via `espflash` but is **not yet verified on physical devices** — treat the first run on your reader as a test and report what the app shows.
+
+1. Connect the reader with a data-capable USB cable and put it in download mode if it does not appear (typically hold **BOOT** while connecting USB or pressing **RESET**; exact buttons vary by model — unverified per device).
+2. Open the **Backup** tab, click **Refresh Ports**, select the reader's serial port, then **Identify Device**. Nuflash shows the probed chip, flash size, revision, MAC address and partition table. If identification fails, close other serial tools, retry at 115200 baud (Flash tab baud selector), and check port permissions (Linux `dialout` group).
 3. Choose the backup scope:
    - **Full Flash Backup** (`0x0` to full chip size — recommended before switching firmware families).
    - **Partition Table & Boot Region** (fast recovery snapshot).
    - **Application Slot Only** (`app0` at `0x10000`; automatically clamped to `0x3F0000` on 4 MB flash devices).
-4. Click **Start Backup**. Nuflash streams the selected range (showing monotonic **Reading backup** progress with a live progress bar, byte counter, **Cancel** button / `Escape` shortcut, and cancellation-responsive automatic retries for transient USB-UART errors) into a collision-free temporary sibling file (`0o600` on Unix), computes an inline **SHA-256 checksum**, stages and syncs the sibling `.manifest.json` file first, and then atomically replaces the target `.bin` alongside its manifest—automatically rolling back any pre-existing `.bin` if the manifest rename fails (including probed flash size and JEDEC ID when available). Controls lock while a backup runs to prevent conflicting changes. In the Web Preview, backup history retains the latest 50 entries and provides per-row delete and clear-history buttons, with checksums clearly labeled as **Preview Digest (simulated)**.
+4. Click **Start Backup** and choose the destination file (the save dialog asks before overwriting an existing file). Full-backup length comes from the probed flash size, not the catalog profile. Nuflash streams the selected range (showing monotonic **Reading backup** progress with a live progress bar, byte counter, **Cancel** button / `Escape` shortcut, and cancellation-responsive automatic retries for transient USB-UART errors) into a collision-free temporary sibling file (`0o600` on Unix), computes an inline **SHA-256 checksum**, stages and syncs the sibling `.manifest.json` file first, and then atomically replaces the target `.bin` alongside its manifest—automatically rolling back any pre-existing `.bin` if the manifest rename fails (including probed flash size and JEDEC ID when available). Controls lock while a backup runs to prevent conflicting changes. In the Web Preview, backup history retains the latest 50 entries and provides per-row delete and clear-history buttons, with checksums clearly labeled as **Preview Digest (simulated)**.
 
 ---
 
@@ -75,6 +77,6 @@ Open **Settings** (or the quick switcher in the desktop header / mobile navigati
 
 ## 6. Web Preview vs. Native Rust App
 
-This repository's browser interface (`src/`) is an **interactive Web Preview** that simulates serial flashing, backups, preview digests, shell-quoted `esptool` commands (including `verify_flash`), searchable catalogs with empty states, and 28-case corpus validation (runnable on demand in the Corpus tab) safely with no risk to hardware. The native Rust binary (`crates/nuflash-app`) currently runs the same simulated transport; physical USB serial flashing arrives with the `espflash` adapter. The native app already runs bounded full-file background validation on selected `.bin` files, uses independent Devices/Firmwares catalog filters, keeps progress visible per operation (`Flash` vs `Backup`), exposes flash/backup option controls, cancels active workers on `Escape` or close, and persists user preferences locally (`prefs.cfg` on Linux, macOS, and Windows).
+This repository's browser interface (`src/`) is an **interactive Web Preview** that simulates serial flashing, backups, preview digests, shell-quoted `esptool` commands (including `verify_flash`), searchable catalogs with empty states, and 28-case corpus validation (runnable on demand in the Corpus tab) safely with no risk to hardware. The native Rust binary (`crates/nuflash-app`) runs the read-only `espflash` adapter for identify/backup; physical USB serial flashing arrives in a later phase. The native app already runs bounded full-file background validation on selected `.bin` files, uses independent Devices/Firmwares catalog filters, keeps progress visible per operation (`Flash` vs `Backup`), exposes flash/backup option controls, cancels active workers on `Escape` or close, and persists user preferences locally (`prefs.cfg` on Linux, macOS, and Windows).
 
-> **Beta Status Notice:** In `v0.0.1-beta`, the `nuflash-esp` state machine is tested against `MockTransport`, while the optional `espflash 4.7` live hardware transport (`espflash-backend` feature) and official `ESP32-S31` ROM support still require verification with physical readers before production flashing. `ESP32-S31` hardware writes remain conservatively gated.
+> **Beta Status Notice:** In `v0.0.1-beta`, the `espflash 4.7` live transport (`espflash-backend` feature, on by default in the native app) is read-only — detect, identify and backup — and still requires verification with physical readers. `ESP32-S31` hardware writes remain conservatively gated; read-only identify/backup is allowed.

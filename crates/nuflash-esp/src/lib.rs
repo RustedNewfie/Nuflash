@@ -28,6 +28,11 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
+#[cfg(feature = "espflash-backend")]
+mod espflash_transport;
+#[cfg(feature = "espflash-backend")]
+pub use espflash_transport::{identify_device, EspflashTransport};
+
 /// Default serial read/write timeout for ROM bootloader operations.
 pub const DEFAULT_SERIAL_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -128,7 +133,20 @@ pub struct FlashEvent {
 pub struct ProbeInfo {
     pub chip: ChipFamily,
     pub flash_size_bytes: u32,
+    /// JEDEC flash ID; `0` when the transport cannot report it (espflash
+    /// autodetects flash size without exposing the raw ID).
     pub jedec_id: u32,
+    pub mac_address: Option<String>,
+    pub chip_revision: Option<(u32, u32)>,
+}
+
+/// Read-only identity of a connected device: probe data plus the parsed
+/// partition table (empty with `partition_error` set when unreadable).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceIdentity {
+    pub probe: ProbeInfo,
+    pub partitions: Vec<PartitionEntry>,
+    pub partition_error: Option<String>,
 }
 
 #[derive(Debug, Error)]
@@ -383,6 +401,41 @@ pub fn sort_detected_ports(ports: &mut [DetectedPort]) {
             .then_with(|| b.likely_esp.cmp(&a.likely_esp))
             .then_with(|| a.name.cmp(&b.name))
     });
+}
+
+/// Partition-table sector size read during identification.
+pub const PARTITION_TABLE_READ_BYTES: u32 = 0x1000;
+
+/// Connect, probe and read the partition table without modifying the
+/// device. Partition-table parse/read failures are reported in
+/// `DeviceIdentity::partition_error` instead of failing identification,
+/// so a blank or corrupted table still yields chip/flash/MAC identity.
+pub fn identify_device_with_transport<T: FlashTransport>(
+    transport: &mut T,
+    port: &str,
+    baud: BaudRate,
+) -> Result<DeviceIdentity, EspError> {
+    transport.connect(port, baud, DEFAULT_SERIAL_TIMEOUT)?;
+    let probe = transport.probe()?;
+    let (partitions, partition_error) =
+        match transport.read_region(DEFAULT_PARTITION_TABLE_OFFSET, PARTITION_TABLE_READ_BYTES) {
+            Ok(bytes) => match parse_partition_entries_for_flash(&bytes, probe.flash_size_bytes) {
+                Ok(entries) => (entries, None),
+                Err(err) => (
+                    Vec::new(),
+                    Some(format!("partition table parse failed: {err}")),
+                ),
+            },
+            Err(err) => (
+                Vec::new(),
+                Some(format!("partition table read failed: {err}")),
+            ),
+        };
+    Ok(DeviceIdentity {
+        probe,
+        partitions,
+        partition_error,
+    })
 }
 
 /// Provide actionable recovery guidance when a flash attempt aborts or fails.
@@ -648,28 +701,85 @@ pub fn backup_flash_to_file_with_progress<T: FlashTransport>(
     progress_tx: Option<Sender<FlashEvent>>,
     cancel: &AtomicBool,
 ) -> Result<BackupManifest, EspError> {
+    backup_readonly_inner(
+        transport,
+        port,
+        baud,
+        device_id,
+        Some(chip),
+        start_offset,
+        Some(length_bytes),
+        out_path,
+        progress_tx,
+        cancel,
+    )
+    .map(|(_, manifest)| manifest)
+}
+
+/// Read-only backup that trusts the probed device instead of a catalog
+/// profile: chip family and flash size come from `probe()`, and
+/// `length_bytes: None` backs up from `start_offset` to the end of the
+/// probed flash. This is the phase-1 hardware path; it never writes to
+/// the device, so every supported chip family (including ESP32-S31,
+/// whose *writes* stay gated) may be backed up.
+#[allow(clippy::too_many_arguments)]
+pub fn backup_device_readonly<T: FlashTransport>(
+    transport: &mut T,
+    port: &str,
+    baud: BaudRate,
+    device_id: &str,
+    start_offset: u32,
+    length_bytes: Option<u32>,
+    out_path: &Path,
+    progress_tx: Option<Sender<FlashEvent>>,
+    cancel: &AtomicBool,
+) -> Result<(ProbeInfo, BackupManifest), EspError> {
+    backup_readonly_inner(
+        transport,
+        port,
+        baud,
+        device_id,
+        None,
+        start_offset,
+        length_bytes,
+        out_path,
+        progress_tx,
+        cancel,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn backup_readonly_inner<T: FlashTransport>(
+    transport: &mut T,
+    port: &str,
+    baud: BaudRate,
+    device_id: &str,
+    expected_chip: Option<ChipFamily>,
+    start_offset: u32,
+    length_bytes: Option<u32>,
+    out_path: &Path,
+    progress_tx: Option<Sender<FlashEvent>>,
+    cancel: &AtomicBool,
+) -> Result<(ProbeInfo, BackupManifest), EspError> {
     let mut tracker = ProgressTracker::new_backup(progress_tx);
-    let result = (|| -> Result<BackupManifest, EspError> {
-        if !chip.supports_verified_hardware_flash() {
-            return Err(EspError::UnsupportedChip {
-                chip: chip.as_str().to_string(),
-            });
-        }
+    let result = (|| -> Result<(ProbeInfo, BackupManifest), EspError> {
         if !start_offset.is_multiple_of(FLASH_SECTOR_SIZE) {
             return Err(EspError::InvalidBackupRequest(format!(
                 "start_offset {start_offset:#x} is not aligned to {FLASH_SECTOR_SIZE:#x} byte sector boundary"
             )));
         }
-        if length_bytes == 0 {
+        if length_bytes == Some(0) {
             return Err(EspError::InvalidBackupRequest(
                 "backup length must be greater than zero".to_string(),
             ));
         }
-        let end = start_offset.checked_add(length_bytes).ok_or_else(|| {
-            EspError::InvalidBackupRequest(format!(
-                "backup range overflows u32 address space ({start_offset:#x} + {length_bytes:#x})"
-            ))
-        })?;
+        if let Some(length) = length_bytes {
+            start_offset.checked_add(length).ok_or_else(|| {
+                EspError::InvalidBackupRequest(format!(
+                    "backup range overflows u32 address space ({start_offset:#x} + {length:#x})"
+                ))
+            })?;
+        }
 
         check_cancel(cancel, FlashStage::Connecting)?;
         tracker.emit(
@@ -686,13 +796,38 @@ pub fn backup_flash_to_file_with_progress<T: FlashTransport>(
             "Probing ESP32 chip & JEDEC flash ID",
         );
         let probe = transport.probe()?;
-        if probe.chip != chip {
-            return Err(EspError::BackupChipMismatch {
-                probed_chip: probe.chip.as_str().to_string(),
-                probed_flash: probe.flash_size_bytes,
-                expected_chip: chip.as_str().to_string(),
-            });
+        if let Some(chip) = expected_chip {
+            if probe.chip != chip {
+                return Err(EspError::BackupChipMismatch {
+                    probed_chip: probe.chip.as_str().to_string(),
+                    probed_flash: probe.flash_size_bytes,
+                    expected_chip: chip.as_str().to_string(),
+                });
+            }
         }
+        let chip = probe.chip;
+        let length_bytes = match length_bytes {
+            Some(length) => length,
+            None => probe
+                .flash_size_bytes
+                .checked_sub(start_offset)
+                .ok_or_else(|| {
+                    EspError::InvalidBackupRequest(format!(
+                        "backup start {start_offset:#x} exceeds probed flash size {:#x}",
+                        probe.flash_size_bytes
+                    ))
+                })?,
+        };
+        if length_bytes == 0 {
+            return Err(EspError::InvalidBackupRequest(
+                "backup length must be greater than zero".to_string(),
+            ));
+        }
+        let end = start_offset.checked_add(length_bytes).ok_or_else(|| {
+            EspError::InvalidBackupRequest(format!(
+                "backup range overflows u32 address space ({start_offset:#x} + {length_bytes:#x})"
+            ))
+        })?;
         if end > probe.flash_size_bytes {
             return Err(EspError::InvalidBackupRequest(format!(
                 "backup range {start_offset:#x}..{end:#x} exceeds probed flash size {:#x}",
@@ -794,7 +929,7 @@ pub fn backup_flash_to_file_with_progress<T: FlashTransport>(
         }
         sync_parent_dir(out_path)?;
         tracker.emit(FlashStage::Done, 100, "Backup complete");
-        Ok(manifest)
+        Ok((probe, manifest))
     })();
 
     if let Err(ref err) = result {
@@ -1476,6 +1611,8 @@ mod tests {
                     chip,
                     flash_size_bytes: 16 * 1024 * 1024,
                     jedec_id: 0xEF4018,
+                    mac_address: Some("02:00:00:00:00:01".to_string()),
+                    chip_revision: Some((0, 1)),
                 },
                 written: Vec::new(),
                 flash_bytes: vec![0x5A; 16 * 1024],
@@ -2000,7 +2137,10 @@ mod tests {
                 4096,
                 &out_path
             ),
-            Err(EspError::UnsupportedChip { .. })
+            // Phase 1: read-only backup is allowed for ESP32-S31 (only
+            // writes stay gated); the mock probes as ESP32-C3, so the
+            // expected-chip check is what fires here.
+            Err(EspError::BackupChipMismatch { .. })
         ));
         assert!(matches!(
             backup_flash_to_file(
@@ -2364,6 +2504,8 @@ mod tests {
                     chip: ChipFamily::Esp32C3,
                     flash_size_bytes: 4 * 1024 * 1024,
                     jedec_id: 0,
+                    mac_address: None,
+                    chip_revision: None,
                 })
             }
             fn erase_full(&mut self) -> Result<(), EspError> {
@@ -2451,6 +2593,8 @@ mod tests {
                     chip: ChipFamily::Esp32C3,
                     flash_size_bytes: 4 * 1024 * 1024,
                     jedec_id: 0,
+                    mac_address: None,
+                    chip_revision: None,
                 })
             }
             fn erase_full(&mut self) -> Result<(), EspError> {
@@ -2495,5 +2639,101 @@ mod tests {
         let events: Vec<FlashEvent> = rx.try_iter().collect();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].progress_percent, 50);
+    }
+
+    #[test]
+    fn identify_reads_probe_and_partition_table_readonly() {
+        let mut mock = MockTransport::new(ChipFamily::Esp32S31);
+        // Valid table at 0x8000: nvs + app0, erased tail, no MD5 entry.
+        let mut table = vec![0xFFu8; PARTITION_TABLE_READ_BYTES as usize];
+        for (idx, (ty, sub, off, size, label)) in [
+            (0x01u8, 0x02u8, 0x9000u32, 0x5000u32, "nvs"),
+            (0x00, 0x10, 0x10000, 0x30_0000, "app0"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let e = &mut table[idx * 32..(idx + 1) * 32];
+            e[0..2].copy_from_slice(&ESP_PARTITION_MAGIC);
+            e[2] = *ty;
+            e[3] = *sub;
+            e[4..8].copy_from_slice(&off.to_le_bytes());
+            e[8..12].copy_from_slice(&size.to_le_bytes());
+            e[12..12 + label.len()].copy_from_slice(label.as_bytes());
+            e[12 + label.len()..28].fill(0);
+        }
+        mock.written.push((DEFAULT_PARTITION_TABLE_OFFSET, table));
+        let identity =
+            identify_device_with_transport(&mut mock, "/dev/ttyACM0", BaudRate::B115200).unwrap();
+        assert_eq!(identity.probe.chip, ChipFamily::Esp32S31);
+        assert_eq!(
+            identity.probe.mac_address.as_deref(),
+            Some("02:00:00:00:00:01")
+        );
+        assert!(
+            identity.partition_error.is_none(),
+            "{:?}",
+            identity.partition_error
+        );
+        assert_eq!(identity.partitions.len(), 2);
+        assert_eq!(identity.partitions[1].label, "app0");
+        assert!(!mock.erased && !mock.repaired);
+    }
+
+    #[test]
+    fn identify_reports_bad_partition_table_without_failing() {
+        let mut mock = MockTransport::new(ChipFamily::Esp32C3);
+        let identity =
+            identify_device_with_transport(&mut mock, "/dev/ttyACM0", BaudRate::B115200).unwrap();
+        assert_eq!(identity.probe.chip, ChipFamily::Esp32C3);
+        assert!(identity.partitions.is_empty());
+        assert!(identity.partition_error.is_some());
+    }
+
+    #[test]
+    fn backup_device_readonly_uses_probed_flash_size_and_honours_cancel() {
+        let dir = std::env::temp_dir().join(format!("nuflash-phase1-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("full.bin");
+        let mut mock = MockTransport::new(ChipFamily::Esp32S31);
+        mock.probe.flash_size_bytes = 16 * 1024;
+        let cancel = AtomicBool::new(false);
+        let (probe, manifest) = backup_device_readonly(
+            &mut mock,
+            "/dev/ttyACM0",
+            BaudRate::B921600,
+            "metalio-eink4-plus",
+            0,
+            None,
+            &out,
+            None,
+            &cancel,
+        )
+        .unwrap();
+        assert_eq!(probe.chip, ChipFamily::Esp32S31);
+        assert_eq!(manifest.length_bytes, 16 * 1024);
+        assert_eq!(manifest.sha256, sha256_hex(&vec![0x5A; 16 * 1024]));
+        assert_eq!(fs::read(&out).unwrap().len(), 16 * 1024);
+        assert!(dir.join("full.manifest.json").exists());
+        assert!(!mock.erased && !mock.repaired && mock.written.is_empty());
+
+        // Pre-cancelled backup leaves no output file behind.
+        let out2 = dir.join("cancelled.bin");
+        let cancel = AtomicBool::new(true);
+        let mut mock = MockTransport::new(ChipFamily::Esp32C3);
+        assert!(backup_device_readonly(
+            &mut mock,
+            "/dev/ttyACM0",
+            BaudRate::B921600,
+            "x4",
+            0,
+            Some(4096),
+            &out2,
+            None,
+            &cancel,
+        )
+        .is_err());
+        assert!(!out2.exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 }
