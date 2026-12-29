@@ -230,12 +230,13 @@ fn verify_esp_image_body(bytes: &[u8]) -> Result<(EspImageHeader, usize), ImageP
     }
 
     // Checksum byte is stored at the last byte of the 16-byte-aligned block.
-    let checksum_offset = cursor
-        .checked_add(16)
-        .map(|v| v & !0x0F)
-        .ok_or(ImageParseError::TruncatedImage {
-            index: header.segment_count.saturating_sub(1),
-        })?;
+    let checksum_offset =
+        cursor
+            .checked_add(16)
+            .map(|v| v & !0x0F)
+            .ok_or(ImageParseError::TruncatedImage {
+                index: header.segment_count.saturating_sub(1),
+            })?;
     let checksum_idx = checksum_offset
         .checked_sub(1)
         .ok_or(ImageParseError::TruncatedImage {
@@ -296,7 +297,10 @@ pub fn verify_esp_image_integrity(bytes: &[u8]) -> Result<EspImageHeader, ImageP
     Ok(header)
 }
 
-fn check_chip_id(header: &EspImageHeader, expected_chip: ChipFamily) -> Result<(), ImageParseError> {
+fn check_chip_id(
+    header: &EspImageHeader,
+    expected_chip: ChipFamily,
+) -> Result<(), ImageParseError> {
     match header.detected_chip() {
         Some(detected) if detected == expected_chip => Ok(()),
         Some(detected) => Err(ImageParseError::ChipIdMismatch {
@@ -312,7 +316,9 @@ fn check_chip_id(header: &EspImageHeader, expected_chip: ChipFamily) -> Result<(
     }
 }
 
-/// Verify IEEE 802.3 CRC-32 matching ESP-IDF `esp_rom_crc32_le(UINT32_MAX, bytes, len)`.
+/// ESP-IDF `esp_rom_crc32_le(UINT32_MAX, bytes, len)` for the `otadata` CRC
+/// (see `nuflash-esp` for the seed-inversion rationale; not the IEEE CRC-32
+/// check value).
 fn esp_rom_crc32_le(bytes: &[u8]) -> u32 {
     let mut crc: u32 = 0; // ~u32::MAX
     for &b in bytes {
@@ -369,12 +375,12 @@ pub fn verify_merged_flash_image(
         if content_end > pt_start {
             return Err(ImageParseError::TrailingBytes { offset: pt_start });
         }
-        let pt_max_end = pt_start
-            .checked_add(ESP_PARTITION_TABLE_SIZE)
-            .ok_or(ImageParseError::PartitionTableTooShort {
+        let pt_max_end = pt_start.checked_add(ESP_PARTITION_TABLE_SIZE).ok_or(
+            ImageParseError::PartitionTableTooShort {
                 actual: bytes.len().saturating_sub(pt_start),
                 min: ESP_PARTITION_ENTRY_LEN,
-            })?;
+            },
+        )?;
         let raw_pt_end = bytes.len().min(pt_max_end);
         let raw_pt_slice = &bytes[pt_start..raw_pt_end];
         if raw_pt_slice.iter().any(|&b| b != 0xFF) {
@@ -385,7 +391,7 @@ pub fn verify_merged_flash_image(
                 });
             }
             if raw_pt_slice.len() < ESP_PARTITION_TABLE_SIZE
-                && raw_pt_slice.len() % ESP_PARTITION_ENTRY_LEN != 0
+                && !raw_pt_slice.len().is_multiple_of(ESP_PARTITION_ENTRY_LEN)
             {
                 return Err(ImageParseError::MisalignedPartitionTable {
                     len: raw_pt_slice.len(),
@@ -449,7 +455,7 @@ fn parse_partition_entries_inner(
             min: ESP_PARTITION_ENTRY_LEN,
         });
     }
-    if bytes.len() % ESP_PARTITION_ENTRY_LEN != 0 {
+    if !bytes.len().is_multiple_of(ESP_PARTITION_ENTRY_LEN) {
         return Err(ImageParseError::MisalignedPartitionTable {
             len: bytes.len(),
             entry_len: ESP_PARTITION_ENTRY_LEN,
@@ -479,7 +485,9 @@ fn parse_partition_entries_inner(
                 return Err(ImageParseError::InvalidPartitionMagic { offset });
             }
             if label_len < label_bytes.len()
-                && !label_bytes[label_len..].iter().all(|&b| b == 0x00 || b == 0xFF)
+                && !label_bytes[label_len..]
+                    .iter()
+                    .all(|&b| b == 0x00 || b == 0xFF)
             {
                 return Err(ImageParseError::InvalidPartitionMagic { offset });
             }
@@ -491,7 +499,7 @@ fn parse_partition_entries_inner(
             if part_size == 0 {
                 return Err(ImageParseError::ZeroPartitionSize { label });
             }
-            if part_size % FLASH_SECTOR_SIZE != 0 {
+            if !part_size.is_multiple_of(FLASH_SECTOR_SIZE) {
                 return Err(ImageParseError::MisalignedPartitionOffset {
                     label,
                     offset: part_size,
@@ -529,7 +537,7 @@ fn parse_partition_entries_inner(
             } else {
                 FLASH_SECTOR_SIZE
             };
-            if part_offset % required_align != 0 {
+            if !part_offset.is_multiple_of(required_align) {
                 return Err(ImageParseError::MisalignedPartitionOffset {
                     label,
                     offset: part_offset,
@@ -629,15 +637,69 @@ mod md5 {
     ];
 
     const K: [u32; 64] = [
-        0xd76a_a478, 0xe8c7_b756, 0x2420_70db, 0xc1bd_ceee, 0xf57c_0faf, 0x4787_c62a, 0xa830_4613,
-        0xfd46_9501, 0x6980_98d8, 0x8b44_f7af, 0xffff_5bb1, 0x895c_d7be, 0x6b90_1122, 0xfd98_7193,
-        0xa679_438e, 0x49b4_0821, 0xf61e_2562, 0xc040_b340, 0x265e_5a51, 0xe9b6_c7aa, 0xd62f_105d,
-        0x0244_1453, 0xd8a1_e681, 0xe7d3_fbc8, 0x21e1_cde6, 0xc337_07d6, 0xf4d5_0d87, 0x455a_14ed,
-        0xa9e3_e905, 0xfcef_a3f8, 0x676f_02d9, 0x8d2a_4c8a, 0xfffa_3942, 0x8771_f681, 0x6d9d_6122,
-        0xfde5_380c, 0xa4be_ea44, 0x4bde_cfa9, 0xf6bb_4b60, 0xbebf_bc70, 0x289b_7ec6, 0xeaa1_27fa,
-        0xd4ef_3085, 0x0488_1d05, 0xd9d4_d039, 0xe6db_99e5, 0x1fa2_7cf8, 0xc4ac_5665, 0xf429_2244,
-        0x432a_ff97, 0xab94_23a7, 0xfc93_a039, 0x655b_59c3, 0x8f0c_cc92, 0xffef_f47d, 0x8584_5dd1,
-        0x6fa8_7e4f, 0xfe2c_e6e0, 0xa301_4314, 0x4e08_11a1, 0xf753_7e82, 0xbd3a_f235, 0x2ad7_d2bb,
+        0xd76a_a478,
+        0xe8c7_b756,
+        0x2420_70db,
+        0xc1bd_ceee,
+        0xf57c_0faf,
+        0x4787_c62a,
+        0xa830_4613,
+        0xfd46_9501,
+        0x6980_98d8,
+        0x8b44_f7af,
+        0xffff_5bb1,
+        0x895c_d7be,
+        0x6b90_1122,
+        0xfd98_7193,
+        0xa679_438e,
+        0x49b4_0821,
+        0xf61e_2562,
+        0xc040_b340,
+        0x265e_5a51,
+        0xe9b6_c7aa,
+        0xd62f_105d,
+        0x0244_1453,
+        0xd8a1_e681,
+        0xe7d3_fbc8,
+        0x21e1_cde6,
+        0xc337_07d6,
+        0xf4d5_0d87,
+        0x455a_14ed,
+        0xa9e3_e905,
+        0xfcef_a3f8,
+        0x676f_02d9,
+        0x8d2a_4c8a,
+        0xfffa_3942,
+        0x8771_f681,
+        0x6d9d_6122,
+        0xfde5_380c,
+        0xa4be_ea44,
+        0x4bde_cfa9,
+        0xf6bb_4b60,
+        0xbebf_bc70,
+        0x289b_7ec6,
+        0xeaa1_27fa,
+        0xd4ef_3085,
+        0x0488_1d05,
+        0xd9d4_d039,
+        0xe6db_99e5,
+        0x1fa2_7cf8,
+        0xc4ac_5665,
+        0xf429_2244,
+        0x432a_ff97,
+        0xab94_23a7,
+        0xfc93_a039,
+        0x655b_59c3,
+        0x8f0c_cc92,
+        0xffef_f47d,
+        0x8584_5dd1,
+        0x6fa8_7e4f,
+        0xfe2c_e6e0,
+        0xa301_4314,
+        0x4e08_11a1,
+        0xf753_7e82,
+        0xbd3a_f235,
+        0x2ad7_d2bb,
         0xeb86_d391,
     ];
 
@@ -686,19 +748,18 @@ mod md5 {
         let mut d0: u32 = 0x1032_5476;
 
         let bit_len = (input.len() as u64).wrapping_mul(8);
-        let mut iter = input.chunks_exact(64);
-        for chunk in &mut iter {
+        let (chunks, rem) = input.as_chunks::<64>();
+        for chunk in chunks {
             compress_block(chunk, &mut a0, &mut b0, &mut c0, &mut d0);
         }
 
-        let rem = iter.remainder();
         let mut tail = [0u8; 128];
         tail[..rem.len()].copy_from_slice(rem);
         tail[rem.len()] = 0x80;
         let pad_len = if rem.len() < 56 { 64 } else { 128 };
         tail[pad_len - 8..pad_len].copy_from_slice(&bit_len.to_le_bytes());
 
-        for chunk in tail[..pad_len].chunks_exact(64) {
+        for chunk in tail[..pad_len].as_chunks::<64>().0 {
             compress_block(chunk, &mut a0, &mut b0, &mut c0, &mut d0);
         }
 
@@ -856,7 +917,8 @@ mod tests {
 
         let mut overlap = [0xFFu8; 64];
         overlap[0..32].copy_from_slice(&make_partition_entry(0x01, 0x02, 0x9000, 0x10000, "nvs"));
-        overlap[32..64].copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x20000, "app0"));
+        overlap[32..64]
+            .copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x20000, "app0"));
         assert!(matches!(
             validate_partition_table_magic(&overlap),
             Err(ImageParseError::OverlappingPartitions { .. })
@@ -877,8 +939,10 @@ mod tests {
         ));
 
         let mut dup_label = [0xFFu8; 64];
-        dup_label[0..32].copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x10000, "app0"));
-        dup_label[32..64].copy_from_slice(&make_partition_entry(0x00, 0x11, 0x20000, 0x10000, "app0"));
+        dup_label[0..32]
+            .copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x10000, "app0"));
+        dup_label[32..64]
+            .copy_from_slice(&make_partition_entry(0x00, 0x11, 0x20000, 0x10000, "app0"));
         assert!(matches!(
             validate_partition_table_magic(&dup_label),
             Err(ImageParseError::DuplicatePartitionLabel { .. })
@@ -964,8 +1028,10 @@ mod tests {
 
         // Case-insensitive duplicate partition label must fail.
         let mut case_dup = [0xFFu8; 64];
-        case_dup[0..32].copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x10000, "app0"));
-        case_dup[32..64].copy_from_slice(&make_partition_entry(0x00, 0x11, 0x20000, 0x10000, "APP0"));
+        case_dup[0..32]
+            .copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x10000, "app0"));
+        case_dup[32..64]
+            .copy_from_slice(&make_partition_entry(0x00, 0x11, 0x20000, 0x10000, "APP0"));
         assert!(matches!(
             parse_partition_entries(&case_dup),
             Err(ImageParseError::DuplicatePartitionLabel { .. })

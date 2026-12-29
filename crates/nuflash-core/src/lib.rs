@@ -26,7 +26,7 @@ pub const STREAM_BUFFER_BYTES: usize = 8 * 1024;
 
 /// Allowed SPI flash capacities for supported e-ink hardware profiles (1 MB to 32 MB).
 pub const SUPPORTED_FLASH_SIZES: [u32; 6] = [
-    1 * 1024 * 1024,
+    1024 * 1024,
     2 * 1024 * 1024,
     4 * 1024 * 1024,
     8 * 1024 * 1024,
@@ -245,11 +245,7 @@ pub enum ValidationError {
         size_bytes: u32,
     },
     #[error("Segment '{label}' exceeds flash capacity ({end:#x} > {limit:#x})")]
-    OutOfBounds {
-        label: String,
-        end: u32,
-        limit: u32,
-    },
+    OutOfBounds { label: String, end: u32, limit: u32 },
     #[error("Segment '{a}' overlaps with segment '{b}'")]
     OverlappingSegments { a: String, b: String },
     #[error("Duplicate segment {field} '{value}' in flash plan")]
@@ -299,11 +295,7 @@ pub fn validate_segment_filename(filename: &str) -> bool {
 
     let stem = trimmed.split('.').next().unwrap_or(trimmed);
     let upper_stem = stem.to_ascii_uppercase();
-    if WINDOWS_RESERVED_NAMES.contains(&upper_stem.as_str()) {
-        return false;
-    }
-
-    true
+    !WINDOWS_RESERVED_NAMES.contains(&upper_stem.as_str())
 }
 
 /// Validate a flash plan before initiating any serial erase or write operation.
@@ -402,14 +394,13 @@ pub fn validate_flash_plan(plan: &FlashPlan) -> Result<(), ValidationError> {
             });
         }
 
-        let end = seg
-            .offset
-            .checked_add(seg.size_bytes)
-            .ok_or_else(|| ValidationError::IntegerOverflow {
+        let end = seg.offset.checked_add(seg.size_bytes).ok_or_else(|| {
+            ValidationError::IntegerOverflow {
                 label: seg.label.clone(),
                 offset: seg.offset,
                 size_bytes: seg.size_bytes,
-            })?;
+            }
+        })?;
 
         if end > plan.flash_size_bytes {
             return Err(ValidationError::OutOfBounds {
@@ -421,14 +412,13 @@ pub fn validate_flash_plan(plan: &FlashPlan) -> Result<(), ValidationError> {
 
         if idx > 0 {
             let prev = sorted[idx - 1];
-            let prev_end = prev
-                .offset
-                .checked_add(prev.size_bytes)
-                .ok_or_else(|| ValidationError::IntegerOverflow {
+            let prev_end = prev.offset.checked_add(prev.size_bytes).ok_or_else(|| {
+                ValidationError::IntegerOverflow {
                     label: prev.label.clone(),
                     offset: prev.offset,
                     size_bytes: prev.size_bytes,
-                })?;
+                }
+            })?;
             if prev_end > seg.offset {
                 return Err(ValidationError::OverlappingSegments {
                     a: prev.label.clone(),
@@ -799,7 +789,10 @@ mod tests {
             flash_size_bytes: Some(16 * 1024 * 1024),
             jedec_id: None,
         };
-        assert_eq!(bad_manifest.verify_file(Path::new("/nonexistent")), Ok(false));
+        assert!(matches!(
+            bad_manifest.verify_file(Path::new("/nonexistent")),
+            Ok(false)
+        ));
 
         let valid_hex_manifest = BackupManifest {
             sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into(),

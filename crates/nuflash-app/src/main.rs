@@ -49,7 +49,7 @@ enum BackupScope {
 }
 
 impl BackupScope {
-    fn label<'a>(self, t: &'a UiStrings) -> &'a str {
+    fn label(self, t: &UiStrings) -> &str {
         match self {
             BackupScope::Full => t.backup_scope_full,
             BackupScope::Partitions => t.backup_scope_partitions,
@@ -73,13 +73,55 @@ impl BackupScope {
 
 /// Standard 16 MB ESP-IDF reference partition layout shown in Debug & Repair.
 const REFERENCE_PARTITION_MAP: [(&str, &str, &str, &str, &str); 7] = [
-    ("bootloader", "boot", "0x000000", "28 KB", "ESP32-C3 / S3 / S31 2nd-stage loader"),
-    ("partitions", "data", "0x008000", "4 KB", "Primary partition table header"),
-    ("nvs", "data", "0x009000", "20 KB", "Wi-Fi, font, and device preferences"),
-    ("otadata", "data", "0x00E000", "8 KB", "Active boot slot selector (app0 / app1)"),
-    ("app0", "app", "0x010000", "6 MB", "Primary reader firmware slot"),
-    ("app1 / ota", "app", "0x610000", "6 MB", "Secondary slot for rollback / OTA"),
-    ("storage", "fs", "0xC10000", "3.9 MB", "LittleFS / fonts / caches on 16 MB chips"),
+    (
+        "bootloader",
+        "boot",
+        "0x000000",
+        "28 KB",
+        "ESP32-C3 / S3 / S31 2nd-stage loader",
+    ),
+    (
+        "partitions",
+        "data",
+        "0x008000",
+        "4 KB",
+        "Primary partition table header",
+    ),
+    (
+        "nvs",
+        "data",
+        "0x009000",
+        "20 KB",
+        "Wi-Fi, font, and device preferences",
+    ),
+    (
+        "otadata",
+        "data",
+        "0x00E000",
+        "8 KB",
+        "Active boot slot selector (app0 / app1)",
+    ),
+    (
+        "app0",
+        "app",
+        "0x010000",
+        "6 MB",
+        "Primary reader firmware slot",
+    ),
+    (
+        "app1 / ota",
+        "app",
+        "0x610000",
+        "6 MB",
+        "Secondary slot for rollback / OTA",
+    ),
+    (
+        "storage",
+        "fs",
+        "0xC10000",
+        "3.9 MB",
+        "LittleFS / fonts / caches on 16 MB chips",
+    ),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,7 +190,9 @@ impl Default for NuflashApp {
             devices_chip_filter: None,
             firmwares_query: String::new(),
             firmwares_chip_filter: None,
-            status_line: format!("Nuflash v{APP_VERSION} ready. Select a reader and back up first."),
+            status_line: format!(
+                "Nuflash v{APP_VERSION} ready. Select a reader and back up first."
+            ),
             active_rx: None,
             active_validation_rx: None,
             active_cancel: None,
@@ -233,7 +277,12 @@ impl NuflashApp {
         if let Some(dir) = std::env::var_os("APPDATA") {
             return Some(PathBuf::from(dir).join("nuflash").join("prefs.cfg"));
         }
-        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config").join("nuflash").join("prefs.cfg"))
+        std::env::var_os("HOME").map(|h| {
+            PathBuf::from(h)
+                .join(".config")
+                .join("nuflash")
+                .join("prefs.cfg")
+        })
     }
 
     fn load_prefs(&mut self) {
@@ -363,7 +412,8 @@ impl NuflashApp {
         baud_rate: BaudRate,
         opts: FlashPlanOptions,
     ) -> Result<String, String> {
-        let mut file = File::open(path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
+        let mut file =
+            File::open(path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
         let file_len = file
             .metadata()
             .map_err(|e| format!("Cannot stat {}: {e}", path.display()))?
@@ -412,6 +462,7 @@ impl NuflashApp {
         ))
     }
 
+    #[cfg(test)]
     fn validate_selected_file_plan(
         &self,
         reader: &ReaderProfile,
@@ -1008,7 +1059,7 @@ fn nuflash_visuals(theme: ThemeMode) -> egui::Visuals {
             v.widgets.active.fg_stroke.color = fg;
             v.hyperlink_color = accent_color(theme);
             v.selection.bg_fill = egui::Color32::from_rgb(0xB4, 0x53, 0x09);
-            v.selection.stroke = egui::Stroke::new(1.0, egui::Color32::WHITE);
+            v.selection.stroke = egui::Stroke::new(1.0_f32, egui::Color32::WHITE);
             v
         }
         ThemeMode::ObsidianDark => {
@@ -1027,7 +1078,8 @@ fn nuflash_visuals(theme: ThemeMode) -> egui::Visuals {
             v.widgets.active.fg_stroke.color = fg;
             v.hyperlink_color = accent_color(theme);
             v.selection.bg_fill = egui::Color32::from_rgb(0xE2, 0x84, 0x30);
-            v.selection.stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(0x11, 0x15, 0x1D));
+            v.selection.stroke =
+                egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(0x11, 0x15, 0x1D));
             v
         }
     };
@@ -1155,7 +1207,10 @@ mod tests {
 
     #[test]
     fn stage_labels_are_human_readable_and_visuals_apply_palette() {
-        assert_eq!(format_stage(FlashStage::RepairingPartitions), "Repairing partitions");
+        assert_eq!(
+            format_stage(FlashStage::RepairingPartitions),
+            "Repairing partitions"
+        );
         assert_eq!(format_stage(FlashStage::Reading), "Reading backup");
         assert_eq!(format_stage(FlashStage::Done), "Complete");
         let light = nuflash_visuals(ThemeMode::PaperLight);
@@ -1164,7 +1219,10 @@ mod tests {
         assert_eq!(dark.panel_fill, egui::Color32::from_rgb(0x0D, 0x10, 0x16));
         assert!(light.override_text_color.is_none());
         assert!(dark.override_text_color.is_none());
-        assert_ne!(error_color(ThemeMode::PaperLight), error_color(ThemeMode::ObsidianDark));
+        assert_ne!(
+            error_color(ThemeMode::PaperLight),
+            error_color(ThemeMode::ObsidianDark)
+        );
     }
 
     #[test]

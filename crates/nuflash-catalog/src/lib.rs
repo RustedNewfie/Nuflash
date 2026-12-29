@@ -17,14 +17,14 @@ pub enum ReleaseChannel {
     Experimental,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct SegmentSpec {
     pub label: &'static str,
     pub offset: u32,
     pub filename: &'static str,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ReaderProfile {
     pub id: &'static str,
     pub name: &'static str,
@@ -32,7 +32,7 @@ pub struct ReaderProfile {
     pub flash_size_mb: u32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct FirmwareEntry {
     pub id: &'static str,
     pub name: &'static str,
@@ -46,35 +46,125 @@ pub struct FirmwareEntry {
 }
 
 const SPLIT_DEFAULT_SEGMENTS: &[SegmentSpec] = &[
-    SegmentSpec { label: "bootloader", offset: 0x0000, filename: "bootloader.bin" },
-    SegmentSpec { label: "partitions", offset: 0x8000, filename: "partitions.bin" },
-    SegmentSpec { label: "app0", offset: 0x10000, filename: "firmware.bin" },
+    SegmentSpec {
+        label: "bootloader",
+        offset: 0x0000,
+        filename: "bootloader.bin",
+    },
+    SegmentSpec {
+        label: "partitions",
+        offset: 0x8000,
+        filename: "partitions.bin",
+    },
+    SegmentSpec {
+        label: "app0",
+        offset: 0x10000,
+        filename: "firmware.bin",
+    },
 ];
 
 const CROSSPOINT_SEGMENTS: &[SegmentSpec] = &[
-    SegmentSpec { label: "bootloader", offset: 0x0000, filename: "bootloader.bin" },
-    SegmentSpec { label: "partitions", offset: 0x8000, filename: "partitions.bin" },
-    SegmentSpec { label: "otadata", offset: 0xE000, filename: "boot_app0.bin" },
-    SegmentSpec { label: "app0", offset: 0x10000, filename: "crosspoint-firmware.bin" },
+    SegmentSpec {
+        label: "bootloader",
+        offset: 0x0000,
+        filename: "bootloader.bin",
+    },
+    SegmentSpec {
+        label: "partitions",
+        offset: 0x8000,
+        filename: "partitions.bin",
+    },
+    SegmentSpec {
+        label: "otadata",
+        offset: 0xE000,
+        filename: "boot_app0.bin",
+    },
+    SegmentSpec {
+        label: "app0",
+        offset: 0x10000,
+        filename: "crosspoint-firmware.bin",
+    },
 ];
 
-const MERGED_DEFAULT_SEGMENTS: &[SegmentSpec] = &[
-    SegmentSpec { label: "merged", offset: 0x0000, filename: "merged-firmware.bin" },
-];
+const MERGED_DEFAULT_SEGMENTS: &[SegmentSpec] = &[SegmentSpec {
+    label: "merged",
+    offset: 0x0000,
+    filename: "merged-firmware.bin",
+}];
 
 const READERS: &[ReaderProfile] = &[
-    ReaderProfile { id: "xteink-x4", name: "Xteink X4", chip: ChipFamily::Esp32C3, flash_size_mb: 16 },
-    ReaderProfile { id: "xteink-x3", name: "Xteink X3", chip: ChipFamily::Esp32C3, flash_size_mb: 16 },
-    ReaderProfile { id: "xteink-x4-pro", name: "Xteink X4 Pro", chip: ChipFamily::Esp32S3, flash_size_mb: 16 },
-    ReaderProfile { id: "xteink-x4-classic", name: "Xteink X4 Classic (v2)", chip: ChipFamily::Esp32S3, flash_size_mb: 16 },
-    ReaderProfile { id: "reterminal-sticky", name: "Seeed reTerminal Sticky", chip: ChipFamily::Esp32S3, flash_size_mb: 16 },
-    ReaderProfile { id: "m5-paper-mono", name: "M5PaperMono", chip: ChipFamily::Esp32S3, flash_size_mb: 16 },
-    ReaderProfile { id: "boox-picco", name: "BOOX Picco", chip: ChipFamily::Esp32S3, flash_size_mb: 16 },
-    ReaderProfile { id: "eego-a4", name: "EEGO A4", chip: ChipFamily::Esp32S3, flash_size_mb: 16 },
-    ReaderProfile { id: "metalio-eink4", name: "Metalio E-INK4", chip: ChipFamily::Esp32S3, flash_size_mb: 16 },
-    ReaderProfile { id: "metalio-eink4-plus", name: "Metalio E-INK4 Plus", chip: ChipFamily::Esp32S31, flash_size_mb: 16 },
-    ReaderProfile { id: "murphy-m4", name: "Murphy M4", chip: ChipFamily::Esp32S3, flash_size_mb: 16 },
-    ReaderProfile { id: "generic-esp32c3-4mb", name: "Generic ESP32-C3 E-Ink (4 MB)", chip: ChipFamily::Esp32C3, flash_size_mb: 4 },
+    ReaderProfile {
+        id: "xteink-x4",
+        name: "Xteink X4",
+        chip: ChipFamily::Esp32C3,
+        flash_size_mb: 16,
+    },
+    ReaderProfile {
+        id: "xteink-x3",
+        name: "Xteink X3",
+        chip: ChipFamily::Esp32C3,
+        flash_size_mb: 16,
+    },
+    ReaderProfile {
+        id: "xteink-x4-pro",
+        name: "Xteink X4 Pro",
+        chip: ChipFamily::Esp32S3,
+        flash_size_mb: 16,
+    },
+    ReaderProfile {
+        id: "xteink-x4-classic",
+        name: "Xteink X4 Classic (v2)",
+        chip: ChipFamily::Esp32S3,
+        flash_size_mb: 16,
+    },
+    ReaderProfile {
+        id: "reterminal-sticky",
+        name: "Seeed reTerminal Sticky",
+        chip: ChipFamily::Esp32S3,
+        flash_size_mb: 16,
+    },
+    ReaderProfile {
+        id: "m5-paper-mono",
+        name: "M5PaperMono",
+        chip: ChipFamily::Esp32S3,
+        flash_size_mb: 16,
+    },
+    ReaderProfile {
+        id: "boox-picco",
+        name: "BOOX Picco",
+        chip: ChipFamily::Esp32S3,
+        flash_size_mb: 16,
+    },
+    ReaderProfile {
+        id: "eego-a4",
+        name: "EEGO A4",
+        chip: ChipFamily::Esp32S3,
+        flash_size_mb: 16,
+    },
+    ReaderProfile {
+        id: "metalio-eink4",
+        name: "Metalio E-INK4",
+        chip: ChipFamily::Esp32S3,
+        flash_size_mb: 16,
+    },
+    ReaderProfile {
+        id: "metalio-eink4-plus",
+        name: "Metalio E-INK4 Plus",
+        chip: ChipFamily::Esp32S31,
+        flash_size_mb: 16,
+    },
+    ReaderProfile {
+        id: "murphy-m4",
+        name: "Murphy M4",
+        chip: ChipFamily::Esp32S3,
+        flash_size_mb: 16,
+    },
+    ReaderProfile {
+        id: "generic-esp32c3-4mb",
+        name: "Generic ESP32-C3 E-Ink (4 MB)",
+        chip: ChipFamily::Esp32C3,
+        flash_size_mb: 4,
+    },
 ];
 
 const FIRMWARES: &[FirmwareEntry] = &[
@@ -417,14 +507,37 @@ mod tests {
     #[test]
     fn firmware_entries_have_valid_urls_chips_and_aligned_segments() {
         for fw in firmware_entries() {
-            assert!(fw.repo_url.starts_with("https://"), "non-HTTPS url in {}", fw.id);
+            assert!(
+                fw.repo_url.starts_with("https://"),
+                "non-HTTPS url in {}",
+                fw.id
+            );
             assert!(!fw.supported_chips.is_empty(), "empty chips in {}", fw.id);
-            assert!(!fw.default_segments.is_empty(), "empty segments in {}", fw.id);
+            assert!(
+                !fw.default_segments.is_empty(),
+                "empty segments in {}",
+                fw.id
+            );
             for seg in fw.default_segments {
-                assert_eq!(seg.offset % FLASH_SECTOR_SIZE, 0, "misaligned offset in {}", fw.id);
-                assert!(validate_segment_filename(seg.filename), "unsafe filename in {}", fw.id);
-                for chip in [ChipFamily::Esp32C3, ChipFamily::Esp32S3, ChipFamily::Esp32S31] {
-                    assert!(validate_segment_filename(&resolved_segment_filename(seg, chip)));
+                assert_eq!(
+                    seg.offset % FLASH_SECTOR_SIZE,
+                    0,
+                    "misaligned offset in {}",
+                    fw.id
+                );
+                assert!(
+                    validate_segment_filename(seg.filename),
+                    "unsafe filename in {}",
+                    fw.id
+                );
+                for chip in [
+                    ChipFamily::Esp32C3,
+                    ChipFamily::Esp32S3,
+                    ChipFamily::Esp32S31,
+                ] {
+                    assert!(validate_segment_filename(&resolved_segment_filename(
+                        seg, chip
+                    )));
                 }
             }
         }
@@ -449,10 +562,30 @@ mod tests {
         assert_eq!(s31_fws.len(), 2);
 
         // Incompatible combo rejected.
-        assert!(build_flash_plan(x4, inx_pro, BaudRate::B921600, &[1024, 1024, 1024], false, true, false, true).is_err());
+        assert!(build_flash_plan(
+            x4,
+            inx_pro,
+            BaudRate::B921600,
+            &[1024, 1024, 1024],
+            false,
+            true,
+            false,
+            true
+        )
+        .is_err());
 
         // Wrong segment_sizes count rejected.
-        assert!(build_flash_plan(x4, crosspoint, BaudRate::B921600, &[1024], false, true, false, true).is_err());
+        assert!(build_flash_plan(
+            x4,
+            crosspoint,
+            BaudRate::B921600,
+            &[1024],
+            false,
+            true,
+            false,
+            true
+        )
+        .is_err());
 
         // Valid plan with chip-differentiated filenames passes core validator.
         let plan = build_flash_plan(
@@ -470,7 +603,7 @@ mod tests {
         assert_eq!(validate_flash_plan(&plan), Ok(()));
 
         // Typed error and full protocol option support.
-        assert_eq!(
+        assert!(matches!(
             build_flash_plan_with_options(
                 x4,
                 inx_pro,
@@ -479,7 +612,7 @@ mod tests {
                 FlashPlanOptions::default(),
             ),
             Err(CatalogError::IncompatibleChip)
-        );
+        ));
         let custom_plan = build_flash_plan_with_options(
             x4_pro,
             crosspoint,

@@ -3,6 +3,16 @@
 All notable changes to **Nuflash** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **Workspace compiles again:** fixed ambiguous-integer score in `nuflash-esp::classify_esp_port`, removed `Deserialize` derives from `nuflash-catalog` static registry structs (`SegmentSpec`, `ReaderProfile`, `FirmwareEntry` — `&'static` slices cannot deserialize; `Serialize` kept), fixed two test assertions comparing `Result` values without `PartialEq`, resolved Clippy lints in `nuflash-core`/`nuflash-app` (including ones masked behind the first compile errors), added the missing Serbian `filter_placeholder` and Indonesian `action_flash` translations, and applied `cargo fmt` across the workspace.
+- **Reproducible builds:** committed `Cargo.lock`, CI now builds/tests with `--locked`, added `/target/` to `.gitignore`, and set the executable bit on `scripts/*.sh`.
+- **MSRV corrected 1.82 → 1.95** (the declared 1.82 floor was false; the resolved dependency graph requires at least 1.89): `rust-version` in `Cargo.toml`, the CI `msrv` job (`1.95.0`), README, USER_GUIDE, and SKILL.md.
+- **Cancelled-worker progress preserved:** write completion now records achieved byte progress and entering the verify stage records its base percentage before the cancel check, so cancelling at the verify boundary reports ≥75% instead of regressing to the last write-start percentage (40%); verify-stage recovery guidance now also says to keep the device in ROM download mode.
+- **`otadata` CRC test vector corrected to ESP ROM semantics:** `esp_rom_crc32_le(UINT32_MAX, …)` (bootloader `bootloader_common_ota_select_crc`) inverts its seed and result, so it deliberately does not produce the IEEE CRC-32 check value; the test now asserts the ESP ROM vector (`0xD202_D277` for `b"123456789"`, cross-checked against ESP-IDF `otatool.py`'s `binascii.crc32(data, 0xFFFFFFFF)`). Product CRC code was already correct and is unchanged.
+- Known remaining issue: `cargo audit` still reports vulnerabilities via `eframe 0.31` / `espflash 3.3`; upgrading those dependencies is tracked separately, so the CI `security-audit` job is expected to stay red until then.
+
 ## [0.0.1-beta] — 2026-12-29
 
 ### Added

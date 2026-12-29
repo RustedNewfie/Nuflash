@@ -71,7 +71,7 @@ Nuflash/
 │   ├── build-macos-dmg.sh         # macOS arm64/x86_64 .dmg packager (--skip-build, signed .dmg, notarization, XML-escaped plist)
 │   └── generate-icns.sh           # macOS sips (PNG-converted) + iconutil .icns builder (with tool preflight)
 ├── .github/workflows/
-│   └── release.yml                # CI/CD pipeline (PR/main checks, MSRV 1.82, espflash-backend check, merged SHA256SUMS, GH Release publish)
+│   └── release.yml                # CI/CD pipeline (PR/main checks, MSRV 1.95, espflash-backend check, merged SHA256SUMS, GH Release publish)
 ├── src/                           # Interactive Web Preview (React + Vite)
 │   ├── assets/media.ts            # Vite ES static asset imports (keeps catalog.ts Node-testable)
 │   └── i18n/locales/              # Modular 100%-complete 44-language UI string packs
@@ -88,8 +88,7 @@ Nuflash/
 ### Rust Native Build
 
 ```bash
-# Generate and commit Cargo.lock in a Rust environment (required for cargo-audit)
-cargo generate-lockfile
+# Cargo.lock is committed; CI builds with --locked (MSRV: Rust 1.95)
 
 # Run unit & corpus tests
 cargo test --workspace
@@ -136,7 +135,7 @@ npm run build
 ## Current Beta Limitations
 
 - **Live `espflash` hardware transport (`RS-02`):** `nuflash-esp` defines and tests the full `FlashTransport` state machine via `MockTransport`, with `espflash` gated behind the optional `espflash-backend` feature (`cargo check -p nuflash-esp --features espflash-backend` added in CI) until the concrete `espflash 3.3` adapter is compiled and verified against physical ESP32 readers.
-- **Lockfile, MSRV & `ESP32-S31` crate check (`RS-01`):** `Cargo.lock` must be generated via `cargo generate-lockfile` in a Rust environment (the `build` job depends on `security-audit` and an `msrv` `1.82.0` job), and `ESP32-S31` support must be verified with a Rust toolchain.
+- **`ESP32-S31` crate check (`RS-01`, partially resolved):** `Cargo.lock` is committed, CI builds with `--locked`, and the MSRV job checks Rust `1.95.0`; `ESP32-S31` support must still be verified with a Rust toolchain on physical hardware.
 - **CI action commit-SHA pinning (`RS-17`):** GitHub Action tags (`@v4`, `@v2`, `@stable`) in `.github/workflows/release.yml` still require online resolution to immutable commit SHAs.
 - **Native BiDi text shaping (`RS-21`):** All 44 UI locales now have 100% complete translations across both Rust (`nuflash-i18n` + `ExtraUiStrings`) and the Web Preview, though native `egui` complex BiDi text shaping remains unconfigured alongside optional native-speaker phrasing review.
 - **Companion repositories:** Because `github.com/RustedNewfie/{Nuflow,Nufolio,Nuframe}` were not publicly reachable during generation, Nuflash maintains a cohesive RustedNewfie suite layout, dual-theme e-ink palette, typography (`Plus Jakarta Sans` + `JetBrains Mono`), Lucide icon set, Newfoundland dog app icon, multi-target build parity, and documentation structure ready to drop alongside your existing repos.

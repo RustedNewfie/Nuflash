@@ -39,8 +39,8 @@ Guidelines for maintaining and extending **Nuflash**, part of the RustedNewfie R
 
 ## 4. Verification & Release Checklist
 
-1. Generate/update `Cargo.lock` (`cargo generate-lockfile`) and run `cargo audit`.
-2. Run Rust format, lint, unit, feature-check, MSRV `1.82.0`, and corpus checks: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo check -p nuflash-esp --features espflash-backend`, and `cargo test --workspace`.
+1. `Cargo.lock` is committed — regenerate it after manifest changes (`cargo generate-lockfile`) and run `cargo audit`.
+2. Run Rust format, lint, unit, feature-check, MSRV `1.95.0`, and corpus checks: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo check -p nuflash-esp --features espflash-backend`, and `cargo test --workspace`.
 3. Install with `bun install --frozen-lockfile` and run Web Preview unit + 28-case corpus tests: `npm test`.
 4. Build Web Preview: `npm run lint` and `npm run build`.
 5. Verify dual themes (Paper Light + Obsidian Dark) and RTL/CJK locales have zero contrast or layout regressions (including native `SidePanel::right` RTL mirroring).
