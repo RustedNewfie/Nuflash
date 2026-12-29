@@ -149,6 +149,91 @@ pub struct DeviceIdentity {
     pub partition_error: Option<String>,
 }
 
+/// Proof of a full-flash backup that a guarded flash may rely on:
+/// either completed earlier in this session or loaded from an existing
+/// backup file plus its `.manifest.json` sidecar. The file hash is
+/// re-verified against the manifest immediately before writing, so a
+/// stale, truncated or swapped backup cannot satisfy the guardrail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackupProof {
+    pub manifest: BackupManifest,
+    pub path: PathBuf,
+}
+
+impl BackupProof {
+    /// Load proof for an existing backup `.bin`, reading the sibling
+    /// `.manifest.json` written by the backup pipeline. The backup file
+    /// itself is hashed during guarded-flash validation, not here.
+    pub fn load(backup_path: &Path) -> Result<Self, EspError> {
+        let manifest_path = manifest_path_for(backup_path);
+        let text = fs::read_to_string(&manifest_path).map_err(|err| {
+            EspError::Guardrail(format!(
+                "cannot read backup manifest {}: {err}. Flashing requires a full backup                  with its .manifest.json sidecar; run a full backup first.",
+                manifest_path.display()
+            ))
+        })?;
+        let manifest: BackupManifest = serde_json::from_str(&text).map_err(|err| {
+            EspError::Guardrail(format!(
+                "backup manifest {} is not valid: {err}",
+                manifest_path.display()
+            ))
+        })?;
+        Ok(Self {
+            manifest,
+            path: backup_path.to_path_buf(),
+        })
+    }
+
+    /// Validate this proof against the probed device: same chip, full
+    /// flash from offset 0, length equal to the probed flash size, and
+    /// the file on disk still hashes to the manifest SHA-256.
+    pub fn validate_for(&self, probe: &ProbeInfo) -> Result<(), EspError> {
+        let m = &self.manifest;
+        if m.chip != probe.chip {
+            return Err(EspError::Guardrail(format!(
+                "backup is for {} but the connected device is {}; refusing to flash                  without a backup of this device",
+                m.chip.as_str(),
+                probe.chip.as_str()
+            )));
+        }
+        if m.start_offset != 0 || m.length_bytes != u64::from(probe.flash_size_bytes) {
+            return Err(EspError::Guardrail(format!(
+                "backup is not a full-flash backup of this device (offset {:#x}, {} B;                  device flash is {} B); run a full backup first",
+                m.start_offset, m.length_bytes, probe.flash_size_bytes
+            )));
+        }
+        if let Some(flash_size) = m.flash_size_bytes {
+            if flash_size != probe.flash_size_bytes {
+                return Err(EspError::Guardrail(format!(
+                    "backup manifest flash size {flash_size} B does not match probed                      flash size {} B",
+                    probe.flash_size_bytes
+                )));
+            }
+        }
+        match m.verify_file(&self.path) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(EspError::Guardrail(format!(
+                "backup file {} does not match its manifest SHA-256/length;                  it is corrupt or was replaced. Run a fresh full backup.",
+                self.path.display()
+            ))),
+            Err(err) => Err(EspError::Guardrail(format!(
+                "cannot verify backup file {}: {err}",
+                self.path.display()
+            ))),
+        }
+    }
+}
+
+/// One firmware segment payload for a guarded flash, with the expected
+/// SHA-256 of `data` when the source provides one (catalog/release
+/// metadata). A mismatch refuses the flash before connecting.
+#[derive(Debug, Clone, Copy)]
+pub struct SegmentPayload<'a> {
+    pub segment: &'a FlashSegment,
+    pub data: &'a [u8],
+    pub expected_sha256: Option<&'a str>,
+}
+
 #[derive(Debug, Error)]
 pub enum EspError {
     #[error("Flash plan validation failed: {0}")]
@@ -159,8 +244,10 @@ pub enum EspError {
     InvalidPayload(String),
     #[error("Invalid backup parameters: {0}")]
     InvalidBackupRequest(String),
-    #[error("Chip {chip} hardware flashing is gated until espflash support is verified")]
+    #[error("Chip {chip} is not a supported reader family")]
     UnsupportedChip { chip: String },
+    #[error("Flash guardrail refused: {0}")]
+    Guardrail(String),
     #[error("Probed hardware ({probed_chip}, {probed_flash} B) does not match plan ({expected_chip}, {expected_flash} B)")]
     HardwareMismatch {
         probed_chip: String,
@@ -721,7 +808,7 @@ pub fn backup_flash_to_file_with_progress<T: FlashTransport>(
 /// `length_bytes: None` backs up from `start_offset` to the end of the
 /// probed flash. This is the phase-1 hardware path; it never writes to
 /// the device, so every supported chip family (including ESP32-S31,
-/// whose *writes* stay gated) may be backed up.
+/// whose writes are backup-guarded) may be backed up.
 #[allow(clippy::too_many_arguments)]
 pub fn backup_device_readonly<T: FlashTransport>(
     transport: &mut T,
@@ -1312,23 +1399,111 @@ fn verify_segment_streaming_with_progress<T: FlashTransport>(
     Ok(())
 }
 
+/// Refuse app-segment writes that do not land inside a partition of
+/// the table currently on the device. Merged (0x0), bootloader,
+/// partition-table and otadata segments use canonical offsets already
+/// bounds-checked by plan/payload validation; when the plan itself
+/// carries a new partition table, payload validation has already
+/// checked app segments against that table.
+fn validate_partition_fit<T: FlashTransport>(
+    transport: &mut T,
+    plan: &FlashPlan,
+    payloads: &[SegmentPayload<'_>],
+    probe: &ProbeInfo,
+) -> Result<(), EspError> {
+    let app_payloads: Vec<&SegmentPayload<'_>> = payloads
+        .iter()
+        .filter(|p| p.segment.offset >= 0x10000)
+        .collect();
+    if app_payloads.is_empty()
+        || plan
+            .segments
+            .iter()
+            .any(|seg| seg.offset == DEFAULT_PARTITION_TABLE_OFFSET)
+    {
+        return Ok(());
+    }
+    let bytes = transport
+        .read_region(DEFAULT_PARTITION_TABLE_OFFSET, PARTITION_TABLE_READ_BYTES)
+        .map_err(|err| {
+            EspError::Guardrail(format!(
+                "cannot read the device partition table to verify segment fit: {err}"
+            ))
+        })?;
+    let entries = parse_partition_entries_for_flash(&bytes, probe.flash_size_bytes).map_err(
+        |err| {
+            EspError::Guardrail(format!(
+                "device partition table is unreadable ({err}); refusing to write app                  segments without a verified partition layout"
+            ))
+        },
+    )?;
+    for payload in app_payloads {
+        let seg = payload.segment;
+        let Some(entry) = entries.iter().find(|e| e.offset == seg.offset) else {
+            return Err(EspError::Guardrail(format!(
+                "segment '{}' @ {:#x} does not match any partition on the device;                  refusing to write outside the partition layout",
+                seg.label, seg.offset
+            )));
+        };
+        if seg.size_bytes > entry.size {
+            return Err(EspError::Guardrail(format!(
+                "segment '{}' ({} B) does not fit partition '{}' ({} B @ {:#x})",
+                seg.label, seg.size_bytes, entry.label, entry.size, entry.offset
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn execute_flash_inner<T: FlashTransport>(
     transport: &mut T,
     port: &str,
     plan: &FlashPlan,
-    payloads: &[(&FlashSegment, &[u8])],
+    payloads: &[SegmentPayload<'_>],
+    backup: Option<&BackupProof>,
     tracker: &mut ProgressTracker,
     cancel: &AtomicBool,
 ) -> Result<(), EspError> {
     validate_flash_plan(plan)?;
 
-    if !plan.target_chip.supports_verified_hardware_flash() {
-        return Err(EspError::UnsupportedChip {
-            chip: plan.target_chip.as_str().to_string(),
-        });
+    // Phase guardrails, enforced here in code rather than only in the
+    // UI: full erase and partition repair stay refused in this phase,
+    // read-back verification is mandatory, and a mutating flash needs
+    // proof of a full backup (validated against the probed device and
+    // re-hashed below, before any write).
+    if plan.erase_before_write || plan.repair_partitions {
+        return Err(EspError::Guardrail(
+            "full erase and partition repair are not enabled in this phase;              flash writes erase only the sectors they overwrite"
+                .to_string(),
+        ));
+    }
+    if !plan.verify_only && !plan.verify_after_write {
+        return Err(EspError::Guardrail(
+            "verify-after-write is mandatory and cannot be disabled".to_string(),
+        ));
+    }
+    for payload in payloads {
+        if let Some(expected) = payload.expected_sha256 {
+            let actual = sha256_hex(payload.data);
+            if !actual.eq_ignore_ascii_case(expected) {
+                return Err(EspError::Guardrail(format!(
+                    "segment '{}' SHA-256 {actual} does not match expected {expected};                      refusing to flash a corrupt or substituted image",
+                    payload.segment.label
+                )));
+            }
+        }
     }
 
-    validate_flash_payloads(plan, payloads)?;
+    let plain_payloads: Vec<(&FlashSegment, &[u8])> =
+        payloads.iter().map(|p| (p.segment, p.data)).collect();
+    validate_flash_payloads(plan, &plain_payloads)?;
+
+    if !plan.verify_only && backup.is_none() {
+        return Err(EspError::Guardrail(
+            "no full backup proof supplied; run a full backup of this device first              (or select an existing verified full backup) before flashing"
+                .to_string(),
+        ));
+    }
 
     check_cancel(cancel, FlashStage::Connecting)?;
     tracker.emit(
@@ -1354,6 +1529,15 @@ fn execute_flash_inner<T: FlashTransport>(
         });
     }
 
+    if !plan.verify_only {
+        // Backup proof is checked against the device identified in this
+        // session (chip + flash size) and the file is re-hashed now.
+        backup
+            .expect("backup presence checked before connecting")
+            .validate_for(&probe)?;
+        validate_partition_fit(transport, plan, payloads, &probe)?;
+    }
+
     if !plan.verify_only && plan.erase_before_write {
         check_cancel(cancel, FlashStage::Erasing)?;
         tracker.emit(FlashStage::Erasing, 25, "Erasing full SPI flash");
@@ -1373,7 +1557,7 @@ fn execute_flash_inner<T: FlashTransport>(
     }
 
     // Sort canonically by ascending flash offset for deterministic write & verify order.
-    let mut ordered_payloads: Vec<(&FlashSegment, &[u8])> = payloads.to_vec();
+    let mut ordered_payloads: Vec<(&FlashSegment, &[u8])> = plain_payloads;
     ordered_payloads.sort_by_key(|(seg, _)| seg.offset);
     let total_bytes: u64 = ordered_payloads
         .iter()
@@ -1466,45 +1650,73 @@ fn execute_flash_inner<T: FlashTransport>(
     Ok(())
 }
 
-/// Deterministic flashing state machine.
-/// Always validates the plan, payloads, binary headers, and probed hardware before
-/// erasing or writing a single byte.
-pub fn execute_flash_with_transport<T: FlashTransport>(
+/// Guarded flashing state machine (RS-02 phase 2).
+///
+/// Always validates the plan, payloads, binary headers, expected
+/// segment hashes and the probed hardware before writing a single
+/// byte. A mutating flash additionally requires `backup` proof of a
+/// full-flash backup of the identified device, re-hashed immediately
+/// before writing; full erase / partition repair plans are refused in
+/// this phase, and read-back verification is mandatory. `verify_only`
+/// plans are read-only and need no backup proof. Cancellation is
+/// honoured between segments and during verification; a single
+/// segment write is one blocking espflash call, so cancelling during
+/// it takes effect at the next segment/verify boundary and the
+/// recovery guidance warns the device may be incomplete.
+#[allow(clippy::too_many_arguments)]
+pub fn execute_flash_guarded<T: FlashTransport>(
     transport: &mut T,
     port: &str,
     plan: &FlashPlan,
-    payloads: &[(&FlashSegment, &[u8])],
+    payloads: &[SegmentPayload<'_>],
+    backup: Option<&BackupProof>,
     progress_tx: Option<Sender<FlashEvent>>,
     cancel: &AtomicBool,
 ) -> Result<(), EspError> {
     let mut tracker = ProgressTracker::new(progress_tx);
-    let res = execute_flash_inner(transport, port, plan, payloads, &mut tracker, cancel);
+    let res = execute_flash_inner(
+        transport,
+        port,
+        plan,
+        payloads,
+        backup,
+        &mut tracker,
+        cancel,
+    );
     if let Err(ref err) = res {
         tracker.emit_error(err);
     }
     res
 }
 
-/// Spawn a non-blocking worker thread running `execute_flash_with_transport` while
-/// preserving achieved stage progress percentage on error or cancellation.
+/// Spawn a non-blocking worker thread running `execute_flash_guarded`
+/// while preserving achieved stage progress percentage on error or
+/// cancellation.
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_flash_worker<T: FlashTransport + 'static>(
     mut transport: T,
     port: String,
     plan: FlashPlan,
-    owned_payloads: Vec<(FlashSegment, Vec<u8>)>,
+    owned_payloads: Vec<(FlashSegment, Vec<u8>, Option<String>)>,
+    backup: Option<BackupProof>,
     progress_tx: Sender<FlashEvent>,
     cancel: Arc<AtomicBool>,
 ) -> JoinHandle<Result<(), EspError>> {
     thread::spawn(move || {
-        let refs: Vec<(&FlashSegment, &[u8])> = owned_payloads
+        let refs: Vec<SegmentPayload<'_>> = owned_payloads
             .iter()
-            .map(|(seg, bytes)| (seg, bytes.as_slice()))
+            .map(|(seg, bytes, hash)| SegmentPayload {
+                segment: seg,
+                data: bytes.as_slice(),
+                expected_sha256: hash.as_deref(),
+            })
             .collect();
-        execute_flash_with_transport(
+        execute_flash_guarded(
             &mut transport,
             &port,
             &plan,
             &refs,
+            backup.as_ref(),
             Some(progress_tx),
             &cancel,
         )
@@ -1568,7 +1780,7 @@ mod tests {
         let chip_id: u16 = match chip {
             ChipFamily::Esp32C3 => 5,
             ChipFamily::Esp32S3 => 9,
-            ChipFamily::Esp32S31 => 99,
+            ChipFamily::Esp32S31 => 32,
         };
         buf[12..14].copy_from_slice(&chip_id.to_le_bytes());
         // Single valid 4-byte segment (cursor = 24 + 8 + 4 = 36, zero-pad 36..47, checksum at 47).
@@ -1602,6 +1814,7 @@ mod tests {
         corrupt_readback: bool,
         failures: MockFailures,
         cancel_on_write: Option<Arc<AtomicBool>>,
+        partition_table: Option<Vec<u8>>,
     }
 
     impl MockTransport {
@@ -1622,8 +1835,30 @@ mod tests {
                 corrupt_readback: false,
                 failures: MockFailures::default(),
                 cancel_on_write: None,
+                partition_table: Some(mock_partition_table()),
             }
         }
+    }
+
+    fn mock_partition_table() -> Vec<u8> {
+        let mut table = vec![0xFFu8; PARTITION_TABLE_READ_BYTES as usize];
+        for (idx, (ty, sub, off, size, label)) in [
+            (0x01u8, 0x02u8, 0x9000u32, 0x5000u32, "nvs"),
+            (0x00, 0x10, 0x10000, 0x60_0000, "app0"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let e = &mut table[idx * 32..(idx + 1) * 32];
+            e[0..2].copy_from_slice(&ESP_PARTITION_MAGIC);
+            e[2] = *ty;
+            e[3] = *sub;
+            e[4..8].copy_from_slice(&off.to_le_bytes());
+            e[8..12].copy_from_slice(&size.to_le_bytes());
+            e[12..12 + label.len()].copy_from_slice(label.as_bytes());
+            e[12 + label.len()..28].fill(0);
+        }
+        table
     }
 
     impl FlashTransport for MockTransport {
@@ -1672,6 +1907,14 @@ mod tests {
             if self.failures.read {
                 return Err(EspError::Transport("read failed".into()));
             }
+            if offset == DEFAULT_PARTITION_TABLE_OFFSET {
+                if let Some(table) = &self.partition_table {
+                    let len = length as usize;
+                    if len <= table.len() {
+                        return Ok(table[..len].to_vec());
+                    }
+                }
+            }
             if let Some((base, bytes)) = self
                 .written
                 .iter()
@@ -1706,9 +1949,9 @@ mod tests {
             target_chip: chip,
             flash_size_bytes: 16 * 1024 * 1024,
             baud_rate: BaudRate::B921600,
-            erase_before_write: true,
+            erase_before_write: false,
             verify_after_write: true,
-            repair_partitions: true,
+            repair_partitions: false,
             user_accepted_risk: true,
             flash_mode: None,
             flash_freq: None,
@@ -1723,6 +1966,42 @@ mod tests {
         }
     }
 
+    fn payloads<'a>(plan: &'a FlashPlan, data: &'a [u8]) -> Vec<SegmentPayload<'a>> {
+        vec![SegmentPayload {
+            segment: &plan.segments[0],
+            data,
+            expected_sha256: None,
+        }]
+    }
+
+    /// Sparse full-flash backup file + manifest proof for `chip`.
+    fn backup_proof(chip: ChipFamily) -> BackupProof {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("nuflash-proof-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("full.bin");
+        let file = File::create(&path).unwrap();
+        file.set_len(16 * 1024 * 1024).unwrap();
+        drop(file);
+        let manifest = BackupManifest {
+            device_id: "test-reader".to_string(),
+            chip,
+            start_offset: 0,
+            length_bytes: 16 * 1024 * 1024,
+            sha256: sha256_reader(File::open(&path).unwrap()).unwrap(),
+            created_at_utc: Utc::now(),
+            nuflash_version: APP_VERSION.to_string(),
+            flash_size_bytes: Some(16 * 1024 * 1024),
+            jedec_id: None,
+        };
+        fs::write(dir.join("full.manifest.json"), manifest_to_json(&manifest)).unwrap();
+        BackupProof { manifest, path }
+    }
+
     #[test]
     fn executes_full_flash_state_machine_with_verification() {
         let plan = base_plan(ChipFamily::Esp32C3);
@@ -1730,18 +2009,20 @@ mod tests {
         let mut mock = MockTransport::new(ChipFamily::Esp32C3);
         let (tx, rx) = mpsc::channel();
         let cancel = AtomicBool::new(false);
+        let proof = backup_proof(ChipFamily::Esp32C3);
 
-        execute_flash_with_transport(
+        execute_flash_guarded(
             &mut mock,
             "/dev/ttyACM0",
             &plan,
-            &[(&plan.segments[0], &payload)],
+            &payloads(&plan, &payload),
+            Some(&proof),
             Some(tx),
             &cancel,
         )
         .unwrap();
 
-        assert!(mock.erased && mock.repaired && mock.reset);
+        assert!(!mock.erased && !mock.repaired && mock.reset);
         let events: Vec<FlashEvent> = rx.try_iter().collect();
         assert_eq!(events.last().unwrap().stage, FlashStage::Done);
         assert_eq!(events.last().unwrap().progress_percent, 100);
@@ -1760,11 +2041,12 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let cancel = AtomicBool::new(false);
 
-        execute_flash_with_transport(
+        execute_flash_guarded(
             &mut mock,
             "/dev/ttyACM0",
             &plan,
-            &[(&plan.segments[0], &payload)],
+            &payloads(&plan, &payload),
+            None,
             Some(tx),
             &cancel,
         )
@@ -1776,11 +2058,12 @@ mod tests {
 
         plan.erase_before_write = true;
         assert!(matches!(
-            execute_flash_with_transport(
+            execute_flash_guarded(
                 &mut mock,
                 "/dev/ttyACM0",
                 &plan,
-                &[(&plan.segments[0], &payload)],
+                &payloads(&plan, &payload),
+                None,
                 None,
                 &cancel,
             ),
@@ -1798,7 +2081,7 @@ mod tests {
 
         // Empty payload slice must fail before erase/repair/write.
         assert!(matches!(
-            execute_flash_with_transport(&mut mock, "/dev/ttyACM0", &plan, &[], None, &cancel),
+            execute_flash_guarded(&mut mock, "/dev/ttyACM0", &plan, &[], None, None, &cancel),
             Err(EspError::InvalidPayload(_))
         ));
         assert!(!mock.erased && !mock.repaired);
@@ -1806,11 +2089,12 @@ mod tests {
         // Wrong byte length.
         let short = vec![0xE9u8; 24];
         assert!(matches!(
-            execute_flash_with_transport(
+            execute_flash_guarded(
                 &mut mock,
                 "/dev/ttyACM0",
                 &plan,
-                &[(&plan.segments[0], &short)],
+                &payloads(&plan, &short),
+                None,
                 None,
                 &cancel
             ),
@@ -1821,11 +2105,12 @@ mod tests {
         // Wrong chip ID embedded inside header.
         let s3_img = make_valid_esp_image(ChipFamily::Esp32S3, 48);
         assert!(matches!(
-            execute_flash_with_transport(
+            execute_flash_guarded(
                 &mut mock,
                 "/dev/ttyACM0",
                 &plan,
-                &[(&plan.segments[0], &s3_img)],
+                &payloads(&plan, &s3_img),
+                None,
                 None,
                 &cancel
             ),
@@ -1837,11 +2122,12 @@ mod tests {
         let mut corrupt_xor = make_valid_esp_image(ChipFamily::Esp32C3, 48);
         corrupt_xor[47] ^= 0xFF;
         assert!(matches!(
-            execute_flash_with_transport(
+            execute_flash_guarded(
                 &mut mock,
                 "/dev/ttyACM0",
                 &plan,
-                &[(&plan.segments[0], &corrupt_xor)],
+                &payloads(&plan, &corrupt_xor),
+                None,
                 None,
                 &cancel
             ),
@@ -1855,11 +2141,12 @@ mod tests {
         let mut truncated = make_valid_esp_image(ChipFamily::Esp32C3, 48);
         truncated[28..32].copy_from_slice(&128u32.to_le_bytes());
         assert!(matches!(
-            execute_flash_with_transport(
+            execute_flash_guarded(
                 &mut mock,
                 "/dev/ttyACM0",
                 &plan,
-                &[(&plan.segments[0], &truncated)],
+                &payloads(&plan, &truncated),
+                None,
                 None,
                 &cancel
             ),
@@ -1879,11 +2166,12 @@ mod tests {
         };
         let bad_ota = vec![0xFFu8; 4096];
         assert!(matches!(
-            execute_flash_with_transport(
+            execute_flash_guarded(
                 &mut mock,
                 "/dev/ttyACM0",
                 &ota_plan,
-                &[(&ota_plan.segments[0], &bad_ota)],
+                &payloads(&ota_plan, &bad_ota),
+                None,
                 None,
                 &cancel
             ),
@@ -1902,11 +2190,12 @@ mod tests {
         let mut bad_pt = vec![0u8; 32];
         bad_pt[0..2].copy_from_slice(&ESP_PARTITION_MAGIC);
         assert!(matches!(
-            execute_flash_with_transport(
+            execute_flash_guarded(
                 &mut mock,
                 "/dev/ttyACM0",
                 &pt_plan,
-                &[(&pt_plan.segments[0], &bad_pt)],
+                &payloads(&pt_plan, &bad_pt),
+                None,
                 None,
                 &cancel
             ),
@@ -1922,12 +2211,14 @@ mod tests {
         let mut bad_verify = MockTransport::new(ChipFamily::Esp32C3);
         bad_verify.corrupt_readback = true;
         let cancel = AtomicBool::new(false);
+        let proof = backup_proof(ChipFamily::Esp32C3);
         assert!(matches!(
-            execute_flash_with_transport(
+            execute_flash_guarded(
                 &mut bad_verify,
                 "/dev/ttyACM0",
                 &plan,
-                &[(&plan.segments[0], &payload)],
+                &payloads(&plan, &payload),
+                Some(&proof),
                 None,
                 &cancel
             ),
@@ -1936,11 +2227,12 @@ mod tests {
 
         let mut wrong_chip = MockTransport::new(ChipFamily::Esp32S3);
         assert!(matches!(
-            execute_flash_with_transport(
+            execute_flash_guarded(
                 &mut wrong_chip,
                 "/dev/ttyACM0",
                 &plan,
-                &[(&plan.segments[0], &payload)],
+                &payloads(&plan, &payload),
+                Some(&proof),
                 None,
                 &cancel
             ),
@@ -1949,37 +2241,186 @@ mod tests {
     }
 
     #[test]
-    fn gates_s31_and_honors_cancellation() {
+    fn s31_flashes_with_backup_proof_and_honors_cancellation() {
+        // ESP32-S31 is no longer gated (RS-02 phase 2); the backup
+        // guardrail is what protects the first hardware flash.
         let s31_plan = base_plan(ChipFamily::Esp32S31);
         let payload = make_valid_esp_image(ChipFamily::Esp32S31, 48);
         let mut mock = MockTransport::new(ChipFamily::Esp32S31);
         let cancel = AtomicBool::new(false);
-        assert!(matches!(
-            execute_flash_with_transport(
-                &mut mock,
-                "/dev/ttyACM0",
-                &s31_plan,
-                &[(&s31_plan.segments[0], &payload)],
-                None,
-                &cancel
-            ),
-            Err(EspError::UnsupportedChip { .. })
-        ));
+        let proof = backup_proof(ChipFamily::Esp32S31);
+        execute_flash_guarded(
+            &mut mock,
+            "/dev/ttyACM0",
+            &s31_plan,
+            &payloads(&s31_plan, &payload),
+            Some(&proof),
+            None,
+            &cancel,
+        )
+        .unwrap();
+        assert_eq!(mock.written.len(), 1);
+        assert!(mock.reset);
 
         cancel.store(true, Ordering::Release);
         let c3_plan = base_plan(ChipFamily::Esp32C3);
         let c3_payload = make_valid_esp_image(ChipFamily::Esp32C3, 48);
+        let c3_proof = backup_proof(ChipFamily::Esp32C3);
         assert!(matches!(
-            execute_flash_with_transport(
+            execute_flash_guarded(
                 &mut mock,
                 "/dev/ttyACM0",
                 &c3_plan,
-                &[(&c3_plan.segments[0], &c3_payload)],
+                &payloads(&c3_plan, &c3_payload),
+                Some(&c3_proof),
                 None,
                 &cancel
             ),
             Err(EspError::Cancelled { .. })
         ));
+    }
+
+    #[test]
+    fn guardrails_refuse_no_backup_wrong_backup_hash_and_erase_repair() {
+        let plan = base_plan(ChipFamily::Esp32C3);
+        let payload = make_valid_esp_image(ChipFamily::Esp32C3, 48);
+        let cancel = AtomicBool::new(false);
+        let mut mock = MockTransport::new(ChipFamily::Esp32C3);
+
+        // No backup proof: refused before connecting/writing.
+        assert!(matches!(
+            execute_flash_guarded(
+                &mut mock,
+                "/dev/ttyACM0",
+                &plan,
+                &payloads(&plan, &payload),
+                None,
+                None,
+                &cancel
+            ),
+            Err(EspError::Guardrail(_))
+        ));
+        assert!(mock.written.is_empty());
+
+        // Backup of a different chip.
+        let s3_proof = backup_proof(ChipFamily::Esp32S3);
+        assert!(matches!(
+            execute_flash_guarded(
+                &mut mock,
+                "/dev/ttyACM0",
+                &plan,
+                &payloads(&plan, &payload),
+                Some(&s3_proof),
+                None,
+                &cancel
+            ),
+            Err(EspError::Guardrail(_))
+        ));
+        assert!(mock.written.is_empty());
+
+        // Corrupted backup file (hash no longer matches manifest).
+        let mut corrupt = backup_proof(ChipFamily::Esp32C3);
+        fs::write(&corrupt.path, vec![0xAA; 16 * 1024 * 1024]).unwrap();
+        corrupt.manifest.sha256 = sha256_hex(b"not the backup");
+        assert!(matches!(
+            execute_flash_guarded(
+                &mut mock,
+                "/dev/ttyACM0",
+                &plan,
+                &payloads(&plan, &payload),
+                Some(&corrupt),
+                None,
+                &cancel
+            ),
+            Err(EspError::Guardrail(_))
+        ));
+        assert!(mock.written.is_empty());
+
+        // Expected image hash mismatch.
+        let proof = backup_proof(ChipFamily::Esp32C3);
+        let bad_hash = [SegmentPayload {
+            segment: &plan.segments[0],
+            data: &payload,
+            expected_sha256: Some(
+                "0000000000000000000000000000000000000000000000000000000000000000",
+            ),
+        }];
+        assert!(matches!(
+            execute_flash_guarded(
+                &mut mock,
+                "/dev/ttyACM0",
+                &plan,
+                &bad_hash,
+                Some(&proof),
+                None,
+                &cancel
+            ),
+            Err(EspError::Guardrail(_))
+        ));
+        assert!(mock.written.is_empty());
+
+        // Erase/repair plans and verify-disabled plans refused.
+        for mutate in 0..3 {
+            let mut p = plan.clone();
+            match mutate {
+                0 => p.erase_before_write = true,
+                1 => p.repair_partitions = true,
+                _ => p.verify_after_write = false,
+            }
+            assert!(matches!(
+                execute_flash_guarded(
+                    &mut mock,
+                    "/dev/ttyACM0",
+                    &p,
+                    &payloads(&p, &payload),
+                    Some(&proof),
+                    None,
+                    &cancel
+                ),
+                Err(EspError::Guardrail(_))
+            ));
+        }
+        assert!(mock.written.is_empty() && !mock.erased && !mock.repaired);
+    }
+
+    #[test]
+    fn guardrail_refuses_app_segment_outside_device_partitions() {
+        let mut plan = base_plan(ChipFamily::Esp32C3);
+        plan.segments[0].offset = 0x20000;
+        let payload = make_valid_esp_image(ChipFamily::Esp32C3, 48);
+        let cancel = AtomicBool::new(false);
+        let proof = backup_proof(ChipFamily::Esp32C3);
+        let mut mock = MockTransport::new(ChipFamily::Esp32C3);
+        assert!(matches!(
+            execute_flash_guarded(
+                &mut mock,
+                "/dev/ttyACM0",
+                &plan,
+                &payloads(&plan, &payload),
+                Some(&proof),
+                None,
+                &cancel
+            ),
+            Err(EspError::Guardrail(_))
+        ));
+        assert!(mock.written.is_empty());
+
+        // Unreadable device partition table also refuses app writes.
+        let plan = base_plan(ChipFamily::Esp32C3);
+        mock.partition_table = None;
+        assert!(matches!(
+            execute_flash_guarded(
+                &mut mock,
+                "/dev/ttyACM0",
+                &plan,
+                &payloads(&plan, &payload),
+                Some(&proof),
+                None,
+                &cancel
+            ),
+            Err(EspError::Guardrail(_))
+        ));
+        assert!(mock.written.is_empty());
     }
 
     #[test]
@@ -1995,7 +2436,8 @@ mod tests {
             mock,
             "/dev/ttyACM0".into(),
             plan.clone(),
-            vec![(plan.segments[0].clone(), payload.clone())],
+            vec![(plan.segments[0].clone(), payload.clone(), None)],
+            Some(backup_proof(ChipFamily::Esp32C3)),
             tx,
             cancel,
         )
@@ -2023,7 +2465,8 @@ mod tests {
             disconnect_mock,
             "/dev/ttyACM0".into(),
             plan.clone(),
-            vec![(plan.segments[0].clone(), payload)],
+            vec![(plan.segments[0].clone(), payload, None)],
+            Some(backup_proof(ChipFamily::Esp32C3)),
             tx2,
             Arc::new(AtomicBool::new(false)),
         )
@@ -2041,26 +2484,30 @@ mod tests {
         let payload = make_valid_esp_image(ChipFamily::Esp32C3, 48);
         let cancel = AtomicBool::new(false);
 
-        for case in 0..6 {
+        let proof = backup_proof(ChipFamily::Esp32C3);
+        for case in 0..5 {
             let mut mock = MockTransport::new(ChipFamily::Esp32C3);
             match case {
                 0 => mock.failures.connect = true,
                 1 => mock.failures.probe = true,
-                2 => mock.failures.erase = true,
-                3 => mock.failures.repair = true,
-                4 => mock.failures.read = true,
+                2 => mock.failures.write = true,
+                3 => mock.failures.read = true,
                 _ => mock.failures.reset = true,
             }
-            let err = execute_flash_with_transport(
+            let err = execute_flash_guarded(
                 &mut mock,
                 "/dev/ttyACM0",
                 &plan,
-                &[(&plan.segments[0], &payload)],
+                &payloads(&plan, &payload),
+                Some(&proof),
                 None,
                 &cancel,
             );
             assert!(
-                matches!(err, Err(EspError::Transport(_))),
+                matches!(
+                    err,
+                    Err(EspError::Transport(_)) | Err(EspError::Guardrail(_))
+                ),
                 "case {case} did not fail: {err:?}"
             );
         }
@@ -2470,11 +2917,23 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let cancel = AtomicBool::new(false);
 
-        execute_flash_with_transport(
+        execute_flash_guarded(
             &mut mock,
             "/dev/ttyACM0",
             &plan,
-            &[(&seg_app, &app_img), (&seg_boot, &boot_img)],
+            &[
+                SegmentPayload {
+                    segment: &seg_app,
+                    data: &app_img,
+                    expected_sha256: None,
+                },
+                SegmentPayload {
+                    segment: &seg_boot,
+                    data: &boot_img,
+                    expected_sha256: None,
+                },
+            ],
+            Some(&backup_proof(ChipFamily::Esp32C3)),
             Some(tx),
             &cancel,
         )
@@ -2683,6 +3142,7 @@ mod tests {
     #[test]
     fn identify_reports_bad_partition_table_without_failing() {
         let mut mock = MockTransport::new(ChipFamily::Esp32C3);
+        mock.partition_table = None;
         let identity =
             identify_device_with_transport(&mut mock, "/dev/ttyACM0", BaudRate::B115200).unwrap();
         assert_eq!(identity.probe.chip, ChipFamily::Esp32C3);

@@ -1,19 +1,28 @@
-//! Live read-only hardware transport backed by the `espflash` crate
-//! (phase 1: detect + identify + backup).
+//! Live hardware transport backed by the `espflash` crate
+//! (phase 1: detect + identify + backup; phase 2: guarded flash).
 //!
-//! Safety contract: this module never calls an espflash write, erase or
-//! partition-repair API. `erase_full`, `repair_partitions` and
-//! `write_segment` return an error without touching the device, so no
-//! code path in this phase can modify reader flash. The espflash stub
-//! loader runs from device RAM only (it is uploaded to RAM, never to
-//! flash) and is required for `Flasher::read_flash`.
+//! Safety contract: `write_segment` writes exactly one segment via
+//! espflash (which erases only the sectors that segment overwrites);
+//! the backup/identify/chip/partition guardrails live in
+//! `execute_flash_guarded`, and read-back verification there is
+//! mandatory. `erase_full` and `repair_partitions` still return an
+//! error without touching the device — full erase and partition
+//! repair are a later phase. The espflash stub loader runs from
+//! device RAM only (uploaded to RAM, never to flash) and is required
+//! for `Flasher::read_flash`.
 //!
 //! espflash 4.7 API used here: `connection::Connection::new`,
-//! `flasher::Flasher::connect`, `Flasher::device_info` (chip, revision,
-//! flash size, MAC), `Flasher::read_flash` (stub-based, MD5-verified by
-//! espflash itself, writes to a file), `Flasher::chip` and
-//! `Connection::reset_after`. Serial enumeration stays on the
-//! `serialport` crate (`list_serial_ports`).
+//! `flasher::Flasher::connect` (stub on, `verify: true` so espflash
+//! MD5-verifies each written segment, `skip: false` so identical
+//! segments are never silently skipped), `Flasher::device_info`
+//! (chip, revision, flash size, MAC), `Flasher::write_bin_to_flash`
+//! with a `target::ProgressCallbacks` sink, `Flasher::read_flash`
+//! (stub-based, MD5-verified by espflash itself, writes to a file),
+//! `Flasher::chip` and `Connection::reset_after`. Serial enumeration
+//! stays on the `serialport` crate (`list_serial_ports`).
+//!
+//! Not yet hardware-verified: the first real flash on each reader
+//! family is a test and must follow a verified full backup.
 
 use super::{identify_device_with_transport, DeviceIdentity, EspError, FlashTransport, ProbeInfo};
 use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
@@ -30,8 +39,10 @@ const READ_BLOCK_BYTES: u32 = 0x1000;
 /// Un-acked read packets in flight (espflash CLI default).
 const READ_MAX_IN_FLIGHT: u32 = 64;
 
-const READ_ONLY_MESSAGE: &str =
-    "read-only phase 1 transport: flash writes are not enabled in this build";
+const ERASE_REFUSED_MESSAGE: &str =
+    "full flash erase is not enabled in this phase; segment writes erase only the sectors they overwrite";
+const REPAIR_REFUSED_MESSAGE: &str =
+    "partition repair is not enabled in this phase; restore a verified full backup instead";
 
 /// Map an espflash chip to a Nuflash chip family. Families outside the
 /// reader catalog are rejected so identify/backup never silently treat
@@ -131,10 +142,13 @@ impl FlashTransport for EspflashTransport {
             ResetBeforeOperation::DefaultReset,
             baud.as_u32(),
         );
-        // use_stub: RAM stub required for read_flash; verify/skip only
-        // affect writes, which this transport never performs.
+        // use_stub: RAM stub required for read_flash. verify=true makes
+        // espflash MD5-verify every written segment; skip=false means
+        // identical segments are rewritten, never silently skipped.
+        // Both flags affect writes only, so read-only flows are
+        // unchanged.
         let mut flasher =
-            Flasher::connect(connection, true, false, true, None, Some(baud.as_u32()))
+            Flasher::connect(connection, true, true, false, None, Some(baud.as_u32()))
                 .map_err(map_espflash_error)?;
         let info = flasher.device_info().map_err(map_espflash_error)?;
         let probe = ProbeInfo {
@@ -167,15 +181,32 @@ impl FlashTransport for EspflashTransport {
     }
 
     fn erase_full(&mut self) -> Result<(), EspError> {
-        Err(EspError::Transport(READ_ONLY_MESSAGE.to_string()))
+        Err(EspError::Guardrail(ERASE_REFUSED_MESSAGE.to_string()))
     }
 
     fn repair_partitions(&mut self) -> Result<(), EspError> {
-        Err(EspError::Transport(READ_ONLY_MESSAGE.to_string()))
+        Err(EspError::Guardrail(REPAIR_REFUSED_MESSAGE.to_string()))
     }
 
-    fn write_segment(&mut self, _segment: &FlashSegment, _data: &[u8]) -> Result<(), EspError> {
-        Err(EspError::Transport(READ_ONLY_MESSAGE.to_string()))
+    fn write_segment(&mut self, segment: &FlashSegment, data: &[u8]) -> Result<(), EspError> {
+        if self.probe.is_none() {
+            return Err(EspError::Guardrail(
+                "device not identified in this session; connect and probe before writing"
+                    .to_string(),
+            ));
+        }
+        if data.len() != segment.size_bytes as usize {
+            return Err(EspError::Guardrail(format!(
+                "segment '{}' payload {} B does not match planned size {} B",
+                segment.label,
+                data.len(),
+                segment.size_bytes
+            )));
+        }
+        let mut progress = WriteProgress::default();
+        self.flasher_mut()?
+            .write_bin_to_flash(segment.offset, data, &mut progress)
+            .map_err(map_espflash_error)
     }
 
     fn read_region(&mut self, offset: u32, length: u32) -> Result<Vec<u8>, EspError> {
@@ -228,6 +259,34 @@ impl FlashTransport for EspflashTransport {
     }
 }
 
+/// espflash progress sink for segment writes. The guarded state
+/// machine emits per-segment Writing/Verifying events; this sink logs
+/// byte-level progress (and espflash's own MD5 verify phase) without
+/// inventing a second progress channel. A single segment write is one
+/// blocking espflash call and cannot be cancelled mid-segment.
+#[derive(Debug, Default)]
+struct WriteProgress {
+    addr: u32,
+    total: usize,
+}
+
+impl espflash::target::ProgressCallbacks for WriteProgress {
+    fn init(&mut self, addr: u32, total: usize) {
+        self.addr = addr;
+        self.total = total;
+        log::info!("writing {total} B @ {addr:#x}");
+    }
+    fn update(&mut self, current: usize) {
+        log::debug!("write @ {:#x}: {current}/{} B", self.addr, self.total);
+    }
+    fn verifying(&mut self) {
+        log::info!("espflash MD5-verifying segment @ {:#x}", self.addr);
+    }
+    fn finish(&mut self, skipped: bool) {
+        log::info!("write @ {:#x} finished (skipped={skipped})", self.addr);
+    }
+}
+
 /// Identify the reader on `port` (read-only): chip, flash size, MAC,
 /// revision and partition table.
 pub fn identify_device(port: &str, baud: BaudRate) -> Result<DeviceIdentity, EspError> {
@@ -255,17 +314,28 @@ mod tests {
     }
 
     #[test]
-    fn write_paths_are_refused_without_a_device() {
+    fn erase_and_repair_stay_refused_and_write_needs_identified_device() {
         let mut transport = EspflashTransport::new();
-        assert!(transport.erase_full().is_err());
-        assert!(transport.repair_partitions().is_err());
+        assert!(matches!(
+            transport.erase_full(),
+            Err(EspError::Guardrail(_))
+        ));
+        assert!(matches!(
+            transport.repair_partitions(),
+            Err(EspError::Guardrail(_))
+        ));
         let segment = FlashSegment {
             label: "app0".to_string(),
             offset: 0x10000,
             size_bytes: 1,
             filename: "app0.bin".to_string(),
         };
-        assert!(transport.write_segment(&segment, &[0xE9]).is_err());
+        // No device identified this session: write refuses before any
+        // serial access.
+        assert!(matches!(
+            transport.write_segment(&segment, &[0xE9]),
+            Err(EspError::Guardrail(_))
+        ));
         assert!(transport.probe().is_err());
         assert!(transport.read_region(0, 0).unwrap().is_empty());
     }

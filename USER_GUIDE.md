@@ -2,7 +2,7 @@
 
 **Version:** `v0.0.1-beta`
 
-> **Beta status — please read first:** In `v0.0.1-beta` the native app can **identify and back up a physical reader read-only** via the `espflash` adapter (not yet verified on real devices), but it **cannot flash, erase or repair yet** — write paths are disabled in this build. The Web Preview remains a simulation. For real flashing today, use your reader vendor's or firmware project's own tool, and back up first.
+> **Beta status — please read first:** In `v0.0.1-beta` the native app can **identify, back up and flash a physical reader** via the `espflash` adapter, but this is **not yet verified on real devices**. Flashing requires a verified full backup first and always read-back verifies; full erase and partition repair are not enabled. Treat the first flash as a test. The Web Preview remains a simulation.
 
 > **Important Safety Notice:** Flashing firmware modifies low-level bootloaders, partition tables, and application storage on your e-reader. Interrupted transfers, mismatched firmware images, or poor-quality USB cables can leave your device unbootable ("bricked"). Always make a full backup first. You proceed entirely at your own responsibility.
 
@@ -16,7 +16,7 @@ No public release has been published yet; when the first one lands, assets will 
 - **Windows:** run the `-setup.exe` installer or unzip the portable archive and run `nuflash.exe`. Unsigned builds may trigger SmartScreen (**More info → Run anyway** only for downloads from this repository with a matching checksum).
 - **Linux:** `chmod +x` the AppImage and run it, or extract the tarball and run `./nuflash`.
 
-Before any backup (and, in a future release, flashing):
+Before any backup or flashing:
 
 1. **Use a data-capable USB-C cable.** Charging-only cables do not expose the serial port (`ttyACM0`, `ttyUSB0`, `cu.usbmodem*`, or `COMx`).
 2. **Charge your e-reader above 50%** before flashing or backing up.
@@ -31,7 +31,7 @@ Before any backup (and, in a future release, flashing):
 
 ## 2. Identifying and Backing Up Your Current Firmware (read-only)
 
-> Identify/backup are read-only: Nuflash never writes to the reader in this phase. The flow below is implemented against real hardware via `espflash` but is **not yet verified on physical devices** — treat the first run on your reader as a test and report what the app shows.
+> Identify/backup are read-only: Nuflash never writes to the reader during them. The flow below is implemented against real hardware via `espflash` but is **not yet verified on physical devices** — treat the first run on your reader as a test and report what the app shows. A completed **full** backup in this session (or an existing backup selected in the Flash tab) becomes the proof the flash guardrail requires.
 
 1. Connect the reader with a data-capable USB cable and put it in download mode if it does not appear (typically hold **BOOT** while connecting USB or pressing **RESET**; exact buttons vary by model — unverified per device).
 2. Open the **Backup** tab, click **Refresh Ports**, select the reader's serial port, then **Identify Device**. Nuflash shows the probed chip, flash size, revision, MAC address and partition table. If identification fails, close other serial tools, retry at 115200 baud (Flash tab baud selector), and check port permissions (Linux `dialout` group).
@@ -43,7 +43,11 @@ Before any backup (and, in a future release, flashing):
 
 ---
 
-## 3. Flashing New Firmware (simulated in this beta)
+## 3. Flashing New Firmware (native app; Web Preview simulates)
+
+> **Guardrails (enforced in code):** flashing is refused unless a verified full-flash backup of the identified device exists — completed earlier in this session, or selected via **Select Existing Backup** (its `.manifest.json` sidecar must sit beside the `.bin`). The backup is re-hashed and matched to the probed chip/flash size immediately before writing; there is no override. Verify-after-write is mandatory, full erase and partition repair are disabled in this phase, and only merged `0x0` image presets can be flashed from the native UI so far (split presets are validated only). Note the catalog: CrossPoint/CrossInk target ESP32-C3/S3 — for Metalio E-INK4 Plus (ESP32-S31) use an S31 firmware (Metalio E-INK4 Plus / dpReader31 presets); a chip-mismatched image is refused.
+>
+> **First-flash checklist:** 1) Identify the reader and confirm chip/flash size/partitions. 2) Full backup; keep the `.bin` + `.manifest.json`. 3) Select the merged firmware `.bin`, acknowledge the risk, click **Flash Firmware** and review the confirmation dialog (device, chip, port, firmware, backup hash). 4) Do not unplug during write/verify. 5) Confirm the reader boots the new firmware before deleting the backup. If anything fails, keep the reader in download mode and restore the backup manually: `espflash write-bin 0x0 nuflash-backup.bin` (or `esptool.py write_flash 0x0 nuflash-backup.bin`), then reset.
 
 1. Open the **Flash** tab.
 2. Select your **Target Device** (e.g., Xteink X4 Pro, Xteink X3, Seeed reTerminal Sticky, Metalio E-INK4 Plus). The selected **Serial Port** stays synchronized between the **Flash** and **Backup** tabs.
@@ -51,7 +55,7 @@ Before any backup (and, in a future release, flashing):
    - A **Firmware Preset** from the 12-repo catalog (using **Use Preset** on the Firmwares tab selects it directly in Flash), or
    - A **Local `.bin` / Merged Image** (`0x0` for full images, or split bootloader / partition table / app offsets). Empty, corrupted, unknown-chip, or chip-mismatched files are rejected automatically after inspecting the ESP-IDF header.
 4. Review the **Flash Memory Map** and verify the offsets fit inside your device's SPI flash capacity. Segments are written in deterministic ascending offset order with byte-weighted progress. Nuflash validates standalone and merged ESP-IDF images (including embedded apps and `otadata` CRCs), chip IDs, `flash_mode`/`flash_size`/`flash_freq` header codes, zero-padding, XOR checksums, partition table MD5 digests, flash-capacity bounds, `>= 0x9000` partition offsets, sector-aligned partition sizes, erased trailing sector bytes, valid UTF-8 labels without trailing garbage, bootloader/app-slot guards (rejecting wrong bootloader offsets and unmatched apps), non-empty unique labels/filenames, and `otadata` (8 KB erased or valid state + CRC) before erasing or writing a single byte. In the native desktop app, selected `.bin` files run full bounded integrity validation on a background thread so the window stays responsive.
-5. (Optional) Enable **Repair Partition Layout** if migrating from restricted stock layouts or recovering boot-looping storage (`crosspointreader.com/debug` spec). Note that **Verify Only** (`verify_flash`) cannot be combined with **Erase Before Write** or **Repair Partition Layout**.
+5. **Erase full flash**, **Repair partition table** and disabling **Verify SHA-256 after write** are shown disabled in the native app in this phase: segment writes erase only the sectors they overwrite, repair is a later phase, and read-back verification is mandatory.
 6. Read the warning banner and check **"I understand flashing may brick my device and I accept full responsibility."** Changing the device, preset, or local file resets this acknowledgement for safety in both the Web Preview and native desktop app. The **Flash Output** footer distinguishes **Blocked by safety check**, **Awaiting risk confirmation**, and **Plan passes bounds & chip guards**.
 7. Click **Flash Firmware** and do **not** unplug the USB cable until verification completes. Controls lock while active, and **Cancel** (or pressing `Escape` in the native desktop app) stops the operation cleanly during writing, retry waits, read-back verification, or before final hardware reset. Write timeouts automatically scale for image size and baud rate (including a per-sector erase allowance and slow `115200` baud dumps). If an error or cancellation occurs mid-write, keep the reader in ROM download mode and follow the recovery message shown alongside the stopped progress percentage.
 8. Perform a hardware reset once prompted.
@@ -77,6 +81,6 @@ Open **Settings** (or the quick switcher in the desktop header / mobile navigati
 
 ## 6. Web Preview vs. Native Rust App
 
-This repository's browser interface (`src/`) is an **interactive Web Preview** that simulates serial flashing, backups, preview digests, shell-quoted `esptool` commands (including `verify_flash`), searchable catalogs with empty states, and 28-case corpus validation (runnable on demand in the Corpus tab) safely with no risk to hardware. The native Rust binary (`crates/nuflash-app`) runs the read-only `espflash` adapter for identify/backup; physical USB serial flashing arrives in a later phase. The native app already runs bounded full-file background validation on selected `.bin` files, uses independent Devices/Firmwares catalog filters, keeps progress visible per operation (`Flash` vs `Backup`), exposes flash/backup option controls, cancels active workers on `Escape` or close, and persists user preferences locally (`prefs.cfg` on Linux, macOS, and Windows).
+This repository's browser interface (`src/`) is an **interactive Web Preview** that simulates serial flashing, backups, preview digests, shell-quoted `esptool` commands (including `verify_flash`), searchable catalogs with empty states, and 28-case corpus validation (runnable on demand in the Corpus tab) safely with no risk to hardware. The native Rust binary (`crates/nuflash-app`) runs the `espflash` adapter for identify/backup and backup-guarded flashing (merged images); it is not yet verified on physical readers. The native app already runs bounded full-file background validation on selected `.bin` files, uses independent Devices/Firmwares catalog filters, keeps progress visible per operation (`Flash` vs `Backup`), exposes flash/backup option controls, cancels active workers on `Escape` or close, and persists user preferences locally (`prefs.cfg` on Linux, macOS, and Windows).
 
-> **Beta Status Notice:** In `v0.0.1-beta`, the `espflash 4.7` live transport (`espflash-backend` feature, on by default in the native app) is read-only — detect, identify and backup — and still requires verification with physical readers. `ESP32-S31` hardware writes remain conservatively gated; read-only identify/backup is allowed.
+> **Beta Status Notice:** In `v0.0.1-beta`, the `espflash 4.7` live transport (`espflash-backend` feature, on by default in the native app) implements detect, identify, backup and guarded flashing, and still requires verification with physical readers. Full erase and partition repair remain disabled.

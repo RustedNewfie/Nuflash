@@ -71,13 +71,13 @@ impl ChipFamily {
         }
     }
 
-    /// Indicates whether live hardware flashing via the bundled `espflash` backend is verified.
-    pub fn supports_verified_hardware_flash(&self) -> bool {
-        match self {
-            ChipFamily::Esp32C3 | ChipFamily::Esp32S3 => true,
-            // Gated until ESP32-S31 support is verified against the installed espflash crate.
-            ChipFamily::Esp32S31 => false,
-        }
+    /// Whether the bundled `espflash` backend may attempt hardware
+    /// flashing for this family. All catalog families are enabled since
+    /// RS-02 phase 2, but none is hardware-verified yet: the first real
+    /// flash on each family is a test, guarded by a mandatory verified
+    /// full backup and read-back verification.
+    pub fn supports_hardware_flash(&self) -> bool {
+        true
     }
 }
 
@@ -822,9 +822,9 @@ mod tests {
         assert_eq!(ChipFamily::Esp32C3.bootloader_offset(), 0);
         assert_eq!(ChipFamily::Esp32S3.bootloader_offset(), 0);
         assert_eq!(ChipFamily::Esp32S31.bootloader_offset(), 0);
-        assert!(ChipFamily::Esp32C3.supports_verified_hardware_flash());
-        assert!(ChipFamily::Esp32S3.supports_verified_hardware_flash());
-        assert!(!ChipFamily::Esp32S31.supports_verified_hardware_flash());
+        assert!(ChipFamily::Esp32C3.supports_hardware_flash());
+        assert!(ChipFamily::Esp32S3.supports_hardware_flash());
+        assert!(ChipFamily::Esp32S31.supports_hardware_flash());
     }
 
     #[test]
