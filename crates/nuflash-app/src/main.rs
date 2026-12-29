@@ -138,7 +138,6 @@ enum ProgressOwner {
     Backup,
 }
 
-#[derive(Debug)]
 struct NuflashApp {
     tab: ActiveTab,
     theme: ThemeMode,
@@ -170,6 +169,8 @@ struct NuflashApp {
     progress_owner: Option<ProgressOwner>,
     progress_percent: u8,
     progress_stage: FlashStage,
+    icons: Option<AppIcons>,
+    app_icon_texture: Option<egui::TextureHandle>,
 }
 
 impl Default for NuflashApp {
@@ -207,6 +208,8 @@ impl Default for NuflashApp {
             progress_owner: None,
             progress_percent: 0,
             progress_stage: FlashStage::Idle,
+            icons: None,
+            app_icon_texture: None,
         }
     }
 }
@@ -393,7 +396,10 @@ impl NuflashApp {
     /// Apply Nuflash semantic egui visuals only on startup or when `self.theme` changes.
     fn apply_theme_if_needed(&mut self, ctx: &egui::Context) {
         if !self.fonts_configured {
-            self.fallback_font_loaded = install_os_fallback_fonts(ctx);
+            install_bundled_fonts(ctx);
+            self.fallback_font_loaded = true;
+            self.icons = Some(AppIcons::load(ctx));
+            self.app_icon_texture = Some(load_app_icon_texture(ctx));
             self.fonts_configured = true;
         }
         if self.applied_theme == Some(self.theme) {
@@ -813,17 +819,63 @@ impl eframe::App for NuflashApp {
         } else {
             egui::Panel::left("nuflash_sidebar")
         };
-        sidebar.resizable(false).show(ui_root, |ui| {
-            ui.heading("Nuflash");
-            ui.label(format!("v{APP_VERSION} (Beta)"));
-            ui.separator();
-
-            ui.selectable_value(&mut self.tab, ActiveTab::Flash, t.nav_flash);
-            ui.selectable_value(&mut self.tab, ActiveTab::Backup, t.nav_backup);
-            ui.selectable_value(&mut self.tab, ActiveTab::Debug, t.nav_debug);
-            ui.selectable_value(&mut self.tab, ActiveTab::Settings, t.nav_settings);
-            ui.selectable_value(&mut self.tab, ActiveTab::About, t.nav_about);
-        });
+        sidebar
+            .resizable(false)
+            .default_size(190.0)
+            .show(ui_root, |ui| {
+                ui.horizontal(|ui| {
+                    if let Some(handle) = self.app_icon_texture.as_ref() {
+                        let sized =
+                            egui::load::SizedTexture::new(handle.id(), egui::vec2(36.0, 36.0));
+                        ui.add(
+                            egui::Image::from_texture(sized)
+                                .fit_to_exact_size(egui::vec2(36.0, 36.0))
+                                .alt_text("Nuflash"),
+                        );
+                    }
+                    ui.vertical(|ui| {
+                        ui.label(bold_text("Nuflash", 17.0));
+                        ui.small(format!("v{APP_VERSION}"));
+                    });
+                });
+                ui.separator();
+                let icons = self.icons.as_ref();
+                nav_item(
+                    ui,
+                    &mut self.tab,
+                    ActiveTab::Flash,
+                    icons.map(|i| &i.zap),
+                    t.nav_flash,
+                );
+                nav_item(
+                    ui,
+                    &mut self.tab,
+                    ActiveTab::Backup,
+                    icons.map(|i| &i.archive),
+                    t.nav_backup,
+                );
+                nav_item(
+                    ui,
+                    &mut self.tab,
+                    ActiveTab::Debug,
+                    icons.map(|i| &i.wrench),
+                    t.nav_debug,
+                );
+                nav_item(
+                    ui,
+                    &mut self.tab,
+                    ActiveTab::Settings,
+                    icons.map(|i| &i.settings),
+                    t.nav_settings,
+                );
+                nav_item(
+                    ui,
+                    &mut self.tab,
+                    ActiveTab::About,
+                    icons.map(|i| &i.about),
+                    t.nav_about,
+                );
+            });
 
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             if let Some(cancel) = &self.active_cancel {
@@ -841,9 +893,17 @@ impl eframe::App for NuflashApp {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.with_layout(egui::Layout::top_down(align), |ui| match self.tab {
                     ActiveTab::Flash => {
-                        ui.colored_label(accent_color(self.theme), t.warning_title);
-                        ui.label(t.warning_body);
-                        ui.separator();
+                        eink_card_frame(ui).show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                draw_icon(ui, self.icons.as_ref().map(|i| &i.alert), 16.0);
+                                ui.label(
+                                    bold_text(t.warning_title, 14.0)
+                                        .color(warning_color(self.theme)),
+                                );
+                            });
+                            ui.label(t.warning_body);
+                        });
+                        ui.add_space(6.0);
 
                         let readers = reader_profiles();
                         let Some(current_reader) = self.current_reader() else {
@@ -916,10 +976,26 @@ impl eframe::App for NuflashApp {
                                             );
                                         }
                                     });
-                                if ui.button(t.action_refresh_ports).clicked() {
+                                if ui
+                                    .add(secondary_icon_button(
+                                        self.icons.as_ref().map(|i| &i.refresh),
+                                        t.action_refresh_ports,
+                                        ui,
+                                        true,
+                                    ))
+                                    .clicked()
+                                {
                                     self.refresh_ports();
                                 }
-                                if ui.button(t.action_choose_file).clicked() {
+                                if ui
+                                    .add(secondary_icon_button(
+                                        self.icons.as_ref().map(|i| &i.folder),
+                                        t.action_choose_file,
+                                        ui,
+                                        true,
+                                    ))
+                                    .clicked()
+                                {
                                     if let Some(path) = rfd::FileDialog::new()
                                         .add_filter("ESP32 Firmware", &["bin"])
                                         .pick_file()
@@ -1025,7 +1101,15 @@ impl eframe::App for NuflashApp {
                         }
                         ui.horizontal(|ui| {
                             if ui
-                                .add_enabled(!busy, egui::Button::new(t.action_select_backup))
+                                .add_enabled(
+                                    !busy,
+                                    secondary_icon_button(
+                                        self.icons.as_ref().map(|i| &i.shield),
+                                        t.action_select_backup,
+                                        ui,
+                                        !busy,
+                                    ),
+                                )
                                 .clicked()
                             {
                                 self.select_existing_backup();
@@ -1042,13 +1126,29 @@ impl eframe::App for NuflashApp {
                         let enabled = self.can_initiate_flash();
                         ui.horizontal(|ui| {
                             if ui
-                                .add_enabled(enabled, egui::Button::new(t.action_flash))
+                                .add_enabled(
+                                    enabled,
+                                    primary_icon_button(
+                                        self.icons.as_ref().map(|i| &i.zap),
+                                        t.action_flash,
+                                        ui,
+                                        enabled,
+                                    ),
+                                )
                                 .clicked()
                             {
                                 self.confirm_flash_open = true;
                             }
                             if let Some(cancel) = &self.active_cancel {
-                                if ui.button(t.action_cancel).clicked() {
+                                if ui
+                                    .add(secondary_icon_button(
+                                        self.icons.as_ref().map(|i| &i.x),
+                                        t.action_cancel,
+                                        ui,
+                                        true,
+                                    ))
+                                    .clicked()
+                                {
                                     cancel.store(true, Ordering::Release);
                                 }
                             }
@@ -1106,10 +1206,26 @@ impl eframe::App for NuflashApp {
                                         ));
                                     }
                                     ui.horizontal(|ui| {
-                                        if ui.button(t.action_flash).clicked() {
+                                        if ui
+                                            .add(primary_icon_button(
+                                                self.icons.as_ref().map(|i| &i.zap),
+                                                t.action_flash,
+                                                ui,
+                                                true,
+                                            ))
+                                            .clicked()
+                                        {
                                             confirmed = true;
                                         }
-                                        if ui.button(t.action_cancel).clicked() {
+                                        if ui
+                                            .add(secondary_icon_button(
+                                                self.icons.as_ref().map(|i| &i.x),
+                                                t.action_cancel,
+                                                ui,
+                                                true,
+                                            ))
+                                            .clicked()
+                                        {
                                             cancelled = true;
                                         }
                                     });
@@ -1126,7 +1242,7 @@ impl eframe::App for NuflashApp {
                         ui.label(&self.status_line);
                     }
                     ActiveTab::Backup => {
-                        ui.heading(t.nav_backup);
+                        heading(ui, t.nav_backup);
                         ui.label(t.backup_desc);
                         ui.add_enabled_ui(!busy, |ui| {
                             egui::ComboBox::from_label(t.backup_scope_label)
@@ -1171,13 +1287,29 @@ impl eframe::App for NuflashApp {
                                     }
                                 });
                             if ui
-                                .add_enabled(!busy, egui::Button::new(t.action_refresh_ports))
+                                .add_enabled(
+                                    !busy,
+                                    secondary_icon_button(
+                                        self.icons.as_ref().map(|i| &i.refresh),
+                                        t.action_refresh_ports,
+                                        ui,
+                                        !busy,
+                                    ),
+                                )
                                 .clicked()
                             {
                                 self.refresh_ports();
                             }
                             if ui
-                                .add_enabled(!busy, egui::Button::new(t.action_identify))
+                                .add_enabled(
+                                    !busy,
+                                    secondary_icon_button(
+                                        self.icons.as_ref().map(|i| &i.search),
+                                        t.action_identify,
+                                        ui,
+                                        !busy,
+                                    ),
+                                )
                                 .clicked()
                             {
                                 self.start_identify();
@@ -1188,7 +1320,15 @@ impl eframe::App for NuflashApp {
                         }
                         ui.horizontal(|ui| {
                             if ui
-                                .add_enabled(!busy, egui::Button::new(t.action_backup))
+                                .add_enabled(
+                                    !busy,
+                                    primary_icon_button(
+                                        self.icons.as_ref().map(|i| &i.archive),
+                                        t.action_backup,
+                                        ui,
+                                        !busy,
+                                    ),
+                                )
                                 .clicked()
                             {
                                 if let Some(path) = rfd::FileDialog::new()
@@ -1199,7 +1339,15 @@ impl eframe::App for NuflashApp {
                                 }
                             }
                             if let Some(cancel) = &self.active_cancel {
-                                if ui.button(t.action_cancel).clicked() {
+                                if ui
+                                    .add(secondary_icon_button(
+                                        self.icons.as_ref().map(|i| &i.x),
+                                        t.action_cancel,
+                                        ui,
+                                        true,
+                                    ))
+                                    .clicked()
+                                {
                                     cancel.store(true, Ordering::Release);
                                 }
                             }
@@ -1222,7 +1370,7 @@ impl eframe::App for NuflashApp {
                         ui.label(&self.status_line);
                     }
                     ActiveTab::Debug => {
-                        ui.heading(t.nav_debug);
+                        heading(ui, t.nav_debug);
                         ui.label(t.debug_desc);
                         ui.separator();
                         ui.strong(extra.reference_partition_map);
@@ -1246,7 +1394,15 @@ impl eframe::App for NuflashApp {
                                 }
                             });
                         ui.separator();
-                        if ui.button(t.action_refresh_ports).clicked() {
+                        if ui
+                            .add(secondary_icon_button(
+                                self.icons.as_ref().map(|i| &i.refresh),
+                                t.action_refresh_ports,
+                                ui,
+                                true,
+                            ))
+                            .clicked()
+                        {
                             self.refresh_ports();
                         }
                         for port in &self.ports {
@@ -1259,23 +1415,50 @@ impl eframe::App for NuflashApp {
                         }
                     }
                     ActiveTab::Settings => {
-                        ui.heading(t.nav_settings);
+                        heading(ui, t.nav_settings);
                         ui.horizontal(|ui| {
-                            let changed_light = ui
-                                .selectable_value(
-                                    &mut self.theme,
-                                    ThemeMode::PaperLight,
+                            let light_active = self.theme == ThemeMode::PaperLight;
+                            let dark_active = self.theme == ThemeMode::ObsidianDark;
+                            let light_btn = if light_active {
+                                primary_icon_button(
+                                    self.icons.as_ref().map(|i| &i.sun),
                                     t.theme_light,
+                                    ui,
+                                    true,
                                 )
-                                .changed();
-                            let changed_dark = ui
-                                .selectable_value(
-                                    &mut self.theme,
-                                    ThemeMode::ObsidianDark,
+                            } else {
+                                secondary_icon_button(
+                                    self.icons.as_ref().map(|i| &i.sun),
+                                    t.theme_light,
+                                    ui,
+                                    true,
+                                )
+                            };
+                            let dark_btn = if dark_active {
+                                primary_icon_button(
+                                    self.icons.as_ref().map(|i| &i.moon),
                                     t.theme_dark,
+                                    ui,
+                                    true,
                                 )
-                                .changed();
-                            if changed_light || changed_dark {
+                            } else {
+                                secondary_icon_button(
+                                    self.icons.as_ref().map(|i| &i.moon),
+                                    t.theme_dark,
+                                    ui,
+                                    true,
+                                )
+                            };
+                            let mut changed = false;
+                            if ui.add(light_btn).clicked() && !light_active {
+                                self.theme = ThemeMode::PaperLight;
+                                changed = true;
+                            }
+                            if ui.add(dark_btn).clicked() && !dark_active {
+                                self.theme = ThemeMode::ObsidianDark;
+                                changed = true;
+                            }
+                            if changed {
                                 self.save_prefs();
                             }
                         });
@@ -1306,17 +1489,56 @@ impl eframe::App for NuflashApp {
                         }
                     }
                     ActiveTab::About => {
-                        ui.heading(format!(
-                            "Nuflash - E-Ink Reader Firmware Flasher v{APP_VERSION} (Beta)"
-                        ));
+                        ui.horizontal(|ui| {
+                            if let Some(handle) = self.app_icon_texture.as_ref() {
+                                let sized = egui::load::SizedTexture::new(
+                                    handle.id(),
+                                    egui::vec2(48.0, 48.0),
+                                );
+                                ui.add(
+                                    egui::Image::from_texture(sized)
+                                        .fit_to_exact_size(egui::vec2(48.0, 48.0))
+                                        .alt_text("Nuflash"),
+                                );
+                            }
+                            ui.vertical(|ui| {
+                                heading(ui, "Nuflash - E-Ink Reader Firmware Flasher");
+                                ui.small(format!("Version {APP_VERSION} (MIT License)"));
+                            });
+                        });
+                        ui.add_space(6.0);
                         ui.label("RustedNewfie Suite");
-                        ui.label("Companion projects: Nuflow · Nufolio · Nuframe");
+                        ui.horizontal(|ui| {
+                            ui.label("Companion projects:");
+                            ui.hyperlink_to("Nuflow", "https://github.com/RustedNewfie/Nuflow");
+                            ui.label("·");
+                            ui.hyperlink_to("Nufolio", "https://github.com/RustedNewfie/Nufolio");
+                            ui.label("·");
+                            ui.hyperlink_to("Nuframe", "https://github.com/RustedNewfie/Nuframe");
+                        });
                         ui.separator();
-                        ui.colored_label(accent_color(self.theme), t.warning_title);
-                        ui.label(t.about_disclaimer);
-                        ui.separator();
-                        ui.label("License: MIT");
-                        ui.label("Repository: https://github.com/RustedNewfie/Nuflash");
+                        eink_card_frame(ui).show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                draw_icon(ui, self.icons.as_ref().map(|i| &i.alert), 16.0);
+                                ui.label(
+                                    bold_text(t.warning_title, 14.0)
+                                        .color(warning_color(self.theme)),
+                                );
+                            });
+                            ui.label(t.about_disclaimer);
+                        });
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.label("Repository:");
+                            ui.hyperlink_to(
+                                "github.com/RustedNewfie/Nuflash",
+                                "https://github.com/RustedNewfie/Nuflash",
+                            );
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label("Icons:");
+                            ui.hyperlink_to("Lucide Icons (ISC)", "https://lucide.dev");
+                        });
                     }
                 });
             });
@@ -1324,63 +1546,438 @@ impl eframe::App for NuflashApp {
     }
 }
 
-fn accent_color(theme: ThemeMode) -> egui::Color32 {
-    match theme {
-        ThemeMode::PaperLight => egui::Color32::from_rgb(0xB4, 0x53, 0x09),
-        ThemeMode::ObsidianDark => egui::Color32::from_rgb(0xE2, 0x84, 0x30),
+// ---------------------------------------------------------------------------
+// Sibling E-Ink theme (Nuflow/Nufolio/Nuframe parity).
+// Exact monochrome tokens from the companions' src/app/theme.rs: Paper Light
+// is pure white/black, Obsidian Dark is pure black/white, zero corner radius,
+// zero shadows, 1px hairline borders, inverted selection. Status colors match
+// the companions' console palette. Typography: Bitter Pro Regular (UI) +
+// Bitter Pro Bold (headings/primary actions) with DejaVu Sans as the
+// 44-language glyph fallback, embedded exactly like the siblings
+// (assets/BitterPro-*.ttf, assets/DejaVuSans.ttf, assets/FONT-LICENSE.txt).
+// Icons are white-on-transparent Lucide PNGs tinted to the ink color
+// (assets/icons/, assets/LUCIDE-LICENSE.txt), same as the siblings.
+// ---------------------------------------------------------------------------
+
+struct AppIcons {
+    zap: egui::TextureHandle,
+    archive: egui::TextureHandle,
+    wrench: egui::TextureHandle,
+    settings: egui::TextureHandle,
+    about: egui::TextureHandle,
+    refresh: egui::TextureHandle,
+    folder: egui::TextureHandle,
+    shield: egui::TextureHandle,
+    alert: egui::TextureHandle,
+    search: egui::TextureHandle,
+    x: egui::TextureHandle,
+    sun: egui::TextureHandle,
+    moon: egui::TextureHandle,
+}
+
+fn load_icon_texture(ctx: &egui::Context, name: &str, png_bytes: &[u8]) -> egui::TextureHandle {
+    let decoded = image::load_from_memory(png_bytes)
+        .expect("bundled Lucide PNG icon must decode")
+        .to_rgba8();
+    let size = [decoded.width() as usize, decoded.height() as usize];
+    let color_image = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
+    ctx.load_texture(
+        format!("lucide_{name}"),
+        color_image,
+        egui::TextureOptions::LINEAR,
+    )
+}
+
+impl AppIcons {
+    fn load(ctx: &egui::Context) -> Self {
+        Self {
+            zap: load_icon_texture(ctx, "zap", include_bytes!("../../../assets/icons/zap.png")),
+            archive: load_icon_texture(
+                ctx,
+                "archive",
+                include_bytes!("../../../assets/icons/archive.png"),
+            ),
+            wrench: load_icon_texture(
+                ctx,
+                "wrench",
+                include_bytes!("../../../assets/icons/wrench.png"),
+            ),
+            settings: load_icon_texture(
+                ctx,
+                "settings",
+                include_bytes!("../../../assets/icons/settings.png"),
+            ),
+            about: load_icon_texture(
+                ctx,
+                "about",
+                include_bytes!("../../../assets/icons/about.png"),
+            ),
+            refresh: load_icon_texture(
+                ctx,
+                "refresh",
+                include_bytes!("../../../assets/icons/refresh.png"),
+            ),
+            folder: load_icon_texture(
+                ctx,
+                "folder",
+                include_bytes!("../../../assets/icons/folder.png"),
+            ),
+            shield: load_icon_texture(
+                ctx,
+                "shield",
+                include_bytes!("../../../assets/icons/shield.png"),
+            ),
+            alert: load_icon_texture(
+                ctx,
+                "alert",
+                include_bytes!("../../../assets/icons/alert.png"),
+            ),
+            search: load_icon_texture(
+                ctx,
+                "search",
+                include_bytes!("../../../assets/icons/search.png"),
+            ),
+            x: load_icon_texture(ctx, "x", include_bytes!("../../../assets/icons/x.png")),
+            sun: load_icon_texture(ctx, "sun", include_bytes!("../../../assets/icons/sun.png")),
+            moon: load_icon_texture(
+                ctx,
+                "moon",
+                include_bytes!("../../../assets/icons/moon.png"),
+            ),
+        }
     }
 }
 
+fn load_app_icon_texture(ctx: &egui::Context) -> egui::TextureHandle {
+    let decoded = image::load_from_memory(APP_ICON_BYTES)
+        .expect("bundled app icon PNG must decode")
+        .to_rgba8();
+    let size = [decoded.width() as usize, decoded.height() as usize];
+    let img = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
+    ctx.load_texture("nuflash_app_icon", img, egui::TextureOptions::LINEAR)
+}
+
+/// Bundled sibling fonts: Bitter Pro Regular + Bold, DejaVu Sans fallback.
+fn install_bundled_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+        "eink_bitter_regular".into(),
+        Arc::new(egui::FontData::from_static(include_bytes!(
+            "../../../assets/BitterPro-Regular.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        "eink_bitter_bold".into(),
+        Arc::new(egui::FontData::from_static(include_bytes!(
+            "../../../assets/BitterPro-Bold.ttf"
+        ))),
+    );
+    fonts.font_data.insert(
+        "unicode".into(),
+        Arc::new(egui::FontData::from_static(include_bytes!(
+            "../../../assets/DejaVuSans.ttf"
+        ))),
+    );
+    let prop = fonts
+        .families
+        .entry(egui::FontFamily::Proportional)
+        .or_default();
+    prop.clear();
+    prop.push("eink_bitter_regular".into());
+    prop.push("unicode".into());
+    let bold = fonts
+        .families
+        .entry(egui::FontFamily::Name("BitterBold".into()))
+        .or_default();
+    bold.clear();
+    bold.push("eink_bitter_bold".into());
+    bold.push("unicode".into());
+    let mono = fonts
+        .families
+        .entry(egui::FontFamily::Monospace)
+        .or_default();
+    mono.insert(0, "unicode".into());
+    ctx.set_fonts(fonts);
+    // Sibling text styles (Nuflow): Heading 18, Body/Button 13, Small 9.
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        ctx.style_mut_of(theme, |style| {
+            style.text_styles.insert(
+                egui::TextStyle::Heading,
+                egui::FontId::new(18.0, egui::FontFamily::Name("BitterBold".into())),
+            );
+            style.text_styles.insert(
+                egui::TextStyle::Body,
+                egui::FontId::new(13.0, egui::FontFamily::Proportional),
+            );
+            style.text_styles.insert(
+                egui::TextStyle::Button,
+                egui::FontId::new(13.0, egui::FontFamily::Proportional),
+            );
+            style.text_styles.insert(
+                egui::TextStyle::Small,
+                egui::FontId::new(9.0, egui::FontFamily::Proportional),
+            );
+            style.text_styles.insert(
+                egui::TextStyle::Monospace,
+                egui::FontId::new(13.0, egui::FontFamily::Monospace),
+            );
+            style.spacing.interact_size.y = style.spacing.interact_size.y.max(24.0);
+            style.spacing.scroll.floating = false;
+            style.spacing.scroll.bar_width = 10.0;
+        });
+    }
+}
+
+fn bold_text(text: &str, size: f32) -> egui::RichText {
+    egui::RichText::new(text)
+        .family(egui::FontFamily::Name("BitterBold".into()))
+        .size(size)
+}
+
+fn heading(ui: &mut egui::Ui, text: &str) {
+    ui.label(bold_text(text, 18.0));
+}
+
+fn icon_widget(
+    tex: Option<&egui::TextureHandle>,
+    size: f32,
+    tint: egui::Color32,
+) -> Option<egui::Image<'static>> {
+    tex.map(|handle| {
+        let sized = egui::load::SizedTexture::new(handle.id(), egui::vec2(size, size));
+        egui::Image::from_texture(sized)
+            .fit_to_exact_size(egui::vec2(size, size))
+            .tint(tint)
+    })
+}
+
+fn draw_icon(ui: &mut egui::Ui, tex: Option<&egui::TextureHandle>, size: f32) {
+    if let Some(img) = icon_widget(tex, size, ui.visuals().text_color()) {
+        ui.add(img.alt_text(""));
+    }
+}
+
+/// Sidebar nav entry: full-width, icon + label, inverted when active
+/// (sibling selection token: ink fill, paper text).
+fn nav_item(
+    ui: &mut egui::Ui,
+    current: &mut ActiveTab,
+    tab: ActiveTab,
+    icon: Option<&egui::TextureHandle>,
+    label: &str,
+) {
+    let active = *current == tab;
+    let dark = ui.visuals().dark_mode;
+    let (fill, fg) = if active {
+        if dark {
+            (egui::Color32::WHITE, egui::Color32::BLACK)
+        } else {
+            (egui::Color32::BLACK, egui::Color32::WHITE)
+        }
+    } else if dark {
+        (egui::Color32::BLACK, egui::Color32::WHITE)
+    } else {
+        (egui::Color32::WHITE, egui::Color32::BLACK)
+    };
+    let text = egui::RichText::new(label).color(fg).size(13.0);
+    let img = icon_widget(icon, 15.0, fg);
+    let btn = egui::Button::opt_image_and_text(img, Some(text.into()))
+        .fill(fill)
+        .stroke(egui::Stroke::new(
+            1.0_f32,
+            if active {
+                fill
+            } else {
+                egui::Color32::TRANSPARENT
+            },
+        ))
+        .corner_radius(egui::CornerRadius::ZERO)
+        .min_size(egui::vec2(ui.available_width(), 30.0));
+    if ui.add(btn).clicked() {
+        *current = tab;
+    }
+}
+
+/// Sibling secondary button (theme.rs): paper fill, ink border/text, square.
+fn secondary_icon_button(
+    tex: Option<&egui::TextureHandle>,
+    label: &str,
+    ui: &egui::Ui,
+    enabled: bool,
+) -> egui::Button<'static> {
+    let is_dark = ui.visuals().dark_mode;
+    let bg = if is_dark {
+        egui::Color32::from_rgb(0, 0, 0)
+    } else {
+        egui::Color32::from_rgb(255, 255, 255)
+    };
+    let fg = if !enabled {
+        if is_dark {
+            egui::Color32::from_gray(166)
+        } else {
+            egui::Color32::from_gray(89)
+        }
+    } else if is_dark {
+        egui::Color32::from_rgb(255, 255, 255)
+    } else {
+        egui::Color32::from_rgb(0, 0, 0)
+    };
+    let border = if !enabled {
+        if is_dark {
+            egui::Color32::from_gray(60)
+        } else {
+            egui::Color32::from_gray(200)
+        }
+    } else if is_dark {
+        egui::Color32::from_rgb(255, 255, 255)
+    } else {
+        egui::Color32::from_rgb(0, 0, 0)
+    };
+    let text = egui::RichText::new(label).color(fg).size(12.0);
+    let img = icon_widget(tex, 14.0, fg);
+    egui::Button::opt_image_and_text(img, Some(text.into()))
+        .fill(bg)
+        .stroke(egui::Stroke::new(1.0_f32, border))
+        .corner_radius(egui::CornerRadius::ZERO)
+        .min_size(egui::vec2(0.0, 26.0))
+}
+
+/// Sibling primary button (theme.rs): inverted ink fill, Bitter Bold label.
+fn primary_icon_button(
+    tex: Option<&egui::TextureHandle>,
+    label: &str,
+    ui: &egui::Ui,
+    enabled: bool,
+) -> egui::Button<'static> {
+    let is_dark = ui.visuals().dark_mode;
+    let (fill, fg) = if !enabled {
+        (
+            if is_dark {
+                egui::Color32::from_gray(30)
+            } else {
+                egui::Color32::from_gray(230)
+            },
+            if is_dark {
+                egui::Color32::from_gray(200)
+            } else {
+                egui::Color32::from_gray(89)
+            },
+        )
+    } else if is_dark {
+        (egui::Color32::WHITE, egui::Color32::BLACK)
+    } else {
+        (egui::Color32::BLACK, egui::Color32::WHITE)
+    };
+    let border = if is_dark {
+        egui::Color32::WHITE
+    } else {
+        egui::Color32::BLACK
+    };
+    let text = egui::RichText::new(label)
+        .color(fg)
+        .family(egui::FontFamily::Name("BitterBold".into()))
+        .size(12.0);
+    let img = icon_widget(tex, 14.0, fg);
+    egui::Button::opt_image_and_text(img, Some(text.into()))
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0_f32, border))
+        .corner_radius(egui::CornerRadius::ZERO)
+        .min_size(egui::vec2(0.0, 26.0))
+}
+
+fn eink_card_frame(ui: &egui::Ui) -> egui::Frame {
+    let ink = ui.visuals().widgets.noninteractive.fg_stroke.color;
+    let bg = ui.visuals().panel_fill;
+    egui::Frame::NONE
+        .fill(bg)
+        .stroke(egui::Stroke::new(1.0_f32, ink))
+        .inner_margin(egui::Margin::same(12))
+}
+
+/// Warning status color, matching the companions' console palette.
+fn warning_color(theme: ThemeMode) -> egui::Color32 {
+    match theme {
+        ThemeMode::PaperLight => egui::Color32::from_rgb(146, 64, 14),
+        ThemeMode::ObsidianDark => egui::Color32::from_rgb(252, 211, 77),
+    }
+}
+
+/// Error status color, matching the companions' console palette.
 fn error_color(theme: ThemeMode) -> egui::Color32 {
     match theme {
-        ThemeMode::PaperLight => egui::Color32::from_rgb(0x99, 0x1B, 0x1B),
-        ThemeMode::ObsidianDark => egui::Color32::from_rgb(0xFC, 0xA5, 0xA5),
+        ThemeMode::PaperLight => egui::Color32::from_rgb(185, 28, 28),
+        ThemeMode::ObsidianDark => egui::Color32::from_rgb(252, 165, 165),
     }
 }
 
+/// Exact sibling monochrome E-Ink dual-theme visuals (companions'
+/// `eink_visuals`): zero rounding, zero shadows, 1px hairlines.
 fn nuflash_visuals(theme: ThemeMode) -> egui::Visuals {
-    let mut visuals = match theme {
-        ThemeMode::PaperLight => {
-            let mut v = egui::Visuals::light();
-            let fg = egui::Color32::from_rgb(0x17, 0x1B, 0x21);
-            v.panel_fill = egui::Color32::from_rgb(0xF6, 0xF5, 0xF1);
-            v.window_fill = egui::Color32::from_rgb(0xFF, 0xFF, 0xFF);
-            v.extreme_bg_color = egui::Color32::from_rgb(0xFC, 0xFB, 0xF8);
-            v.faint_bg_color = egui::Color32::from_rgb(0xFA, 0xF9, 0xF5);
-            v.widgets.noninteractive.fg_stroke.color = fg;
-            v.widgets.inactive.bg_fill = egui::Color32::from_rgb(0xEA, 0xE7, 0xDF);
-            v.widgets.inactive.fg_stroke.color = fg;
-            v.widgets.hovered.bg_fill = egui::Color32::from_rgb(0xDF, 0xDA, 0xCF);
-            v.widgets.hovered.fg_stroke.color = fg;
-            v.widgets.active.bg_fill = egui::Color32::from_rgb(0xD4, 0xCE, 0xC1);
-            v.widgets.active.fg_stroke.color = fg;
-            v.hyperlink_color = accent_color(theme);
-            v.selection.bg_fill = egui::Color32::from_rgb(0xB4, 0x53, 0x09);
-            v.selection.stroke = egui::Stroke::new(1.0_f32, egui::Color32::WHITE);
-            v
-        }
-        ThemeMode::ObsidianDark => {
-            let mut v = egui::Visuals::dark();
-            let fg = egui::Color32::from_rgb(0xED, 0xF0, 0xF5);
-            v.panel_fill = egui::Color32::from_rgb(0x0D, 0x10, 0x16);
-            v.window_fill = egui::Color32::from_rgb(0x15, 0x1A, 0x23);
-            v.extreme_bg_color = egui::Color32::from_rgb(0x11, 0x15, 0x1D);
-            v.faint_bg_color = egui::Color32::from_rgb(0x10, 0x14, 0x1C);
-            v.widgets.noninteractive.fg_stroke.color = fg;
-            v.widgets.inactive.bg_fill = egui::Color32::from_rgb(0x1F, 0x26, 0x33);
-            v.widgets.inactive.fg_stroke.color = fg;
-            v.widgets.hovered.bg_fill = egui::Color32::from_rgb(0x2A, 0x33, 0x44);
-            v.widgets.hovered.fg_stroke.color = fg;
-            v.widgets.active.bg_fill = egui::Color32::from_rgb(0x35, 0x40, 0x54);
-            v.widgets.active.fg_stroke.color = fg;
-            v.hyperlink_color = accent_color(theme);
-            v.selection.bg_fill = egui::Color32::from_rgb(0xE2, 0x84, 0x30);
-            v.selection.stroke =
-                egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(0x11, 0x15, 0x1D));
-            v
-        }
+    let dark = theme == ThemeMode::ObsidianDark;
+    let mut visuals = if dark {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
     };
-    visuals.widgets.active.bg_stroke.color = accent_color(theme);
+    let (bg, ink, hover_bg, track_bg) = if dark {
+        (
+            egui::Color32::from_rgb(0, 0, 0),
+            egui::Color32::from_rgb(255, 255, 255),
+            egui::Color32::from_gray(38),
+            egui::Color32::from_gray(72),
+        )
+    } else {
+        (
+            egui::Color32::from_rgb(255, 255, 255),
+            egui::Color32::from_rgb(0, 0, 0),
+            egui::Color32::from_gray(232),
+            egui::Color32::from_gray(216),
+        )
+    };
+    visuals.dark_mode = dark;
+    visuals.override_text_color = None;
+    visuals.button_frame = true;
+    visuals.panel_fill = bg;
+    visuals.window_fill = bg;
+    visuals.window_stroke = egui::Stroke::new(1.5_f32, ink);
+    visuals.window_corner_radius = egui::CornerRadius::ZERO;
+    visuals.window_shadow = egui::Shadow::NONE;
+    visuals.popup_shadow = egui::Shadow::NONE;
+    visuals.widgets.noninteractive.bg_fill = bg;
+    visuals.widgets.noninteractive.weak_bg_fill = bg;
+    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, ink);
+    visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, ink);
+    visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::ZERO;
+    visuals.widgets.noninteractive.expansion = 0.0;
+    visuals.widgets.inactive.bg_fill = track_bg;
+    visuals.widgets.inactive.weak_bg_fill = bg;
+    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, ink);
+    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, ink);
+    visuals.widgets.inactive.corner_radius = egui::CornerRadius::ZERO;
+    visuals.widgets.inactive.expansion = 0.0;
+    visuals.widgets.hovered.bg_fill = hover_bg;
+    visuals.widgets.hovered.weak_bg_fill = hover_bg;
+    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.5_f32, ink);
+    visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.5_f32, ink);
+    visuals.widgets.hovered.corner_radius = egui::CornerRadius::ZERO;
+    visuals.widgets.hovered.expansion = 0.0;
+    visuals.widgets.active.bg_fill = hover_bg;
+    visuals.widgets.active.weak_bg_fill = hover_bg;
+    visuals.widgets.active.bg_stroke = egui::Stroke::new(2.5_f32, ink);
+    visuals.widgets.active.fg_stroke = egui::Stroke::new(2.0_f32, ink);
+    visuals.widgets.active.corner_radius = egui::CornerRadius::ZERO;
+    visuals.widgets.active.expansion = 0.0;
+    visuals.widgets.open.bg_fill = bg;
+    visuals.widgets.open.weak_bg_fill = bg;
+    visuals.widgets.open.bg_stroke = egui::Stroke::new(1.5_f32, ink);
+    visuals.widgets.open.fg_stroke = egui::Stroke::new(1.0_f32, ink);
+    visuals.widgets.open.corner_radius = egui::CornerRadius::ZERO;
+    visuals.widgets.open.expansion = 0.0;
+    visuals.selection.bg_fill = ink;
+    visuals.selection.stroke = egui::Stroke::new(1.0_f32, bg);
+    visuals.extreme_bg_color = bg;
+    visuals.faint_bg_color = bg;
+    visuals.hyperlink_color = ink;
     visuals
 }
 
@@ -1427,42 +2024,6 @@ fn format_stage(stage: FlashStage) -> &'static str {
         FlashStage::Done => "Complete",
         FlashStage::Cancelled => "Cancelled",
         FlashStage::Failed => "Failed",
-    }
-}
-
-/// Probe standard OS font locations for broad Unicode fallback glyphs (zero bundled assets).
-fn install_os_fallback_fonts(ctx: &egui::Context) -> bool {
-    const CANDIDATES: &[&str] = &[
-        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-        "/System/Library/Fonts/SFNS.ttf",
-        "C:\\Windows\\Fonts\\segoeui.ttf",
-        "C:\\Windows\\Fonts\\arial.ttf",
-    ];
-    let mut defs = egui::FontDefinitions::default();
-    let mut loaded = 0usize;
-    for path in CANDIDATES {
-        if let Ok(bytes) = fs::read(path) {
-            let key = format!("os_fallback_{loaded}");
-            defs.font_data
-                .insert(key.clone(), Arc::new(egui::FontData::from_owned(bytes)));
-            if let Some(prop) = defs.families.get_mut(&egui::FontFamily::Proportional) {
-                prop.push(key);
-            }
-            loaded += 1;
-            if loaded >= 3 {
-                break;
-            }
-        }
-    }
-    if loaded > 0 {
-        ctx.set_fonts(defs);
-        true
-    } else {
-        false
     }
 }
 
@@ -1583,8 +2144,11 @@ mod tests {
         assert_eq!(format_stage(FlashStage::Done), "Complete");
         let light = nuflash_visuals(ThemeMode::PaperLight);
         let dark = nuflash_visuals(ThemeMode::ObsidianDark);
-        assert_eq!(light.panel_fill, egui::Color32::from_rgb(0xF6, 0xF5, 0xF1));
-        assert_eq!(dark.panel_fill, egui::Color32::from_rgb(0x0D, 0x10, 0x16));
+        assert_eq!(light.panel_fill, egui::Color32::WHITE);
+        assert_eq!(light.selection.bg_fill, egui::Color32::BLACK);
+        assert_eq!(light.window_corner_radius, egui::CornerRadius::ZERO);
+        assert_eq!(dark.panel_fill, egui::Color32::BLACK);
+        assert_eq!(dark.selection.bg_fill, egui::Color32::WHITE);
         assert!(light.override_text_color.is_none());
         assert!(dark.override_text_color.is_none());
         assert_ne!(

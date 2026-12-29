@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- **Sibling E-Ink GUI parity (native + Web Preview):** replaced the amber/rounded custom palette with the exact Nuflow/Nufolio/Nuframe monochrome tokens — Paper Light white/black, Obsidian Dark black/white, gray hover, zero corner radius, zero shadows, 1px hairline borders, inverted selection/primary buttons, sibling console status colors. Typography is now embedded **Bitter Pro Regular + Bold** (headings/UI) with **DejaVu Sans** as the 44-language glyph fallback (`assets/*.ttf`, `public/fonts/`, `assets/FONT-LICENSE.txt`), replacing OS font probing in the native app. Icons are Lucide in both UIs (native white-on-transparent PNGs in `assets/icons/` tinted to ink, `lucide-react` in the Web Preview; `assets/LUCIDE-LICENSE.txt`): sidebar nav (Zap/Archive/Wrench/Settings/Info), primary/secondary icon buttons, warning cards, sun/moon theme switch. Sidebar shows the app icon; About version duplication fixed (`0.0.2-beta` once, no repeated "(Beta)"). Functionality, guardrails and 44-language strings unchanged.
+
 - **Version bumped to `0.0.2-beta`** (still beta; `v0.0.1-beta` published as a prerelease on 2026-12-29). Download links point at the published `v0.0.1-beta` assets until the next release.
 - **Release asset naming aligned with companions:** assets now use the Nuflow/Nufolio/Nuframe scheme `Nuflash-<version>-<label>.<ext>` — DMGs `Nuflash-<version>-apple-silicon.dmg` / `-intel.dmg` / `-universal.dmg`, Linux `Nuflash-<version>-linux-<arch>.AppImage` (+ `.tar.gz`), Windows `Nuflash-<version>-windows-x64-setup.exe`, `Nuflash-<version>-windows-x64-portable.zip` and `Nuflash-<version>-windows-arm64-portable.zip`, plus `SHA256SUMS.txt` — instead of `nuflash-<version>-<target-triple>.<ext>`. Scripts, installer, README download table and (via browser landing) release/nightly workflows updated together.
 ### Fixed
