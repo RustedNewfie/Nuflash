@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
 description = "44-language UI string, tooltip, RTL, and script-fallback registry for Nuflash"
 
 [lints]

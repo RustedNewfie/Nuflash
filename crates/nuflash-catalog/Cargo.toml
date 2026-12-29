@@ -4,6 +4,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
 description = "Static device profiles (ESP32-C3/S3/S31) and 12-firmware e-ink catalog"
 
 [lints]
