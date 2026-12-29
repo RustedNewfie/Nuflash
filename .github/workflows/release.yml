@@ -31,16 +31,16 @@ jobs:
             libwayland-dev libgl1-mesa-dev libxcb-render0-dev \
             libxcb-shape0-dev libxcb-xfixes0-dev
       - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
       - name: Check espflash-backend feature builds
-        run: cargo check -p nuflash-esp --features espflash-backend
+        run: cargo check -p nuflash-esp --features espflash-backend --locked
 
   msrv:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.82.0
+      - uses: dtolnay/rust-toolchain@1.95.0
       - name: Install Linux native dependencies
         run: |
           sudo apt-get update
@@ -48,7 +48,7 @@ jobs:
             pkg-config libudev-dev libgtk-3-dev libxkbcommon-dev \
             libwayland-dev libgl1-mesa-dev libxcb-render0-dev \
             libxcb-shape0-dev libxcb-xfixes0-dev
-      - run: cargo check --workspace
+      - run: cargo check --workspace --locked
 
   security-audit:
     runs-on: ubuntu-24.04
@@ -125,9 +125,9 @@ jobs:
             libxcb-shape0-dev libxcb-xfixes0-dev
       - name: Run workspace tests on target OS
         if: matrix.os != 'ubuntu-24.04'
-        run: cargo test --workspace --target ${{ matrix.target }}
+        run: cargo test --workspace --target ${{ matrix.target }} --locked
       - name: Build release binary
-        run: cargo build --release --target ${{ matrix.target }} -p nuflash-app
+        run: cargo build --release --target ${{ matrix.target }} -p nuflash-app --locked
       - name: Package macOS DMG
         if: runner.os == 'macOS'
         env:
