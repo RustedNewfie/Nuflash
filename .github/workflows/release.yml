@@ -229,8 +229,16 @@ jobs:
           find artifacts -type f ! -name 'SHA256SUMS*.txt' -exec cp {} release-files/ \;
           find artifacts -type f -name 'SHA256SUMS-*.txt' -exec cat {} + | sort -k2 > release-files/SHA256SUMS.txt
           ls -l release-files
+          # Hyphenated versions (e.g. v0.0.1-beta) are prereleases, never Latest.
+          PRERELEASE_ARGS=()
+          case "$TAG" in
+            *-*) PRERELEASE_ARGS=(--prerelease) ;;
+          esac
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-files/* --clobber
+            if [ "${#PRERELEASE_ARGS[@]}" -gt 0 ]; then
+              gh release edit "$TAG" --prerelease
+            fi
           else
-            gh release create "$TAG" release-files/* --generate-notes --title "Nuflash $TAG"
+            gh release create "$TAG" release-files/* --generate-notes --title "Nuflash $TAG" "${PRERELEASE_ARGS[@]}"
           fi
