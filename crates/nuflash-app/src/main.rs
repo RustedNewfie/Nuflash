@@ -561,7 +561,8 @@ impl NuflashApp {
 }
 
 impl eframe::App for NuflashApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui_root: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = &ui_root.ctx().clone();
         self.apply_theme_if_needed(ctx);
         self.poll_worker(ctx);
         let t = strings(self.language_code);
@@ -569,11 +570,11 @@ impl eframe::App for NuflashApp {
         let rtl = is_rtl(self.language_code);
 
         let sidebar = if rtl {
-            egui::SidePanel::right("nuflash_sidebar")
+            egui::Panel::right("nuflash_sidebar")
         } else {
-            egui::SidePanel::left("nuflash_sidebar")
+            egui::Panel::left("nuflash_sidebar")
         };
-        sidebar.resizable(false).show(ctx, |ui| {
+        sidebar.resizable(false).show(ui_root, |ui| {
             ui.heading("Nuflash");
             ui.label(format!("v{APP_VERSION} (Beta)"));
             ui.separator();
@@ -593,7 +594,7 @@ impl eframe::App for NuflashApp {
             }
         }
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui_root, |ui| {
             let align = if rtl {
                 egui::Align::Max
             } else {

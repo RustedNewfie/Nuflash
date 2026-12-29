@@ -134,7 +134,7 @@ npm run build
 
 ## Current Beta Limitations
 
-- **Live `espflash` hardware transport (`RS-02`):** `nuflash-esp` defines and tests the full `FlashTransport` state machine via `MockTransport`, with `espflash` gated behind the optional `espflash-backend` feature (`cargo check -p nuflash-esp --features espflash-backend` added in CI) until the concrete `espflash 3.3` adapter is compiled and verified against physical ESP32 readers.
+- **Live `espflash` hardware transport (`RS-02`):** `nuflash-esp` defines and tests the full `FlashTransport` state machine via `MockTransport`, with `espflash` gated behind the optional `espflash-backend` feature (`cargo check -p nuflash-esp --features espflash-backend` added in CI) until the concrete `espflash 4.7` adapter is compiled and verified against physical ESP32 readers.
 - **`ESP32-S31` crate check (`RS-01`, partially resolved):** `Cargo.lock` is committed, CI builds with `--locked`, and the MSRV job checks Rust `1.95.0`; `ESP32-S31` support must still be verified with a Rust toolchain on physical hardware.
 - **CI action commit-SHA pinning (`RS-17`):** GitHub Action tags (`@v4`, `@v2`, `@stable`) in `.github/workflows/release.yml` still require online resolution to immutable commit SHAs.
 - **Native BiDi text shaping (`RS-21`):** All 44 UI locales now have 100% complete translations across both Rust (`nuflash-i18n` + `ExtraUiStrings`) and the Web Preview, though native `egui` complex BiDi text shaping remains unconfigured alongside optional native-speaker phrasing review.
