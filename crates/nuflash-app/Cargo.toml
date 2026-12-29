@@ -13,6 +13,12 @@ workspace = true
 name = "nuflash"
 path = "src/main.rs"
 
+[features]
+default = ["espflash-backend"]
+# Live read-only hardware transport (detect/identify/backup). Disable
+# with --no-default-features for a mock-only build.
+espflash-backend = ["nuflash-esp/espflash-backend"]
+
 [dependencies]
 nuflash-core = { path = "../nuflash-core" }
 nuflash-esp = { path = "../nuflash-esp" }

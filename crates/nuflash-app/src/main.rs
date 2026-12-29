@@ -10,6 +10,8 @@ use nuflash_core::image::{
     verify_esp_image_integrity, verify_image_chip, verify_merged_flash_image,
 };
 use nuflash_core::{validate_flash_plan, BaudRate, ChipFamily, APP_VERSION};
+#[cfg(feature = "espflash-backend")]
+use nuflash_esp::{backup_device_readonly, identify_device, DeviceIdentity, EspflashTransport};
 use nuflash_esp::{list_serial_ports, DetectedPort, FlashEvent, FlashStage};
 use nuflash_i18n::{
     extra_strings, is_rtl, language_native_name, requires_extended_font_fallback, strings,
@@ -158,6 +160,8 @@ struct NuflashApp {
     status_line: String,
     active_rx: Option<Receiver<FlashEvent>>,
     active_validation_rx: Option<Receiver<Result<String, String>>>,
+    identity_rx: Option<Receiver<Result<String, String>>>,
+    identity_text: Option<String>,
     active_cancel: Option<Arc<AtomicBool>>,
     progress_owner: Option<ProgressOwner>,
     progress_percent: u8,
@@ -195,6 +199,8 @@ impl Default for NuflashApp {
             ),
             active_rx: None,
             active_validation_rx: None,
+            identity_rx: None,
+            identity_text: None,
             active_cancel: None,
             progress_owner: None,
             progress_percent: 0,
@@ -221,7 +227,9 @@ impl NuflashApp {
     }
 
     fn is_busy(&self) -> bool {
-        self.active_rx.is_some() || self.active_validation_rx.is_some()
+        self.active_rx.is_some()
+            || self.active_validation_rx.is_some()
+            || self.identity_rx.is_some()
     }
 
     fn can_initiate_flash(&self) -> bool {
@@ -519,6 +527,100 @@ impl NuflashApp {
         });
     }
 
+    #[cfg_attr(not(feature = "espflash-backend"), allow(dead_code))]
+    fn selected_port_name(&self) -> Option<String> {
+        self.ports
+            .get(self.selected_port_idx)
+            .map(|p| p.name.clone())
+    }
+
+    #[cfg(feature = "espflash-backend")]
+    fn start_identify(&mut self) {
+        let Some(port) = self.selected_port_name() else {
+            self.status_line = "Refresh and select a detected serial port first.".to_string();
+            return;
+        };
+        let baud = self.baud_rate;
+        let (tx, rx) = mpsc::channel();
+        self.identity_rx = Some(rx);
+        self.status_line = format!("Identifying device on {port} (read-only)...");
+        thread::spawn(move || {
+            let res = identify_device(&port, baud)
+                .map(|identity| format_identity(&identity))
+                .map_err(|err| err.to_string());
+            let _ = tx.send(res);
+        });
+    }
+
+    #[cfg(not(feature = "espflash-backend"))]
+    fn start_identify(&mut self) {
+        self.status_line =
+            "Live hardware transport is disabled in this build (espflash-backend feature off)."
+                .to_string();
+    }
+
+    #[cfg(feature = "espflash-backend")]
+    fn start_backup(&mut self, out_path: PathBuf) {
+        let Some(port) = self.selected_port_name() else {
+            self.status_line = "Refresh and select a detected serial port first.".to_string();
+            return;
+        };
+        let (start_offset, length) = match self.backup_scope {
+            BackupScope::Full => (0, None),
+            BackupScope::Partitions => (0, Some(0x1_0000)),
+            BackupScope::App0 => (0x1_0000, Some(0x60_0000)),
+        };
+        let baud = self.baud_rate;
+        let device_id = self
+            .current_reader()
+            .map(|r| r.id.to_string())
+            .unwrap_or_else(|| "unknown-reader".to_string());
+        let (progress_tx, progress_rx) = mpsc::channel();
+        let (result_tx, result_rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        self.active_rx = Some(progress_rx);
+        self.identity_rx = Some(result_rx);
+        self.active_cancel = Some(cancel.clone());
+        self.progress_owner = Some(ProgressOwner::Backup);
+        self.progress_percent = 0;
+        self.selected_backup_path = Some(out_path.clone());
+        self.status_line = format!("Backing up {port} (read-only)...");
+        thread::spawn(move || {
+            let mut transport = EspflashTransport::new();
+            let res = backup_device_readonly(
+                &mut transport,
+                &port,
+                baud,
+                &device_id,
+                start_offset,
+                length,
+                &out_path,
+                Some(progress_tx),
+                &cancel,
+            )
+            .map(|(probe, manifest)| {
+                format!(
+                    "Backup complete: {} ({} bytes, SHA-256 {}) from {} ({} MB flash). Manifest written alongside.",
+                    out_path.display(),
+                    manifest.length_bytes,
+                    manifest.sha256,
+                    probe.chip.as_str(),
+                    probe.flash_size_bytes / (1024 * 1024)
+                )
+            })
+            .map_err(|err| err.to_string());
+            let _ = result_tx.send(res);
+        });
+    }
+
+    #[cfg(not(feature = "espflash-backend"))]
+    fn start_backup(&mut self, out_path: PathBuf) {
+        self.selected_backup_path = Some(out_path);
+        self.status_line =
+            "Live hardware transport is disabled in this build (espflash-backend feature off)."
+                .to_string();
+    }
+
     fn poll_worker(&mut self, ctx: &egui::Context) {
         let mut finished = false;
         if let Some(rx) = &self.active_rx {
@@ -551,6 +653,24 @@ impl NuflashApp {
         }
         if val_done {
             self.active_validation_rx = None;
+        }
+
+        let mut identity_done = false;
+        if let Some(irx) = &self.identity_rx {
+            while let Ok(res) = irx.try_recv() {
+                match res {
+                    Ok(msg) => {
+                        self.identity_text = Some(msg.clone());
+                        self.status_line = msg;
+                    }
+                    Err(msg) => self.status_line = msg,
+                }
+                identity_done = true;
+            }
+        }
+        if identity_done {
+            self.identity_rx = None;
+            self.active_cancel = None;
         }
 
         if self.is_busy() {
@@ -602,54 +722,247 @@ impl eframe::App for NuflashApp {
             };
             let busy = self.is_busy();
             egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.with_layout(egui::Layout::top_down(align), |ui| match self.tab {
-                ActiveTab::Flash => {
-                    ui.colored_label(accent_color(self.theme), t.warning_title);
-                    ui.label(t.warning_body);
-                    ui.separator();
+                ui.with_layout(egui::Layout::top_down(align), |ui| match self.tab {
+                    ActiveTab::Flash => {
+                        ui.colored_label(accent_color(self.theme), t.warning_title);
+                        ui.label(t.warning_body);
+                        ui.separator();
 
-                    let readers = reader_profiles();
-                    let Some(current_reader) = self.current_reader() else {
-                        ui.label("No reader profiles available.");
-                        return;
-                    };
-                    let firmwares = firmware_entries();
-                    let Some(current_fw) = self.current_firmware() else {
-                        ui.label("No firmware entries available.");
-                        return;
-                    };
+                        let readers = reader_profiles();
+                        let Some(current_reader) = self.current_reader() else {
+                            ui.label("No reader profiles available.");
+                            return;
+                        };
+                        let firmwares = firmware_entries();
+                        let Some(current_fw) = self.current_firmware() else {
+                            ui.label("No firmware entries available.");
+                            return;
+                        };
 
-                    ui.add_enabled_ui(!busy, |ui| {
-                        let prev_device = self.selected_device_idx;
-                        egui::ComboBox::from_label(t.label_device)
-                            .selected_text(current_reader.name)
-                            .show_ui(ui, |ui| {
-                                for (idx, r) in readers.iter().enumerate() {
-                                    ui.selectable_value(&mut self.selected_device_idx, idx, r.name);
+                        ui.add_enabled_ui(!busy, |ui| {
+                            let prev_device = self.selected_device_idx;
+                            egui::ComboBox::from_label(t.label_device)
+                                .selected_text(current_reader.name)
+                                .show_ui(ui, |ui| {
+                                    for (idx, r) in readers.iter().enumerate() {
+                                        ui.selectable_value(
+                                            &mut self.selected_device_idx,
+                                            idx,
+                                            r.name,
+                                        );
+                                    }
+                                })
+                                .response
+                                .on_hover_text(t.tip_device);
+                            if self.selected_device_idx != prev_device {
+                                self.accepted_risk = false;
+                                self.status_line =
+                                    "Target reader changed; please re-acknowledge bricking risk."
+                                        .to_string();
+                            }
+
+                            let prev_fw = self.selected_firmware_idx;
+                            egui::ComboBox::from_label(t.label_firmware)
+                                .selected_text(current_fw.name)
+                                .show_ui(ui, |ui| {
+                                    for (idx, fw) in firmwares.iter().enumerate() {
+                                        ui.selectable_value(
+                                            &mut self.selected_firmware_idx,
+                                            idx,
+                                            fw.name,
+                                        );
+                                    }
+                                })
+                                .response
+                                .on_hover_text(t.tip_firmware);
+                            if self.selected_firmware_idx != prev_fw {
+                                self.accepted_risk = false;
+                                self.status_line =
+                                    "Firmware preset changed; please re-acknowledge bricking risk."
+                                        .to_string();
+                            }
+
+                            ui.horizontal(|ui| {
+                                let selected_port_label = self
+                                    .ports
+                                    .get(self.selected_port_idx)
+                                    .map(|p| p.name.as_str())
+                                    .unwrap_or("—");
+                                egui::ComboBox::from_label(t.label_serial_port)
+                                    .selected_text(selected_port_label)
+                                    .show_ui(ui, |ui| {
+                                        for (idx, p) in self.ports.iter().enumerate() {
+                                            ui.selectable_value(
+                                                &mut self.selected_port_idx,
+                                                idx,
+                                                format!("{} ({})", p.name, p.product),
+                                            );
+                                        }
+                                    });
+                                if ui.button(t.action_refresh_ports).clicked() {
+                                    self.refresh_ports();
                                 }
-                            })
-                            .response
-                            .on_hover_text(t.tip_device);
-                        if self.selected_device_idx != prev_device {
-                            self.accepted_risk = false;
-                            self.status_line = "Target reader changed; please re-acknowledge bricking risk.".to_string();
+                                if ui.button(t.action_choose_file).clicked() {
+                                    if let Some(path) = rfd::FileDialog::new()
+                                        .add_filter("ESP32 Firmware", &["bin"])
+                                        .pick_file()
+                                    {
+                                        self.status_line =
+                                            format!("Selected image: {}", path.display());
+                                        self.selected_bin_path = Some(path);
+                                    }
+                                }
+                            });
+                            if let Some(path) = &self.selected_bin_path {
+                                ui.small(format!("Local image: {}", path.display()));
+                            }
+
+                            if egui::ComboBox::from_label(t.label_baud_rate)
+                                .selected_text(self.baud_rate.as_u32().to_string())
+                                .show_ui(ui, |ui| {
+                                    let mut changed = false;
+                                    for rate in
+                                        [BaudRate::B921600, BaudRate::B460800, BaudRate::B115200]
+                                    {
+                                        changed |= ui
+                                            .selectable_value(
+                                                &mut self.baud_rate,
+                                                rate,
+                                                rate.as_u32().to_string(),
+                                            )
+                                            .changed();
+                                    }
+                                    changed
+                                })
+                                .inner
+                                .unwrap_or(false)
+                            {
+                                self.save_prefs();
+                            }
+
+                            if ui
+                                .checkbox(&mut self.verify_only, t.label_verify_only)
+                                .changed()
+                                && self.verify_only
+                            {
+                                self.erase_before_write = false;
+                                self.repair_partitions = false;
+                            }
+                            ui.add_enabled(
+                                !self.verify_only,
+                                egui::Checkbox::new(
+                                    &mut self.erase_before_write,
+                                    t.label_erase_all,
+                                ),
+                            );
+                            if ui
+                                .checkbox(&mut self.verify_after_write, t.label_verify_after_write)
+                                .changed()
+                            {
+                                self.save_prefs();
+                            }
+                            ui.add_enabled(
+                                !self.verify_only,
+                                egui::Checkbox::new(
+                                    &mut self.repair_partitions,
+                                    t.label_repair_partitions,
+                                ),
+                            );
+
+                            ui.checkbox(&mut self.accepted_risk, t.risk_acknowledge)
+                                .on_hover_text(t.tip_risk);
+                        });
+
+                        ui.separator();
+                        ui.small(extra.segment_offset_preview);
+                        egui::Grid::new("flash_segment_map")
+                            .striped(true)
+                            .min_col_width(88.0)
+                            .show(ui, |ui| {
+                                ui.strong(extra.col_segment);
+                                ui.strong(extra.col_offset);
+                                ui.strong(extra.col_file);
+                                ui.end_row();
+                                for seg in current_fw.default_segments {
+                                    ui.label(seg.label);
+                                    ui.monospace(format!("{:#08X}", seg.offset));
+                                    ui.monospace(seg.filename);
+                                    ui.end_row();
+                                }
+                            });
+
+                        if !current_reader.chip.supports_verified_hardware_flash() {
+                            ui.colored_label(
+                                error_color(self.theme),
+                                format!(
+                                    "{} — {}",
+                                    current_reader.chip.as_str(),
+                                    t.error_chip_gated
+                                ),
+                            );
+                        } else if let Some(hint) = self.flash_prerequisite_hint() {
+                            ui.small(hint);
                         }
 
-                        let prev_fw = self.selected_firmware_idx;
-                        egui::ComboBox::from_label(t.label_firmware)
-                            .selected_text(current_fw.name)
-                            .show_ui(ui, |ui| {
-                                for (idx, fw) in firmwares.iter().enumerate() {
-                                    ui.selectable_value(&mut self.selected_firmware_idx, idx, fw.name);
+                        let enabled = self.can_initiate_flash();
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add_enabled(enabled, egui::Button::new(t.action_flash))
+                                .clicked()
+                            {
+                                self.start_async_validation(current_reader, current_fw);
+                            }
+                            if let Some(cancel) = &self.active_cancel {
+                                if ui.button(t.action_cancel).clicked() {
+                                    cancel.store(true, Ordering::Release);
                                 }
-                            })
-                            .response
-                            .on_hover_text(t.tip_firmware);
-                        if self.selected_firmware_idx != prev_fw {
-                            self.accepted_risk = false;
-                            self.status_line = "Firmware preset changed; please re-acknowledge bricking risk.".to_string();
+                            }
+                        });
+
+                        if self.progress_owner == Some(ProgressOwner::Flash)
+                            && self.progress_percent > 0
+                        {
+                            ui.add(
+                                egui::ProgressBar::new(f32::from(self.progress_percent) / 100.0)
+                                    .text(format!(
+                                        "{} ({}%)",
+                                        format_stage(self.progress_stage),
+                                        self.progress_percent
+                                    )),
+                            );
                         }
 
+                        ui.separator();
+                        ui.label(&self.status_line);
+                    }
+                    ActiveTab::Backup => {
+                        ui.heading(t.nav_backup);
+                        ui.label(t.backup_desc);
+                        ui.add_enabled_ui(!busy, |ui| {
+                            egui::ComboBox::from_label(t.backup_scope_label)
+                                .selected_text(self.backup_scope.label(t))
+                                .show_ui(ui, |ui| {
+                                    for scope in [
+                                        BackupScope::Full,
+                                        BackupScope::Partitions,
+                                        BackupScope::App0,
+                                    ] {
+                                        ui.selectable_value(
+                                            &mut self.backup_scope,
+                                            scope,
+                                            scope.label(t),
+                                        );
+                                    }
+                                });
+                        });
+                        if let Some(reader) = self.current_reader() {
+                            let (start, len) = self.backup_scope.range(reader.flash_size_mb);
+                            ui.small(format!(
+                                "Range: {start:#08x} ({len} bytes) for {} ({} MB)",
+                                reader.name, reader.flash_size_mb
+                            ));
+                        }
+                        ui.small(t.backup_readonly_note);
                         ui.horizontal(|ui| {
                             let selected_port_label = self
                                 .ports
@@ -667,33 +980,241 @@ impl eframe::App for NuflashApp {
                                         );
                                     }
                                 });
-                            if ui.button(t.action_refresh_ports).clicked() {
+                            if ui
+                                .add_enabled(!busy, egui::Button::new(t.action_refresh_ports))
+                                .clicked()
+                            {
                                 self.refresh_ports();
                             }
-                            if ui.button(t.action_choose_file).clicked() {
+                            if ui
+                                .add_enabled(!busy, egui::Button::new(t.action_identify))
+                                .clicked()
+                            {
+                                self.start_identify();
+                            }
+                        });
+                        if let Some(identity) = &self.identity_text {
+                            ui.monospace(identity);
+                        }
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add_enabled(!busy, egui::Button::new(t.action_backup))
+                                .clicked()
+                            {
                                 if let Some(path) = rfd::FileDialog::new()
-                                    .add_filter("ESP32 Firmware", &["bin"])
-                                    .pick_file()
+                                    .set_file_name("nuflash-backup.bin")
+                                    .save_file()
                                 {
-                                    self.status_line = format!("Selected image: {}", path.display());
-                                    self.selected_bin_path = Some(path);
+                                    self.start_backup(path);
+                                }
+                            }
+                            if let Some(cancel) = &self.active_cancel {
+                                if ui.button(t.action_cancel).clicked() {
+                                    cancel.store(true, Ordering::Release);
                                 }
                             }
                         });
-                        if let Some(path) = &self.selected_bin_path {
-                            ui.small(format!("Local image: {}", path.display()));
+                        if self.progress_owner == Some(ProgressOwner::Backup)
+                            && self.progress_percent > 0
+                        {
+                            ui.add(
+                                egui::ProgressBar::new(f32::from(self.progress_percent) / 100.0)
+                                    .text(format!(
+                                        "{} ({}%)",
+                                        format_stage(self.progress_stage),
+                                        self.progress_percent
+                                    )),
+                            );
                         }
-
-                        if egui::ComboBox::from_label(t.label_baud_rate)
-                            .selected_text(self.baud_rate.as_u32().to_string())
+                        if let Some(path) = &self.selected_backup_path {
+                            ui.small(format!("Backup target: {}", path.display()));
+                        }
+                        ui.label(&self.status_line);
+                    }
+                    ActiveTab::Devices => {
+                        ui.heading(t.nav_devices);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.devices_query)
+                                    .hint_text(t.filter_placeholder),
+                            );
+                            ui.selectable_value(
+                                &mut self.devices_chip_filter,
+                                None,
+                                t.filter_all_chips,
+                            );
+                            for chip in [
+                                ChipFamily::Esp32C3,
+                                ChipFamily::Esp32S3,
+                                ChipFamily::Esp32S31,
+                            ] {
+                                ui.selectable_value(
+                                    &mut self.devices_chip_filter,
+                                    Some(chip),
+                                    chip.as_str(),
+                                );
+                            }
+                        });
+                        ui.separator();
+                        let q = self.devices_query.trim().to_ascii_lowercase();
+                        let mut matches = 0usize;
+                        for (idx, reader) in reader_profiles().iter().enumerate() {
+                            if let Some(chip) = self.devices_chip_filter {
+                                if reader.chip != chip {
+                                    continue;
+                                }
+                            }
+                            if !q.is_empty() && !reader.name.to_ascii_lowercase().contains(&q) {
+                                continue;
+                            }
+                            matches += 1;
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(format!(
+                                    "{} — {} ({} MB)",
+                                    reader.name,
+                                    reader.chip.as_str(),
+                                    reader.flash_size_mb
+                                ));
+                                if ui.small_button(t.action_select_in_flash).clicked() {
+                                    self.selected_device_idx = idx;
+                                    self.accepted_risk = false;
+                                    self.tab = ActiveTab::Flash;
+                                }
+                            });
+                        }
+                        if matches == 0 {
+                            ui.label(extra.no_matches);
+                            if ui.button(extra.clear_filters).clicked() {
+                                self.devices_query.clear();
+                                self.devices_chip_filter = None;
+                            }
+                        }
+                    }
+                    ActiveTab::Firmwares => {
+                        ui.heading(t.nav_firmwares);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.firmwares_query)
+                                    .hint_text(t.filter_placeholder),
+                            );
+                            ui.selectable_value(
+                                &mut self.firmwares_chip_filter,
+                                None,
+                                t.filter_all_chips,
+                            );
+                            for chip in [
+                                ChipFamily::Esp32C3,
+                                ChipFamily::Esp32S3,
+                                ChipFamily::Esp32S31,
+                            ] {
+                                ui.selectable_value(
+                                    &mut self.firmwares_chip_filter,
+                                    Some(chip),
+                                    chip.as_str(),
+                                );
+                            }
+                        });
+                        ui.separator();
+                        let q = self.firmwares_query.trim().to_ascii_lowercase();
+                        let mut matches = 0usize;
+                        for (idx, fw) in firmware_entries().iter().enumerate() {
+                            if let Some(chip) = self.firmwares_chip_filter {
+                                if !fw.supported_chips.contains(&chip) {
+                                    continue;
+                                }
+                            }
+                            if !q.is_empty()
+                                && !fw.name.to_ascii_lowercase().contains(&q)
+                                && !fw.repo_url.to_ascii_lowercase().contains(&q)
+                            {
+                                continue;
+                            }
+                            matches += 1;
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(format!("{} — {}", fw.name, fw.repo_url));
+                                if ui.small_button(t.action_select_in_flash).clicked() {
+                                    self.selected_firmware_idx = idx;
+                                    self.accepted_risk = false;
+                                    self.tab = ActiveTab::Flash;
+                                }
+                            });
+                        }
+                        if matches == 0 {
+                            ui.label(extra.no_matches);
+                            if ui.button(extra.clear_filters).clicked() {
+                                self.firmwares_query.clear();
+                                self.firmwares_chip_filter = None;
+                            }
+                        }
+                    }
+                    ActiveTab::Debug => {
+                        ui.heading(t.nav_debug);
+                        ui.label(t.debug_desc);
+                        ui.separator();
+                        ui.strong(extra.reference_partition_map);
+                        egui::Grid::new("debug_partition_map")
+                            .striped(true)
+                            .min_col_width(72.0)
+                            .show(ui, |ui| {
+                                ui.strong(extra.col_partition);
+                                ui.strong(extra.col_type);
+                                ui.strong(extra.col_offset);
+                                ui.strong(extra.col_size);
+                                ui.strong(extra.col_purpose);
+                                ui.end_row();
+                                for (name, kind, offset, size, purpose) in REFERENCE_PARTITION_MAP {
+                                    ui.label(name);
+                                    ui.label(kind);
+                                    ui.monospace(offset);
+                                    ui.monospace(size);
+                                    ui.label(purpose);
+                                    ui.end_row();
+                                }
+                            });
+                        ui.separator();
+                        if ui.button(t.action_refresh_ports).clicked() {
+                            self.refresh_ports();
+                        }
+                        for port in &self.ports {
+                            ui.label(format!(
+                                "{} — {}{}",
+                                port.name,
+                                port.product,
+                                if port.likely_esp { " [ESP]" } else { "" }
+                            ));
+                        }
+                    }
+                    ActiveTab::Settings => {
+                        ui.heading(t.nav_settings);
+                        ui.horizontal(|ui| {
+                            let changed_light = ui
+                                .selectable_value(
+                                    &mut self.theme,
+                                    ThemeMode::PaperLight,
+                                    t.theme_light,
+                                )
+                                .changed();
+                            let changed_dark = ui
+                                .selectable_value(
+                                    &mut self.theme,
+                                    ThemeMode::ObsidianDark,
+                                    t.theme_dark,
+                                )
+                                .changed();
+                            if changed_light || changed_dark {
+                                self.save_prefs();
+                            }
+                        });
+                        if egui::ComboBox::from_label(t.label_language)
+                            .selected_text(language_native_name(self.language_code))
                             .show_ui(ui, |ui| {
                                 let mut changed = false;
-                                for rate in [BaudRate::B921600, BaudRate::B460800, BaudRate::B115200] {
+                                for code in SUPPORTED_LANGUAGES {
                                     changed |= ui
                                         .selectable_value(
-                                            &mut self.baud_rate,
-                                            rate,
-                                            rate.as_u32().to_string(),
+                                            &mut self.language_code,
+                                            code,
+                                            language_native_name(code),
                                         )
                                         .changed();
                                 }
@@ -704,325 +1225,26 @@ impl eframe::App for NuflashApp {
                         {
                             self.save_prefs();
                         }
-
-                        if ui.checkbox(&mut self.verify_only, t.label_verify_only).changed()
-                            && self.verify_only
+                        if requires_extended_font_fallback(self.language_code)
+                            && !self.fallback_font_loaded
                         {
-                            self.erase_before_write = false;
-                            self.repair_partitions = false;
+                            ui.label(extra.note_extended_fonts);
                         }
-                        ui.add_enabled(
-                            !self.verify_only,
-                            egui::Checkbox::new(&mut self.erase_before_write, t.label_erase_all),
-                        );
-                        if ui
-                            .checkbox(&mut self.verify_after_write, t.label_verify_after_write)
-                            .changed()
-                        {
-                            self.save_prefs();
-                        }
-                        ui.add_enabled(
-                            !self.verify_only,
-                            egui::Checkbox::new(&mut self.repair_partitions, t.label_repair_partitions),
-                        );
-
-                        ui.checkbox(&mut self.accepted_risk, t.risk_acknowledge)
-                            .on_hover_text(t.tip_risk);
-                    });
-
-                    ui.separator();
-                    ui.small(extra.segment_offset_preview);
-                    egui::Grid::new("flash_segment_map")
-                        .striped(true)
-                        .min_col_width(88.0)
-                        .show(ui, |ui| {
-                            ui.strong(extra.col_segment);
-                            ui.strong(extra.col_offset);
-                            ui.strong(extra.col_file);
-                            ui.end_row();
-                            for seg in current_fw.default_segments {
-                                ui.label(seg.label);
-                                ui.monospace(format!("{:#08X}", seg.offset));
-                                ui.monospace(seg.filename);
-                                ui.end_row();
-                            }
-                        });
-
-                    if !current_reader.chip.supports_verified_hardware_flash() {
-                        ui.colored_label(
-                            error_color(self.theme),
-                            format!("{} — {}", current_reader.chip.as_str(), t.error_chip_gated),
-                        );
-                    } else if let Some(hint) = self.flash_prerequisite_hint() {
-                        ui.small(hint);
                     }
-
-                    let enabled = self.can_initiate_flash();
-                    ui.horizontal(|ui| {
-                        if ui.add_enabled(enabled, egui::Button::new(t.action_flash)).clicked() {
-                            self.start_async_validation(current_reader, current_fw);
-                        }
-                        if let Some(cancel) = &self.active_cancel {
-                            if ui.button(t.action_cancel).clicked() {
-                                cancel.store(true, Ordering::Release);
-                            }
-                        }
-                    });
-
-                    if self.progress_owner == Some(ProgressOwner::Flash) && self.progress_percent > 0 {
-                        ui.add(
-                            egui::ProgressBar::new(f32::from(self.progress_percent) / 100.0)
-                                .text(format!(
-                                    "{} ({}%)",
-                                    format_stage(self.progress_stage),
-                                    self.progress_percent
-                                )),
-                        );
-                    }
-
-                    ui.separator();
-                    ui.label(&self.status_line);
-                }
-                ActiveTab::Backup => {
-                    ui.heading(t.nav_backup);
-                    ui.label(t.backup_desc);
-                    ui.add_enabled_ui(!busy, |ui| {
-                        egui::ComboBox::from_label(t.backup_scope_label)
-                            .selected_text(self.backup_scope.label(t))
-                            .show_ui(ui, |ui| {
-                                for scope in [BackupScope::Full, BackupScope::Partitions, BackupScope::App0] {
-                                    ui.selectable_value(&mut self.backup_scope, scope, scope.label(t));
-                                }
-                            });
-                    });
-                    if let Some(reader) = self.current_reader() {
-                        let (start, len) = self.backup_scope.range(reader.flash_size_mb);
-                        ui.small(format!(
-                            "Range: {start:#08x} ({len} bytes) for {} ({} MB)",
-                            reader.name, reader.flash_size_mb
+                    ActiveTab::About => {
+                        ui.heading(format!(
+                            "Nuflash - E-Ink Reader Firmware Flasher v{APP_VERSION} (Beta)"
                         ));
+                        ui.label("RustedNewfie Suite");
+                        ui.label("Companion projects: Nuflow · Nufolio · Nuframe");
+                        ui.separator();
+                        ui.colored_label(accent_color(self.theme), t.warning_title);
+                        ui.label(t.about_disclaimer);
+                        ui.separator();
+                        ui.label("License: MIT");
+                        ui.label("Repository: https://github.com/RustedNewfie/Nuflash");
                     }
-                    ui.horizontal(|ui| {
-                        if ui.add_enabled(!busy, egui::Button::new(t.action_backup)).clicked() {
-                            if let Some(path) = rfd::FileDialog::new()
-                                .set_file_name("nuflash-backup.bin")
-                                .save_file()
-                            {
-                                self.status_line = format!(
-                                    "Backup target selected: {} ({}). Connect hardware once espflash transport is enabled.",
-                                    path.display(),
-                                    self.backup_scope.label(t)
-                                );
-                                self.selected_backup_path = Some(path);
-                            }
-                        }
-                        if let Some(cancel) = &self.active_cancel {
-                            if ui.button(t.action_cancel).clicked() {
-                                cancel.store(true, Ordering::Release);
-                            }
-                        }
-                    });
-                    if self.progress_owner == Some(ProgressOwner::Backup) && self.progress_percent > 0 {
-                        ui.add(
-                            egui::ProgressBar::new(f32::from(self.progress_percent) / 100.0)
-                                .text(format!(
-                                    "{} ({}%)",
-                                    format_stage(self.progress_stage),
-                                    self.progress_percent
-                                )),
-                        );
-                    }
-                    if let Some(path) = &self.selected_backup_path {
-                        ui.small(format!("Backup target: {}", path.display()));
-                    }
-                    ui.label(&self.status_line);
-                }
-                ActiveTab::Devices => {
-                    ui.heading(t.nav_devices);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.devices_query)
-                                .hint_text(t.filter_placeholder),
-                        );
-                        ui.selectable_value(&mut self.devices_chip_filter, None, t.filter_all_chips);
-                        for chip in [ChipFamily::Esp32C3, ChipFamily::Esp32S3, ChipFamily::Esp32S31] {
-                            ui.selectable_value(
-                                &mut self.devices_chip_filter,
-                                Some(chip),
-                                chip.as_str(),
-                            );
-                        }
-                    });
-                    ui.separator();
-                    let q = self.devices_query.trim().to_ascii_lowercase();
-                    let mut matches = 0usize;
-                    for (idx, reader) in reader_profiles().iter().enumerate() {
-                        if let Some(chip) = self.devices_chip_filter {
-                            if reader.chip != chip {
-                                continue;
-                            }
-                        }
-                        if !q.is_empty() && !reader.name.to_ascii_lowercase().contains(&q) {
-                            continue;
-                        }
-                        matches += 1;
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(format!(
-                                "{} — {} ({} MB)",
-                                reader.name,
-                                reader.chip.as_str(),
-                                reader.flash_size_mb
-                            ));
-                            if ui.small_button(t.action_select_in_flash).clicked() {
-                                self.selected_device_idx = idx;
-                                self.accepted_risk = false;
-                                self.tab = ActiveTab::Flash;
-                            }
-                        });
-                    }
-                    if matches == 0 {
-                        ui.label(extra.no_matches);
-                        if ui.button(extra.clear_filters).clicked() {
-                            self.devices_query.clear();
-                            self.devices_chip_filter = None;
-                        }
-                    }
-                }
-                ActiveTab::Firmwares => {
-                    ui.heading(t.nav_firmwares);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.firmwares_query)
-                                .hint_text(t.filter_placeholder),
-                        );
-                        ui.selectable_value(&mut self.firmwares_chip_filter, None, t.filter_all_chips);
-                        for chip in [ChipFamily::Esp32C3, ChipFamily::Esp32S3, ChipFamily::Esp32S31] {
-                            ui.selectable_value(
-                                &mut self.firmwares_chip_filter,
-                                Some(chip),
-                                chip.as_str(),
-                            );
-                        }
-                    });
-                    ui.separator();
-                    let q = self.firmwares_query.trim().to_ascii_lowercase();
-                    let mut matches = 0usize;
-                    for (idx, fw) in firmware_entries().iter().enumerate() {
-                        if let Some(chip) = self.firmwares_chip_filter {
-                            if !fw.supported_chips.contains(&chip) {
-                                continue;
-                            }
-                        }
-                        if !q.is_empty()
-                            && !fw.name.to_ascii_lowercase().contains(&q)
-                            && !fw.repo_url.to_ascii_lowercase().contains(&q)
-                        {
-                            continue;
-                        }
-                        matches += 1;
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(format!("{} — {}", fw.name, fw.repo_url));
-                            if ui.small_button(t.action_select_in_flash).clicked() {
-                                self.selected_firmware_idx = idx;
-                                self.accepted_risk = false;
-                                self.tab = ActiveTab::Flash;
-                            }
-                        });
-                    }
-                    if matches == 0 {
-                        ui.label(extra.no_matches);
-                        if ui.button(extra.clear_filters).clicked() {
-                            self.firmwares_query.clear();
-                            self.firmwares_chip_filter = None;
-                        }
-                    }
-                }
-                ActiveTab::Debug => {
-                    ui.heading(t.nav_debug);
-                    ui.label(t.debug_desc);
-                    ui.separator();
-                    ui.strong(extra.reference_partition_map);
-                    egui::Grid::new("debug_partition_map")
-                        .striped(true)
-                        .min_col_width(72.0)
-                        .show(ui, |ui| {
-                            ui.strong(extra.col_partition);
-                            ui.strong(extra.col_type);
-                            ui.strong(extra.col_offset);
-                            ui.strong(extra.col_size);
-                            ui.strong(extra.col_purpose);
-                            ui.end_row();
-                            for (name, kind, offset, size, purpose) in REFERENCE_PARTITION_MAP {
-                                ui.label(name);
-                                ui.label(kind);
-                                ui.monospace(offset);
-                                ui.monospace(size);
-                                ui.label(purpose);
-                                ui.end_row();
-                            }
-                        });
-                    ui.separator();
-                    if ui.button(t.action_refresh_ports).clicked() {
-                        self.refresh_ports();
-                    }
-                    for port in &self.ports {
-                        ui.label(format!(
-                            "{} — {}{}",
-                            port.name,
-                            port.product,
-                            if port.likely_esp { " [ESP]" } else { "" }
-                        ));
-                    }
-                }
-                ActiveTab::Settings => {
-                    ui.heading(t.nav_settings);
-                    ui.horizontal(|ui| {
-                        let changed_light = ui
-                            .selectable_value(&mut self.theme, ThemeMode::PaperLight, t.theme_light)
-                            .changed();
-                        let changed_dark = ui
-                            .selectable_value(&mut self.theme, ThemeMode::ObsidianDark, t.theme_dark)
-                            .changed();
-                        if changed_light || changed_dark {
-                            self.save_prefs();
-                        }
-                    });
-                    if egui::ComboBox::from_label(t.label_language)
-                        .selected_text(language_native_name(self.language_code))
-                        .show_ui(ui, |ui| {
-                            let mut changed = false;
-                            for code in SUPPORTED_LANGUAGES {
-                                changed |= ui
-                                    .selectable_value(
-                                        &mut self.language_code,
-                                        code,
-                                        language_native_name(code),
-                                    )
-                                    .changed();
-                            }
-                            changed
-                        })
-                        .inner
-                        .unwrap_or(false)
-                    {
-                        self.save_prefs();
-                    }
-                    if requires_extended_font_fallback(self.language_code) && !self.fallback_font_loaded {
-                        ui.label(extra.note_extended_fonts);
-                    }
-                }
-                ActiveTab::About => {
-                    ui.heading(format!("Nuflash - E-Ink Reader Firmware Flasher v{APP_VERSION} (Beta)"));
-                    ui.label("RustedNewfie Suite");
-                    ui.label("Companion projects: Nuflow · Nufolio · Nuframe");
-                    ui.separator();
-                    ui.colored_label(accent_color(self.theme), t.warning_title);
-                    ui.label(t.about_disclaimer);
-                    ui.separator();
-                    ui.label("License: MIT");
-                    ui.label("Repository: https://github.com/RustedNewfie/Nuflash");
-                }
-            });
+                });
             });
         });
     }
@@ -1086,6 +1308,35 @@ fn nuflash_visuals(theme: ThemeMode) -> egui::Visuals {
     };
     visuals.widgets.active.bg_stroke.color = accent_color(theme);
     visuals
+}
+
+#[cfg(feature = "espflash-backend")]
+fn format_identity(identity: &DeviceIdentity) -> String {
+    let probe = &identity.probe;
+    let mut out = format!(
+        "{} · {} MB flash",
+        probe.chip.as_str(),
+        probe.flash_size_bytes / (1024 * 1024)
+    );
+    if let Some((major, minor)) = probe.chip_revision {
+        out.push_str(&format!(" · rev v{major}.{minor}"));
+    }
+    if let Some(mac) = &probe.mac_address {
+        out.push_str(&format!(" · MAC {mac}"));
+    }
+    if let Some(err) = &identity.partition_error {
+        out.push_str(&format!("\n{err}"));
+    } else {
+        for part in &identity.partitions {
+            out.push_str(&format!(
+                "\n{} @ {:#08x} ({} KB)",
+                part.label,
+                part.offset,
+                part.size / 1024
+            ));
+        }
+    }
+    out
 }
 
 fn format_stage(stage: FlashStage) -> &'static str {
@@ -1171,6 +1422,7 @@ fn main() -> eframe::Result<()> {
         Box::new(|_cc| {
             let mut app = NuflashApp::default();
             app.load_prefs();
+            app.refresh_ports();
             Ok(Box::new(app))
         }),
     )
