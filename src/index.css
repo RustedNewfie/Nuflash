@@ -1,0 +1,239 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Motion (microinteractions.dev) */
+  --ease-out-quint: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-press: 120ms;
+  --duration-surface: 150ms;
+  --duration-tooltip: 160ms;
+  --duration-drawer: 220ms;
+
+  /* Semantic Palette — Paper Light (WCAG AA >= 4.5:1 verified) */
+  --color-paper-canvas: #F6F5F1;
+  --color-paper-sidebar: #FCFBF8;
+  --color-paper-surface: #FFFFFF;
+  --color-paper-subtle: #FAF9F5;
+  --color-paper-selected: #EFECE4;
+  --color-paper-hover: #F3F1EB;
+  --color-paper-border: #E4E2DA;
+  --color-paper-border-soft: #ECEAE3;
+  --color-paper-border-strong: #D6D3C9;
+  --color-paper-ink: #171B21;
+  --color-paper-ink-secondary: #575F6B;
+  --color-paper-ink-muted: #5E6877;
+  --color-paper-accent: #B45309;
+  --color-paper-accent-hover: #92400E;
+  --color-paper-accent-soft: #FDF5EC;
+  --color-paper-accent-border: #E5B887;
+  --color-paper-accent-ink: #78350F;
+  --color-paper-accent-body: #7C4718;
+
+  /* Semantic Palette — Obsidian Dark (WCAG AA >= 4.5:1 verified) */
+  --color-obsidian-canvas: #0D1016;
+  --color-obsidian-sidebar: #11151D;
+  --color-obsidian-surface: #151A23;
+  --color-obsidian-subtle: #10141C;
+  --color-obsidian-input: #0F131A;
+  --color-obsidian-selected: #1F2735;
+  --color-obsidian-hover: #19202C;
+  --color-obsidian-border: #262D3B;
+  --color-obsidian-border-soft: #202633;
+  --color-obsidian-border-strong: #323A4B;
+  --color-obsidian-ink: #EDF0F5;
+  --color-obsidian-ink-secondary: #A3B0C2;
+  --color-obsidian-ink-muted: #8E98A8;
+  --color-obsidian-accent: #E28430;
+  --color-obsidian-accent-hover: #F09A49;
+  --color-obsidian-accent-ink: #11151D;
+  --color-obsidian-accent-soft: #231911;
+  --color-obsidian-accent-border: #6B4523;
+  --color-obsidian-accent-text: #FCD34D;
+  --color-obsidian-accent-body: #E5C9A8;
+
+  /* Semantic Console & Status Tokens */
+  --color-console-bg: #12161E;
+  --color-console-well: #0B0E13;
+  --color-console-border: #1E2532;
+  --color-console-track: #242C3B;
+  --color-console-text: #CBD5E1;
+  --color-console-log: #9AA8BE;
+  --color-status-ok-bg: #F0FDF4;
+  --color-status-ok-border: #BBF7D0;
+  --color-status-ok-ink: #166534;
+  --color-status-ok-dark-bg: #0E2216;
+  --color-status-ok-dark-ink: #86EFAC;
+  --color-status-err-bg: #FEF2F2;
+  --color-status-err-border: #E5A3A3;
+  --color-status-err-ink: #991B1B;
+  --color-status-err-dark-bg: #2A1215;
+  --color-status-err-dark-border: #7F1D1D;
+  --color-status-err-dark-ink: #FCA5A5;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-paper-canvas text-paper-ink dark:bg-obsidian-canvas dark:text-obsidian-ink transition-colors duration-150;
+  }
+
+  /* Restore pointer cursor in Tailwind v4 Preflight for interactive controls */
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  summary,
+  [role="button"]:not([aria-disabled="true"]),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Tactile micro-press feedback on buttons without shifting layout */
+  button:not(:disabled):active {
+    transform: scale(0.98);
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea,
+  summary,
+  [role="button"] {
+    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper-accent dark:focus-visible:outline-obsidian-accent;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.bidi-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Semantic disabled primary button state preserving crisp readability (U5-17) */
+.nf-btn-primary:disabled {
+  opacity: 1;
+  background-color: var(--color-paper-selected);
+  color: var(--color-paper-ink-muted);
+  border: 1px solid var(--color-paper-border-strong);
+}
+
+:where(.dark, .dark *) .nf-btn-primary:disabled {
+  background-color: var(--color-obsidian-selected);
+  color: var(--color-obsidian-ink-secondary);
+  border: 1px solid var(--color-obsidian-border-strong);
+}
+
+/* Smooth progress bar transitions for native <progress> */
+progress.nf-progress::-webkit-progress-value {
+  transition: width 220ms var(--ease-out-quint);
+}
+progress.nf-progress::-moz-progress-bar {
+  transition: width 220ms var(--ease-out-quint);
+}
+
+@keyframes nf-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes nf-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nf-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes nf-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.nf-tooltip-enter {
+  animation: nf-tooltip-in var(--duration-tooltip) var(--ease-out-quint) both;
+}
+
+.nf-view-enter {
+  animation: nf-view-in 180ms var(--ease-out-quint) both;
+}
+
+.nf-drawer-enter {
+  animation: nf-drawer-in var(--duration-drawer) var(--ease-out-quint) both;
+}
+
+[dir="rtl"] .nf-drawer-enter {
+  animation-name: nf-drawer-in-rtl;
+}
+
+@keyframes nf-drawer-in-rtl {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.nf-backdrop-enter {
+  animation: nf-backdrop-in 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  button:not(:disabled):active {
+    transform: none !important;
+  }
+}

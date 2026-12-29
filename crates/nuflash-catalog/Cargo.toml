@@ -1,0 +1,14 @@
+[package]
+name = "nuflash-catalog"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Static device profiles (ESP32-C3/S3/S31) and 12-firmware e-ink catalog"
+
+[lints]
+workspace = true
+
+[dependencies]
+nuflash-core = { path = "../nuflash-core" }
+serde.workspace = true

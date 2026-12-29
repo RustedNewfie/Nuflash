@@ -1,0 +1,373 @@
+[
+  {
+    "id": "xteink-x4-crosspoint-split",
+    "description": "Valid split ESP32-C3 layout for Xteink X4 (16 MB) with CrossPoint Reader",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "bootloader", "offset": 0, "size_bytes": 18432, "filename": "bootloader.bin" },
+      { "label": "partitions", "offset": 32768, "size_bytes": 3072, "filename": "partitions.bin" },
+      { "label": "otadata", "offset": 57344, "size_bytes": 8192, "filename": "boot_app0.bin" },
+      { "label": "app0", "offset": 65536, "size_bytes": 3670016, "filename": "crosspoint.bin" }
+    ],
+    "expect_valid": true
+  },
+  {
+    "id": "xteink-x4-pro-crossink-merged",
+    "description": "Valid full merged ESP32-S3 binary flashed at 0x0 on Xteink X4 Pro",
+    "chip": "esp32-s3",
+    "target_chip": "esp32-s3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "merged", "offset": 0, "size_bytes": 5242880, "filename": "crossink-x4pro-merged.bin" }
+    ],
+    "expect_valid": true
+  },
+  {
+    "id": "metalio-eink4-plus-s31-split",
+    "description": "Valid ESP32-S31 split layout for Metalio E-INK4 Plus (16 MB)",
+    "chip": "esp32-s31",
+    "target_chip": "esp32-s31",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "bootloader", "offset": 0, "size_bytes": 24576, "filename": "bootloader.bin" },
+      { "label": "partitions", "offset": 32768, "size_bytes": 3072, "filename": "partitions.bin" },
+      { "label": "app0", "offset": 65536, "size_bytes": 4194304, "filename": "metalio-eink4-plus.bin" }
+    ],
+    "expect_valid": true
+  },
+  {
+    "id": "xteink-x3-newt-rust-firmware",
+    "description": "Valid ESP32-C3 Rust firmware (Newt) on Xteink X3",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "bootloader", "offset": 0, "size_bytes": 16384, "filename": "bootloader.bin" },
+      { "label": "partitions", "offset": 32768, "size_bytes": 3072, "filename": "partitions.bin" },
+      { "label": "app0", "offset": 65536, "size_bytes": 2097152, "filename": "newt-x3.bin" }
+    ],
+    "expect_valid": true
+  },
+  {
+    "id": "valid-exact-boundary-fit",
+    "description": "Valid full image ending exactly at 4 MB flash ceiling",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 4194304,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "full", "offset": 0, "size_bytes": 4194304, "filename": "full-4mb.bin" }
+    ],
+    "expect_valid": true
+  },
+  {
+    "id": "valid-unsorted-adjacent-segments",
+    "description": "Valid adjacent non-overlapping segments supplied out of order",
+    "chip": "esp32-s3",
+    "target_chip": "esp32-s3",
+    "flash_size_bytes": 8388608,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 1048576, "filename": "app.bin" },
+      { "label": "bootloader", "offset": 0, "size_bytes": 65536, "filename": "boot.bin" }
+    ],
+    "expect_valid": true
+  },
+  {
+    "id": "reject-unaccepted-responsibility",
+    "description": "Rejects flashing when user has not accepted the bricking warning",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": false,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 1048576, "filename": "papyrix.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "RISK_NOT_ACCEPTED"
+  },
+  {
+    "id": "reject-chip-mismatch-c3-to-s3",
+    "description": "Rejects ESP32-C3 image targeted at an ESP32-S3 reader",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-s3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 1048576, "filename": "biscuit-c3.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "CHIP_MISMATCH"
+  },
+  {
+    "id": "reject-bootloader-partition-overlap",
+    "description": "Rejects oversized bootloader that overwrites partition table at 0x8000",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "bootloader", "offset": 0, "size_bytes": 40960, "filename": "bootloader-bad.bin" },
+      { "label": "partitions", "offset": 32768, "size_bytes": 3072, "filename": "partitions.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "OVERLAPPING_SEGMENTS"
+  },
+  {
+    "id": "reject-one-byte-overlap",
+    "description": "Rejects segments overlapping by a single byte",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "bootloader", "offset": 0, "size_bytes": 32769, "filename": "boot.bin" },
+      { "label": "partitions", "offset": 32768, "size_bytes": 3072, "filename": "partitions.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "OVERLAPPING_SEGMENTS"
+  },
+  {
+    "id": "reject-oversized-for-4mb-flash",
+    "description": "Rejects 5 MB merged binary against a 4 MB SPI flash device",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 4194304,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "merged", "offset": 0, "size_bytes": 5242880, "filename": "witchhunt-large.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "OUT_OF_BOUNDS"
+  },
+  {
+    "id": "reject-one-byte-past-boundary",
+    "description": "Rejects image exceeding 4 MB flash ceiling by 1 byte",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 4194304,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "full", "offset": 0, "size_bytes": 4194305, "filename": "plus-one.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "OUT_OF_BOUNDS"
+  },
+  {
+    "id": "reject-integer-overflow-u32",
+    "description": "Rejects 32-bit unsigned integer overflow in offset + size_bytes",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "overflow", "offset": 4294963200, "size_bytes": 8192, "filename": "overflow.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "INTEGER_OVERFLOW"
+  },
+  {
+    "id": "reject-misaligned-sector-offset",
+    "description": "Rejects segment offset not aligned to 4 KB SPI flash sector boundary",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "partitions", "offset": 32773, "size_bytes": 3072, "filename": "partitions.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "MISALIGNED_OFFSET"
+  },
+  {
+    "id": "reject-invalid-flash-size",
+    "description": "Rejects unsupported non-standard flash capacity (3 MB)",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 3145728,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 1024, "filename": "fw.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "INVALID_FLASH_SIZE"
+  },
+  {
+    "id": "reject-path-traversal-filename",
+    "description": "Rejects segment filename containing parent-directory traversal",
+    "chip": "esp32-s3",
+    "target_chip": "esp32-s3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 1048576, "filename": "../../secret.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "INVALID_FILENAME"
+  },
+  {
+    "id": "reject-empty-segment-list",
+    "description": "Rejects empty flash plan with no binary segments",
+    "chip": "esp32-s3",
+    "target_chip": "esp32-s3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [],
+    "expect_valid": false,
+    "expected_error": "EMPTY_PLAN"
+  },
+  {
+    "id": "reject-zero-length-segment",
+    "description": "Rejects corrupted 0-byte firmware binary",
+    "chip": "esp32-s3",
+    "target_chip": "esp32-s3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 0, "filename": "empty.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "ZERO_LENGTH"
+  },
+  {
+    "id": "valid-multi-dot-filename",
+    "description": "Accepts legitimate multi-dot firmware filename",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 1048576, "filename": "firmware..v2.bin" }
+    ],
+    "expect_valid": true
+  },
+  {
+    "id": "reject-duplicate-segment-label",
+    "description": "Rejects case-insensitive duplicate segment labels",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 4096, "filename": "a.bin" },
+      { "label": "APP0", "offset": 131072, "size_bytes": 4096, "filename": "b.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "DUPLICATE_SEGMENT"
+  },
+  {
+    "id": "reject-duplicate-segment-filename",
+    "description": "Rejects case-insensitive duplicate segment filenames",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 4096, "filename": "same.bin" },
+      { "label": "app1", "offset": 131072, "size_bytes": 4096, "filename": "SAME.BIN" }
+    ],
+    "expect_valid": false,
+    "expected_error": "DUPLICATE_SEGMENT"
+  },
+  {
+    "id": "reject-conflicting-verify-only-erase",
+    "description": "Rejects verify_only combined with erase_before_write",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "erase_before_write": true,
+    "verify_only": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 4096, "filename": "fw.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "CONFLICTING_OPTIONS"
+  },
+  {
+    "id": "reject-conflicting-verify-only-repair",
+    "description": "Rejects verify_only combined with repair_partitions",
+    "chip": "esp32-s3",
+    "target_chip": "esp32-s3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "repair_partitions": true,
+    "verify_only": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 4096, "filename": "fw.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "CONFLICTING_OPTIONS"
+  },
+  {
+    "id": "reject-empty-segment-label",
+    "description": "Rejects whitespace-only segment label",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "   ", "offset": 65536, "size_bytes": 4096, "filename": "fw.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "EMPTY_LABEL"
+  },
+  {
+    "id": "reject-windows-reserved-filename",
+    "description": "Rejects Windows reserved device filename CON.bin",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 4096, "filename": "CON.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "INVALID_FILENAME"
+  },
+  {
+    "id": "reject-forbidden-filename-char",
+    "description": "Rejects segment filename containing forbidden character <",
+    "chip": "esp32-s3",
+    "target_chip": "esp32-s3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 4096, "filename": "bad<fw.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "INVALID_FILENAME"
+  },
+  {
+    "id": "reject-windows-reserved-aux-lowercase",
+    "description": "Rejects lowercase Windows reserved device filename aux.bin",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "app0", "offset": 65536, "size_bytes": 4096, "filename": "aux.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "INVALID_FILENAME"
+  },
+  {
+    "id": "reject-bootloader-wrong-offset",
+    "description": "Rejects bootloader placed at non-zero offset for ESP32-C3",
+    "chip": "esp32-c3",
+    "target_chip": "esp32-c3",
+    "flash_size_bytes": 16777216,
+    "user_accepted_risk": true,
+    "segments": [
+      { "label": "bootloader", "offset": 4096, "size_bytes": 16384, "filename": "bootloader.bin" }
+    ],
+    "expect_valid": false,
+    "expected_error": "CONFLICTING_OPTIONS"
+  }
+]

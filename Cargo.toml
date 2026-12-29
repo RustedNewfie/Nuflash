@@ -1,0 +1,47 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/nuflash-core",
+    "crates/nuflash-esp",
+    "crates/nuflash-catalog",
+    "crates/nuflash-i18n",
+    "crates/nuflash-app",
+]
+
+[workspace.package]
+version = "0.0.1-beta"
+edition = "2021"
+rust-version = "1.82"
+authors = ["RustedNewfie"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/RustedNewfie/Nuflash"
+description = "ESP32 E-Ink firmware flasher and backup utility built in Rust"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = "warn"
+
+[workspace.dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+hex = "0.4"
+thiserror = "2.0"
+log = "0.4"
+env_logger = "0.11"
+chrono = { version = "0.4", features = ["serde"] }
+eframe = "0.31"
+egui = "0.31"
+rfd = "0.15"
+espflash = "3.3"
+serialport = "4.7"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = "z"
+# Symbols are stripped for compact desktop binaries; switch to "debuginfo" or archive split symbols if crash triage is required.
+strip = true

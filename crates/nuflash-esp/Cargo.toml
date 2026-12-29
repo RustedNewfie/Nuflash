@@ -1,0 +1,25 @@
+[package]
+name = "nuflash-esp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "ESP32 serial discovery, state-machine flashing, streaming backup, UART ring buffer, and partition repair"
+
+[lints]
+workspace = true
+
+[features]
+default = []
+espflash-backend = ["dep:espflash"]
+
+[dependencies]
+nuflash-core = { path = "../nuflash-core" }
+log.workspace = true
+chrono.workspace = true
+serialport.workspace = true
+espflash = { workspace = true, optional = true }
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -1,0 +1,25 @@
+[package]
+name = "nuflash-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Native desktop GUI (egui/eframe) for Nuflash ESP32 E-Ink Firmware Flasher"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "nuflash"
+path = "src/main.rs"
+
+[dependencies]
+nuflash-core = { path = "../nuflash-core" }
+nuflash-esp = { path = "../nuflash-esp" }
+nuflash-catalog = { path = "../nuflash-catalog" }
+nuflash-i18n = { path = "../nuflash-i18n" }
+eframe.workspace = true
+egui.workspace = true
+rfd.workspace = true
+env_logger.workspace = true
+log.workspace = true
