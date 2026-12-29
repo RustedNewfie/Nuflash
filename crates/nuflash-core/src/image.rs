@@ -316,7 +316,9 @@ fn check_chip_id(
     }
 }
 
-/// Verify IEEE 802.3 CRC-32 matching ESP-IDF `esp_rom_crc32_le(UINT32_MAX, bytes, len)`.
+/// ESP-IDF `esp_rom_crc32_le(UINT32_MAX, bytes, len)` for the `otadata` CRC
+/// (see `nuflash-esp` for the seed-inversion rationale; not the IEEE CRC-32
+/// check value).
 fn esp_rom_crc32_le(bytes: &[u8]) -> u32 {
     let mut crc: u32 = 0; // ~u32::MAX
     for &b in bytes {

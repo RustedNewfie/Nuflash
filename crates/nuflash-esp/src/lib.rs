@@ -398,7 +398,7 @@ pub fn recovery_guidance(stage: FlashStage, mutating_started: bool) -> &'static 
             "Flash dump was interrupted during read. Device flash was not modified; check the USB cable and retry backup."
         }
         FlashStage::Verifying => {
-            "Write completed but read-back verification failed. Re-flash at 115200 baud with a short data-capable USB cable before resetting."
+            "Write completed but read-back verification did not finish. Do NOT reset or power off; keep the device in ROM download mode and re-flash at 115200 baud with a short data-capable USB cable, or restore your verified backup."
         }
         FlashStage::Resetting => {
             "Firmware was written and verified, but automatic reset failed. Perform a manual hardware reset."
@@ -830,7 +830,15 @@ pub fn backup_flash_to_file<T: FlashTransport>(
     )
 }
 
-/// Matches ESP-IDF `esp_rom_crc32_le(UINT32_MAX, bytes, len)`.
+/// Matches ESP-IDF `esp_rom_crc32_le(UINT32_MAX, bytes, len)`, as used by
+/// `bootloader_common_ota_select_crc` for the `otadata` CRC.
+///
+/// The ROM function inverts its input seed and its result (`esp_rom_crc.h`
+/// notes the `~` at the beginning and end), so seeding with `UINT32_MAX`
+/// starts the reflected polynomial from 0 — this is deliberately *not* the
+/// IEEE CRC-32 check value (`0xCBF4_3926` for `b"123456789"`, which would
+/// require seeding the ROM function with 0). ESP-IDF's `otatool.py` computes
+/// the same value as `binascii.crc32(ota_seq_le_bytes, 0xFFFFFFFF)`.
 fn esp_rom_crc32_le(bytes: &[u8]) -> u32 {
     let mut crc: u32 = 0; // ~u32::MAX
     for &b in bytes {
@@ -1256,6 +1264,19 @@ fn execute_flash_inner<T: FlashTransport>(
             let write_timeout = compute_segment_write_timeout(data.len(), plan.baud_rate);
             transport.write_segment_with_timeout(segment, data, write_timeout)?;
             written_bytes = written_bytes.saturating_add(data.len() as u64);
+            // Record achieved byte progress, not just segment starts, so a
+            // cancellation after the write preserves where it actually got to.
+            let done_pct = 40 + ((written_bytes.saturating_mul(30)) / total_bytes) as u8;
+            tracker.emit(
+                FlashStage::Writing,
+                done_pct.min(70),
+                format!(
+                    "Wrote {} ({} B) @ {:#x}",
+                    segment.filename,
+                    data.len(),
+                    segment.offset
+                ),
+            );
         }
     }
 
@@ -1264,14 +1285,18 @@ fn execute_flash_inner<T: FlashTransport>(
         let verify_span = if plan.verify_only { 74u64 } else { 19u64 };
         let mut verified_before = 0u64;
         for (segment, data) in &ordered_payloads {
-            check_cancel(cancel, FlashStage::Verifying)?;
             let base_pct =
                 verify_start + ((verified_before.saturating_mul(verify_span)) / total_bytes);
+            // Record stage entry before the cancel check so cancelling at
+            // the verify boundary preserves achieved progress (75% after a
+            // write) instead of reporting the last write-start percentage.
+            // The check still runs before any read-back.
             tracker.emit(
                 FlashStage::Verifying,
                 (base_pct as u8).min(94),
                 format!("Verifying {} @ {:#x}", segment.filename, segment.offset),
             );
+            check_cancel(cancel, FlashStage::Verifying)?;
             let seg_len = data.len() as u64;
             verify_segment_streaming_with_progress(
                 transport,
@@ -2377,8 +2402,16 @@ mod tests {
     }
 
     #[test]
-    fn crc32_matches_ieee_vector_and_validates_otadata_state() {
-        assert_eq!(esp_rom_crc32_le(b"123456789"), 0xCBF4_3926);
+    fn crc32_matches_esp_rom_vector_and_validates_otadata_state() {
+        // ESP ROM semantics, not IEEE CRC-32: `esp_rom_crc32_le` inverts its
+        // seed and result, and the bootloader seeds it with `UINT32_MAX`
+        // (`bootloader_common_ota_select_crc`), so the reflected polynomial
+        // starts from 0. The IEEE check value 0xCBF4_3926 would require
+        // seeding the ROM function with 0. Cross-checked against ESP-IDF
+        // `otatool.py`: `binascii.crc32(data, 0xFFFFFFFF)`.
+        assert_eq!(esp_rom_crc32_le(b"123456789"), 0xD202_D277);
+        // Known otadata CRC for ota_seq = 1.
+        assert_eq!(esp_rom_crc32_le(&1u32.to_le_bytes()), 0x4743_989A);
 
         let mut ota = vec![0xFFu8; ESP_OTADATA_SIZE_BYTES];
         ota[0..4].copy_from_slice(&1u32.to_le_bytes());
