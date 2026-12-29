@@ -83,7 +83,7 @@ cargo run --release -p nuflash-app
 bash scripts/build-universal.sh   # universal + apple-silicon + intel DMGs in dist/
 ```
 
-DMGs are ad-hoc signed with the styled background (`assets/dmg_background.png`) and drag-to-Applications layout, matching Nuflow/Nufolio/Nuframe; Developer ID signing/notarization hooks activate when the corresponding secrets/environment are configured (`scripts/build-macos-dmg.sh`). Single-arch: `bash scripts/build-macos-dmg.sh arm64|x86_64|universal [--skip-build]`.
+DMGs are ad-hoc signed with the styled background (`assets/dmg_background.png`) and drag-to-Applications layout, matching Nuflow/Nufolio/Nuframe; Developer ID signing/notarization hooks activate when the corresponding secrets/environment are configured (`scripts/build-macos-dmg.sh`). Single-arch: `bash scripts/build-macos-dmg.sh arm64|x86_64|universal [--skip-build]`. Logging is hybrid: arch/signing plus one path/size/SHA-256 line per DMG by default (tool chatter and `hdiutil` deprecation warnings suppressed); prefix with `VERBOSE=1` for full tool output.
 
 ### Windows packaging
 
