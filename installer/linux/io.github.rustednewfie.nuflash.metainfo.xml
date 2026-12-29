@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.rustednewfie.nuflash</id>
+  <name>Nuflash</name>
+  <summary>E-Ink reader firmware flasher for ESP32 devices</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>Back up, flash, verify and repair firmware on ESP32-C3/S3/S31 e-ink readers such as Xteink X3/X4 and Metalio E-INK4 Plus, with a 12-firmware catalog and a 44-language E-Ink GUI. Live hardware transport is in beta; see the project README for current status.</p>
+  </description>
+  <launchable type="desktop-id">io.github.rustednewfie.nuflash.desktop</launchable>
+  <url type="homepage">https://RustedNewfie.github.io</url>
+  <releases>
+    <release version="0.0.1-beta" date="2026-12-29"/>
+  </releases>
+</component>

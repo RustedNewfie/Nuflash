@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   macos-dmgs:
-    name: Build Nightly macOS DMGs (2 Targets)
+    name: Build Nightly macOS DMGs (universal + 2 arch)
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -32,7 +32,7 @@ jobs:
       - name: Check scripts and version
         id: meta
         run: |
-          bash -n scripts/build-all-targets.sh scripts/build-macos-dmg.sh scripts/generate-icns.sh scripts/get-version.sh
+          bash -n scripts/build-all-targets.sh scripts/build-appimage.sh scripts/build-macos-dmg.sh scripts/build-universal.sh scripts/check-version-sync.sh scripts/generate-icns.sh scripts/get-version.sh
           echo "version=$(bash scripts/get-version.sh)" >> "$GITHUB_OUTPUT"
       - name: Run verification gates
         run: |
@@ -41,16 +41,13 @@ jobs:
           cargo check -p nuflash-esp --features espflash-backend --locked
           cargo test --workspace --locked
           cargo clippy --workspace --all-targets --locked -- -D warnings
-      # Nuflash ships per-arch DMGs only (no universal DMG / dmg_background
-      # yet, unlike companions); bundles are unsigned unless signing secrets
-      # are configured (scripts/build-macos-dmg.sh hooks).
-      - name: Build macOS DMGs (arm64 + x86_64)
+      # Three DMGs like companions (universal + per-arch), styled background,
+      # ad-hoc signed unless Developer ID secrets are configured.
+      - name: Build macOS DMGs (universal + arm64 + x86_64)
         run: |
-          bash scripts/generate-icns.sh
           cargo build --release --target aarch64-apple-darwin -p nuflash-app --locked
-          bash scripts/build-macos-dmg.sh arm64 --skip-build
           cargo build --release --target x86_64-apple-darwin -p nuflash-app --locked
-          bash scripts/build-macos-dmg.sh x86_64 --skip-build
+          bash scripts/build-universal.sh --skip-build
       - name: Upload non-public nightly DMGs (30-day retention)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

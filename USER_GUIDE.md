@@ -2,11 +2,21 @@
 
 **Version:** `v0.0.1-beta`
 
+> **Beta status — please read first:** In `v0.0.1-beta` Nuflash **cannot back up or flash a physical reader yet**. The native app and Web Preview run the complete workflow against a simulated transport (`MockTransport`); the live `espflash` hardware adapter is still pending verification on real devices. Sections 2–4 describe the workflow as designed (and as you can rehearse it today in the app) — treat every "connected reader" step as simulated until a release announces live hardware support. For real flashing today, use your reader vendor's or firmware project's own tool, and back up first.
+
 > **Important Safety Notice:** Flashing firmware modifies low-level bootloaders, partition tables, and application storage on your e-reader. Interrupted transfers, mismatched firmware images, or poor-quality USB cables can leave your device unbootable ("bricked"). Always make a full backup first. You proceed entirely at your own responsibility.
 
 ---
 
-## 1. Before You Begin
+## 1. Installing and Before You Begin
+
+No public release has been published yet; when the first one lands, assets will be the macOS DMGs (universal / Apple Silicon / Intel), Windows x64 setup + portable zip (plus ARM64 portable zip), and Linux AppImages/tarballs listed in the README download table, with `SHA256SUMS.txt` for verification.
+
+- **macOS:** open the `.dmg`, drag **Nuflash.app** to **Applications**. Builds are ad-hoc signed and not notarized, so Gatekeeper blocks first launch: macOS 15+ → **System Settings → Privacy & Security → Open Anyway**; older macOS → **Control-click → Open**. If the app only bounces in the Dock, run `xattr -dr com.apple.quarantine /Applications/Nuflash.app`.
+- **Windows:** run the `-setup.exe` installer or unzip the portable archive and run `nuflash.exe`. Unsigned builds may trigger SmartScreen (**More info → Run anyway** only for downloads from this repository with a matching checksum).
+- **Linux:** `chmod +x` the AppImage and run it, or extract the tarball and run `./nuflash`.
+
+Once live hardware support lands, before any backup/flash:
 
 1. **Use a data-capable USB-C cable.** Charging-only cables do not expose the serial port (`ttyACM0`, `ttyUSB0`, `cu.usbmodem*`, or `COMx`).
 2. **Charge your e-reader above 50%** before flashing or backing up.
@@ -19,7 +29,7 @@
 
 ---
 
-## 2. Backing Up Your Current Firmware (Recommended First Step)
+## 2. Backing Up Your Current Firmware (Recommended First Step — simulated in this beta)
 
 1. Open the **Backup** tab.
 2. Select your connected **ESP32 reader** profile (or keep `Generic ESP32-C3/S3`).
@@ -31,7 +41,7 @@
 
 ---
 
-## 3. Flashing New Firmware
+## 3. Flashing New Firmware (simulated in this beta)
 
 1. Open the **Flash** tab.
 2. Select your **Target Device** (e.g., Xteink X4 Pro, Xteink X3, Seeed reTerminal Sticky, Metalio E-INK4 Plus). The selected **Serial Port** stays synchronized between the **Flash** and **Backup** tabs.
@@ -65,6 +75,6 @@ Open **Settings** (or the quick switcher in the desktop header / mobile navigati
 
 ## 6. Web Preview vs. Native Rust App
 
-This repository's browser interface (`src/`) is an **interactive Web Preview** that simulates serial flashing, backups, preview digests, shell-quoted `esptool` commands (including `verify_flash`), searchable catalogs with empty states, and 28-case corpus validation (runnable on demand in the Corpus tab) safely with no risk to hardware. For physical USB serial flashing on macOS, Linux, and Windows, build the native Rust binary (`crates/nuflash-app`), which runs bounded full-file background validation on selected `.bin` files, uses independent Devices/Firmwares catalog filters, keeps progress visible per operation (`Flash` vs `Backup`), exposes flash/backup option controls, cancels active workers on `Escape` or close, and persists user preferences locally (`prefs.cfg` on Linux, macOS, and Windows).
+This repository's browser interface (`src/`) is an **interactive Web Preview** that simulates serial flashing, backups, preview digests, shell-quoted `esptool` commands (including `verify_flash`), searchable catalogs with empty states, and 28-case corpus validation (runnable on demand in the Corpus tab) safely with no risk to hardware. The native Rust binary (`crates/nuflash-app`) currently runs the same simulated transport; physical USB serial flashing arrives with the `espflash` adapter. The native app already runs bounded full-file background validation on selected `.bin` files, uses independent Devices/Firmwares catalog filters, keeps progress visible per operation (`Flash` vs `Backup`), exposes flash/backup option controls, cancels active workers on `Escape` or close, and persists user preferences locally (`prefs.cfg` on Linux, macOS, and Windows).
 
-> **Beta Status Notice:** In `v0.0.1-beta`, the `nuflash-esp` state machine is tested against `MockTransport`, while the optional `espflash 4.7` live hardware transport (`espflash-backend` feature), immutable GitHub Action commit-SHA pinning, and official `ESP32-S31` ROM support still require verification in a Rust toolchain environment with physical readers before production flashing. `ESP32-S31` hardware writes remain conservatively gated.
+> **Beta Status Notice:** In `v0.0.1-beta`, the `nuflash-esp` state machine is tested against `MockTransport`, while the optional `espflash 4.7` live hardware transport (`espflash-backend` feature) and official `ESP32-S31` ROM support still require verification with physical readers before production flashing. `ESP32-S31` hardware writes remain conservatively gated.
