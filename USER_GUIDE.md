@@ -1,8 +1,8 @@
 # Nuflash - E-Ink Reader Firmware Flasher — User Guide
 
-**Version:** `v0.0.1-beta`
+**Version:** `v0.0.2-beta`
 
-> **Beta status — please read first:** In `v0.0.1-beta` the native app can **identify, back up and flash a physical reader** via the `espflash` adapter, but this is **not yet verified on real devices**. Flashing requires a verified full backup first and always read-back verifies; full erase and partition repair are not enabled. Treat the first flash as a test. The Web Preview remains a simulation.
+> **Beta status — please read first:** In `v0.0.2-beta` the native app can **identify, back up and flash a physical reader** via the `espflash` adapter, but this is **not yet verified on real devices**. Flashing requires a verified full backup first and always read-back verifies; full erase and partition repair are not enabled. Treat the first flash as a test. The Web Preview remains a simulation.
 
 > **Important Safety Notice:** Flashing firmware modifies low-level bootloaders, partition tables, and application storage on your e-reader. Interrupted transfers, mismatched firmware images, or poor-quality USB cables can leave your device unbootable ("bricked"). Always make a full backup first. You proceed entirely at your own responsibility.
 
@@ -83,4 +83,4 @@ Open **Settings** (or the quick switcher in the desktop header / mobile navigati
 
 This repository's browser interface (`src/`) is an **interactive Web Preview** that simulates serial flashing, backups, preview digests, shell-quoted `esptool` commands (including `verify_flash`), searchable catalogs with empty states, and 28-case corpus validation (runnable on demand in the Corpus tab) safely with no risk to hardware. The native Rust binary (`crates/nuflash-app`) runs the `espflash` adapter for identify/backup and backup-guarded flashing (merged images); it is not yet verified on physical readers. The native app already runs bounded full-file background validation on selected `.bin` files, uses independent Devices/Firmwares catalog filters, keeps progress visible per operation (`Flash` vs `Backup`), exposes flash/backup option controls, cancels active workers on `Escape` or close, and persists user preferences locally (`prefs.cfg` on Linux, macOS, and Windows).
 
-> **Beta Status Notice:** In `v0.0.1-beta`, the `espflash 4.7` live transport (`espflash-backend` feature, on by default in the native app) implements detect, identify, backup and guarded flashing, and still requires verification with physical readers. Full erase and partition repair remain disabled.
+> **Beta Status Notice:** In `v0.0.2-beta`, the `espflash 4.7` live transport (`espflash-backend` feature, on by default in the native app) implements detect, identify, backup and guarded flashing, and still requires verification with physical readers. Full erase and partition repair remain disabled.
