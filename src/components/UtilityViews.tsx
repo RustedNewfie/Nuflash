@@ -316,13 +316,13 @@ export function AboutView({ t }: AboutViewProps) {
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
           <img
             src={NUFLASH_ICON_URL}
-            alt="Nuflash app icon showing a Newfoundland dog flashing an e-ink reader"
+            alt="Nuflash app icon showing a Newfoundland dog holding a lightning bolt"
             referrerPolicy="no-referrer"
             className="h-24 w-24 shrink-0 rounded-2xl border border-paper-border object-cover dark:border-obsidian-border-strong"
           />
           <div className="space-y-1.5">
             <h1 className="text-2xl font-semibold tracking-tight text-paper-ink dark:text-obsidian-ink">
-              Nuflash
+              Nuflash - E-Ink Reader Firmware Flasher
             </h1>
             <p className="text-sm text-paper-ink-secondary dark:text-obsidian-ink-secondary">
               {t.aboutSubtitle} · <span className="bidi-ltr font-mono font-medium">v{APP_VERSION}</span>

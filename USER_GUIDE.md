@@ -1,4 +1,4 @@
-# Nuflash User Guide
+# Nuflash - E-Ink Reader Firmware Flasher — User Guide
 
 **Version:** `v0.0.1-beta`
 

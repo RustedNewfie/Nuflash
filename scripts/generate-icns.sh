@@ -4,7 +4,7 @@ set -euo pipefail
 # Generate assets/Nuflash.icns from the repository app icon on macOS.
 # Requires macOS `sips` and `iconutil`.
 
-SRC="${1:-src/assets/images/nuflash_app_icon_1798544185859.jpg}"
+SRC="${1:-assets/icon.png}"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 ICONSET="$TMP_DIR/Nuflash.iconset"

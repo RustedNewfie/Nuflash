@@ -3186,6 +3186,7 @@ dependencies = [
  "eframe",
  "egui",
  "env_logger",
+ "image",
  "log",
  "nuflash-catalog",
  "nuflash-core",
