@@ -83,7 +83,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>Copyright © RustedNewfie (MIT OR Apache-2.0)</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright © RustedNewfie (MIT)</string>
 </dict>
 </plist>
 EOF
