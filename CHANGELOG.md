@@ -6,9 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Added
+- **Committed `bun.lock`** for reproducible Web Preview installs: CI's `bun install --frozen-lockfile` now resolves exactly the locked tree (previously no JS lockfile was committed, so installs resolved fresh). Dependabot's JS ecosystem switched from `npm` to `bun` so its update PRs maintain `bun.lock` together with `package.json` (the `npm` ecosystem would leave `bun.lock` stale and break frozen installs).
 - **Repository parity with Nuflow/Nufolio/Nuframe:** weekly Dependabot updates for cargo, npm (with `@types/node` held to the Node 22 line used in CI), and GitHub Actions (`.github/dependabot.yml`), and the companion README badge row (CI, release, downloads, license, Rust 1.95+, platforms, `i18n | 44 languages`). Workflow parity has landed: `ci.yml` with companion job names (macOS/Windows/Linux x86_64/aarch64, Preview App (Web), Security Audit (Cargo), MSRV (Rust 1.95)), `nightly-macos.yml` (daily 02:30 UTC, macOS DMGs, 30-day artifacts), patch-only Dependabot auto-merge, and a SHA-pinned tag/dispatch-only `release.yml` (CI gates no longer re-run inside release, matching the companions); all actions pinned to immutable commit SHAs, rust-cache shared between CI/nightly/release, cargo `--locked` everywhere. README CI badge now points at `ci.yml`.
 
 ### Changed
+- **License is now MIT** (matching Nuflow/Nufolio/Nuframe): added the MIT `LICENSE` file (Copyright (c) 2026 RustedNewfie), changed the declared license from `MIT OR Apache-2.0` to `MIT` in `Cargo.toml`, the README license badge (now linked to `LICENSE`), the native and Web Preview About screens, and the macOS bundle copyright string. Release packaging already copies `LICENSE` into Linux/Windows archives when present.
 - **Dependabot updates merged:** `sha2` 0.10.9 → 0.11.3 (deduplicates with the copy already pulled in by `espflash`; `Digest` usage unchanged), `esbuild` 0.25.12 → 0.28.2 (dev-only), and `lucide-react` 0.546.0 → 1.96.0 (no brand icons in use; all imported icons resolve, `aria-hidden` now defaults on decorative icons). Verified: required CI green on all three PRs, Rust tests/clippy and Web Preview test/lint/build pass locally.
 
 ### Removed

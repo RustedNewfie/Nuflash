@@ -328,7 +328,7 @@ export function AboutView({ t }: AboutViewProps) {
               {t.aboutSubtitle} · <span className="bidi-ltr font-mono font-medium">v{APP_VERSION}</span>
             </p>
             <p className="text-xs text-paper-ink-muted dark:text-obsidian-ink-muted">
-              MIT / Apache-2.0 · RustedNewfie Desktop Suite
+              MIT · RustedNewfie Desktop Suite
             </p>
           </div>
         </div>

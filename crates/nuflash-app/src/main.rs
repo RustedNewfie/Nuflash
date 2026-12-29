@@ -1019,7 +1019,7 @@ impl eframe::App for NuflashApp {
                     ui.colored_label(accent_color(self.theme), t.warning_title);
                     ui.label(t.about_disclaimer);
                     ui.separator();
-                    ui.label("License: MIT OR Apache-2.0");
+                    ui.label("License: MIT");
                     ui.label("Repository: https://github.com/RustedNewfie/Nuflash");
                 }
             });
