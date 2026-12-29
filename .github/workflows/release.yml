@@ -3,7 +3,7 @@ name: Release (macOS, Windows & Linux)
 # Companion-parity release pipeline: CI gates live in ci.yml (push/PR), this
 # workflow only validates the tag/version and packages. Tag v<version> or
 # dispatch manually; publishing happens only on tags.
-# Assets (additive parity, existing names kept):
+# Assets (companion naming scheme Nuflash-<version>-<label>.<ext>):
 #   macOS:   universal + aarch64 + x86_64 DMGs (ad-hoc signed, styled bg)
 #   Windows: x64 Inno Setup installer + x64 portable zip, ARM64 portable zip
 #   Linux:   AppImage + tar.gz per arch (x86_64, aarch64)
@@ -81,7 +81,7 @@ jobs:
           shasum -a 256 *.dmg | sort -k2 > SHA256SUMS-macos.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nuflash-${{ needs.validate.outputs.version }}-macos
+          name: Nuflash-${{ needs.validate.outputs.version }}-macos
           path: dist/*
           if-no-files-found: error
 
@@ -129,7 +129,7 @@ jobs:
           mkdir -p dist/pkg
           cp target/release/nuflash dist/pkg/nuflash
           cp README.md LICENSE dist/pkg/
-          tar -czf "dist/nuflash-${{ needs.validate.outputs.version }}-${{ matrix.target }}.tar.gz" -C dist/pkg .
+          tar -czf "dist/Nuflash-${{ needs.validate.outputs.version }}-linux-${{ matrix.arch }}.tar.gz" -C dist/pkg .
           rm -rf dist/pkg
           bash scripts/build-appimage.sh --arch "${{ matrix.arch }}" --skip-build
       - name: Generate per-target SHA-256 checksums
@@ -139,7 +139,7 @@ jobs:
           sha256sum *.tar.gz *.AppImage | sort -k2 > "SHA256SUMS-${{ matrix.target }}.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nuflash-${{ needs.validate.outputs.version }}-${{ matrix.target }}
+          name: Nuflash-${{ needs.validate.outputs.version }}-${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
 
@@ -194,7 +194,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist/pkg | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/nuflash.exe" -Destination dist/pkg/nuflash.exe
           Copy-Item README.md, LICENSE -Destination dist/pkg/
-          Compress-Archive -Path "dist/pkg/*" -DestinationPath "dist/nuflash-${{ needs.validate.outputs.version }}-${{ matrix.target }}.zip" -Force
+          Compress-Archive -Path "dist/pkg/*" -DestinationPath "dist/Nuflash-${{ needs.validate.outputs.version }}-windows-arm64-portable.zip" -Force
           Remove-Item -Recurse -Force dist/pkg
       - name: Generate per-target SHA-256 checksums
         shell: bash
@@ -204,7 +204,7 @@ jobs:
             sha256sum *.zip | sort -k2 > "SHA256SUMS-${{ matrix.target }}.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nuflash-${{ needs.validate.outputs.version }}-${{ matrix.target }}
+          name: Nuflash-${{ needs.validate.outputs.version }}-${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
 
