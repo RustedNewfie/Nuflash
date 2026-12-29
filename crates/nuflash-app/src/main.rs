@@ -1012,8 +1012,8 @@ impl eframe::App for NuflashApp {
                     }
                 }
                 ActiveTab::About => {
-                    ui.heading(format!("Nuflash v{APP_VERSION} (Beta)"));
-                    ui.label("ESP32 E-Ink Firmware Flasher — RustedNewfie Suite");
+                    ui.heading(format!("Nuflash - E-Ink Reader Firmware Flasher v{APP_VERSION} (Beta)"));
+                    ui.label("RustedNewfie Suite");
                     ui.label("Companion projects: Nuflow · Nufolio · Nuframe");
                     ui.separator();
                     ui.colored_label(accent_color(self.theme), t.warning_title);
@@ -1141,16 +1141,32 @@ fn install_os_fallback_fonts(ctx: &egui::Context) -> bool {
     }
 }
 
+const APP_ICON_BYTES: &[u8] = include_bytes!("../../../assets/icon.png");
+
+fn load_app_icon_data() -> std::sync::Arc<egui::IconData> {
+    let decoded = image::load_from_memory(APP_ICON_BYTES)
+        .expect("bundled app icon PNG must decode")
+        .to_rgba8();
+    let (width, height) = decoded.dimensions();
+    std::sync::Arc::new(egui::IconData {
+        rgba: decoded.into_raw(),
+        width,
+        height,
+    })
+}
+
 fn main() -> eframe::Result<()> {
     let _ = env_logger::try_init();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            .with_app_id("io.github.rustednewfie.nuflash")
             .with_inner_size([1080.0, 720.0])
-            .with_min_inner_size([760.0, 520.0]),
+            .with_min_inner_size([760.0, 520.0])
+            .with_icon(load_app_icon_data()),
         ..Default::default()
     };
     eframe::run_native(
-        "Nuflash",
+        "Nuflash - E-Ink Reader Firmware Flasher",
         options,
         Box::new(|_cc| {
             let mut app = NuflashApp::default();

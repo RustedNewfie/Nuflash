@@ -1,6 +1,10 @@
-# Nuflash
+# Nuflash - E-Ink Reader Firmware Flasher
 
-**E-Ink Firmware Flasher & Backup Utility — Built in Rust**
+<p align="center">
+  <img src="assets/banner.png" alt="Nuflash - E-Ink Reader Firmware Flasher banner" width="100%">
+</p>
+
+**E-Ink Reader Firmware Flasher & Backup Utility — Built in Rust**
 
 <p align="center">
   <a href="https://github.com/RustedNewfie/Nuflash/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RustedNewfie/Nuflash/ci.yml?style=flat-square&label=CI&color=black" alt="CI"></a> <a href="https://github.com/RustedNewfie/Nuflash/releases/latest"><img src="https://img.shields.io/github/v/release/RustedNewfie/Nuflash?style=flat-square&label=release&color=black" alt="Latest release"></a> <a href="https://github.com/RustedNewfie/Nuflash/releases"><img src="https://img.shields.io/github/downloads/RustedNewfie/Nuflash/total?style=flat-square&label=downloads&color=grey" alt="Downloads"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black?style=flat-square" alt="License: MIT"></a> <img src="https://img.shields.io/badge/Rust-1.95%2B-black?style=flat-square" alt="Rust"> <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-grey?style=flat-square" alt="macOS, Windows, Linux"> <img src="https://img.shields.io/badge/i18n-44_languages-black?style=flat-square" alt="44 languages">
@@ -79,6 +83,8 @@ Nuflash/
 │   ├── dependabot.yml             # Weekly cargo/npm/GitHub Actions updates
 │
 │   └── workflows/                 # ci.yml (PR/main checks), nightly-macos.yml, dependabot-auto-merge.yml, release.yml (tag publish)
+├── assets/                        # Banner, app icon (512x512 + 7-resolution .ico), DMG background
+├── public/icon.png                # Web Preview favicon/app icon (512x512)
 ├── src/                           # Interactive Web Preview (React + Vite)
 │   ├── assets/media.ts            # Vite ES static asset imports (keeps catalog.ts Node-testable)
 │   └── i18n/locales/              # Modular 100%-complete 44-language UI string packs
