@@ -2,6 +2,10 @@
 
 **E-Ink Firmware Flasher & Backup Utility — Built in Rust**
 
+<p align="center">
+  <a href="https://github.com/RustedNewfie/Nuflash/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RustedNewfie/Nuflash/ci.yml?style=flat-square&label=CI&color=black" alt="CI"></a> <a href="https://github.com/RustedNewfie/Nuflash/releases/latest"><img src="https://img.shields.io/github/v/release/RustedNewfie/Nuflash?style=flat-square&label=release&color=black" alt="Latest release"></a> <a href="https://github.com/RustedNewfie/Nuflash/releases"><img src="https://img.shields.io/github/downloads/RustedNewfie/Nuflash/total?style=flat-square&label=downloads&color=grey" alt="Downloads"></a> <img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-black?style=flat-square" alt="License: MIT OR Apache-2.0"> <img src="https://img.shields.io/badge/Rust-1.95%2B-black?style=flat-square" alt="Rust"> <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-grey?style=flat-square" alt="macOS, Windows, Linux"> <img src="https://img.shields.io/badge/i18n-44_languages-black?style=flat-square" alt="44 languages">
+</p>
+
 > **Version:** `v0.0.1-beta` (Beta Preview)
 > **Part of the RustedNewfie Suite:** [Nuflow](https://github.com/RustedNewfie/Nuflow) · [Nufolio](https://github.com/RustedNewfie/Nufolio) · [Nuframe](https://github.com/RustedNewfie/Nuframe)
 
@@ -70,8 +74,11 @@ Nuflash/
 │   ├── build-all-targets.sh       # Cross-platform release matrix script
 │   ├── build-macos-dmg.sh         # macOS arm64/x86_64 .dmg packager (--skip-build, signed .dmg, notarization, XML-escaped plist)
 │   └── generate-icns.sh           # macOS sips (PNG-converted) + iconutil .icns builder (with tool preflight)
-├── .github/workflows/
-│   └── release.yml                # CI/CD pipeline (PR/main checks, MSRV 1.95, espflash-backend check, merged SHA256SUMS, GH Release publish)
+├── .github/
+│
+│   ├── dependabot.yml             # Weekly cargo/npm/GitHub Actions updates
+│
+│   └── workflows/                 # ci.yml (PR/main checks), nightly-macos.yml, dependabot-auto-merge.yml, release.yml (tag publish)
 ├── src/                           # Interactive Web Preview (React + Vite)
 │   ├── assets/media.ts            # Vite ES static asset imports (keeps catalog.ts Node-testable)
 │   └── i18n/locales/              # Modular 100%-complete 44-language UI string packs
@@ -136,6 +143,5 @@ npm run build
 
 - **Live `espflash` hardware transport (`RS-02`):** `nuflash-esp` defines and tests the full `FlashTransport` state machine via `MockTransport`, with `espflash` gated behind the optional `espflash-backend` feature (`cargo check -p nuflash-esp --features espflash-backend` added in CI) until the concrete `espflash 4.7` adapter is compiled and verified against physical ESP32 readers.
 - **`ESP32-S31` crate check (`RS-01`, partially resolved):** `Cargo.lock` is committed, CI builds with `--locked`, and the MSRV job checks Rust `1.95.0`; `ESP32-S31` support must still be verified with a Rust toolchain on physical hardware.
-- **CI action commit-SHA pinning (`RS-17`):** GitHub Action tags (`@v4`, `@v2`, `@stable`) in `.github/workflows/release.yml` still require online resolution to immutable commit SHAs.
 - **Native BiDi text shaping (`RS-21`):** All 44 UI locales now have 100% complete translations across both Rust (`nuflash-i18n` + `ExtraUiStrings`) and the Web Preview, though native `egui` complex BiDi text shaping remains unconfigured alongside optional native-speaker phrasing review.
 - **Companion repositories:** Because `github.com/RustedNewfie/{Nuflow,Nufolio,Nuframe}` were not publicly reachable during generation, Nuflash maintains a cohesive RustedNewfie suite layout, dual-theme e-ink palette, typography (`Plus Jakarta Sans` + `JetBrains Mono`), Lucide icon set, Newfoundland dog app icon, multi-target build parity, and documentation structure ready to drop alongside your existing repos.

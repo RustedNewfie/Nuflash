@@ -1,6 +1,0 @@
-{
-  "name": "Nuflash",
-  "description": "ESP32 E-Ink firmware flasher and backup utility built in Rust (v0.0.1 Beta) with interactive web preview, 44-language UI, dual themes, and corpus tests.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
