@@ -5,9 +5,9 @@ name: Release (macOS, Windows & Linux)
 # dispatch manually; publishing happens only on tags.
 # Assets (companion naming scheme Nuflash-<version>-<label>.<ext>):
 #   macOS:   universal + aarch64 + x86_64 DMGs (ad-hoc signed, styled bg)
-#   Windows: x64 Inno Setup installer + x64 portable zip, ARM64 portable zip
-#   Linux:   AppImage + tar.gz per arch (x86_64, aarch64)
-#   plus merged SHA256SUMS.txt
+#   Windows: x64 Inno Setup installer + x64 portable zip
+#   Linux:   AppImage per arch (x86_64, aarch64)
+#   plus per-file *.sha256 and merged SHA256SUMS.txt (15 files, companion parity)
 
 on:
   push:
@@ -124,19 +124,13 @@ jobs:
           cargo build --release --target ${{ matrix.target }} -p nuflash-app --locked
           mkdir -p target/release
           cp "target/${{ matrix.target }}/release/nuflash" target/release/nuflash
-      - name: Package Linux tar.gz + AppImage
-        run: |
-          mkdir -p dist/pkg
-          cp target/release/nuflash dist/pkg/nuflash
-          cp README.md LICENSE dist/pkg/
-          tar -czf "dist/Nuflash-${{ needs.validate.outputs.version }}-linux-${{ matrix.arch }}.tar.gz" -C dist/pkg .
-          rm -rf dist/pkg
-          bash scripts/build-appimage.sh --arch "${{ matrix.arch }}" --skip-build
+      - name: Package Linux AppImage
+        run: bash scripts/build-appimage.sh --arch "${{ matrix.arch }}" --skip-build
       - name: Generate per-target SHA-256 checksums
         shell: bash
         run: |
           cd dist
-          sha256sum *.tar.gz *.AppImage | sort -k2 > "SHA256SUMS-${{ matrix.target }}.txt"
+          sha256sum *.AppImage | sort -k2 > "SHA256SUMS-${{ matrix.target }}.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Nuflash-${{ needs.validate.outputs.version }}-${{ matrix.target }}
@@ -155,10 +149,6 @@ jobs:
             target: x86_64-pc-windows-msvc
             cache-key: windows
             installer: true
-          - os: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            cache-key: windows-arm
-            installer: false
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -187,21 +177,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path target\release | Out-Null
           Copy-Item "target\${{ matrix.target }}\release\nuflash.exe" -Destination target\release\nuflash.exe -Force
           & scripts/build-windows.ps1 -Version "${{ needs.validate.outputs.version }}" -RequireInstaller -SkipBuild
-      - name: Package Windows ARM64 portable zip
-        if: ${{ !matrix.installer }}
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist/pkg | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/nuflash.exe" -Destination dist/pkg/nuflash.exe
-          Copy-Item README.md, LICENSE -Destination dist/pkg/
-          Compress-Archive -Path "dist/pkg/*" -DestinationPath "dist/Nuflash-${{ needs.validate.outputs.version }}-windows-arm64-portable.zip" -Force
-          Remove-Item -Recurse -Force dist/pkg
       - name: Generate per-target SHA-256 checksums
         shell: bash
         run: |
           cd dist
-          sha256sum *.zip *.exe 2>/dev/null | sort -k2 > "SHA256SUMS-${{ matrix.target }}.txt" || \
-            sha256sum *.zip | sort -k2 > "SHA256SUMS-${{ matrix.target }}.txt"
+          sha256sum *.zip *.exe | sort -k2 > "SHA256SUMS-${{ matrix.target }}.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Nuflash-${{ needs.validate.outputs.version }}-${{ matrix.target }}
@@ -228,6 +208,10 @@ jobs:
           mkdir -p release-files
           find artifacts -type f ! -name 'SHA256SUMS*.txt' -exec cp {} release-files/ \;
           find artifacts -type f -name 'SHA256SUMS-*.txt' -exec cat {} + | sort -k2 > release-files/SHA256SUMS.txt
+          cd release-files
+          for f in *.dmg *.exe *.zip *.AppImage; do sha256sum "$f" > "${f}.sha256"; done
+          sha256sum -c SHA256SUMS.txt
+          cd ..
           ls -l release-files
           # Hyphenated versions (e.g. v0.0.1-beta) are prereleases, never Latest.
           PRERELEASE_ARGS=()

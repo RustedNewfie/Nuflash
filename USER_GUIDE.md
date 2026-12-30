@@ -10,11 +10,11 @@
 
 ## 1. Installing and Before You Begin
 
-The latest published prerelease is [**v0.0.1-beta**](https://github.com/RustedNewfie/Nuflash/releases/tag/v0.0.1-beta) (development continues as `v0.0.2-beta`). Assets include the macOS DMGs (universal / Apple Silicon / Intel), Windows x64 setup + portable zip (plus ARM64 portable zip), and Linux AppImages/tarballs listed in the README download table, with `SHA256SUMS.txt` for verification.
+The latest published prerelease is [**v0.0.2-beta**](https://github.com/RustedNewfie/Nuflash/releases/tag/v0.0.2-beta). Assets are the same 15-file set as the companion apps: 7 binaries (macOS DMGs universal / Apple Silicon / Intel, Windows x64 setup + portable zip, Linux x86_64/aarch64 AppImages), a per-file `*.sha256` for each, and `SHA256SUMS.txt`.
 
 - **macOS:** open the `.dmg` and drag **Nuflash.app** into **Applications** (the next DMG build includes the updated Retina background and centered icon layout). Builds are ad-hoc signed and not notarized, so Gatekeeper blocks first launch: macOS 15+ → **System Settings → Privacy & Security → Open Anyway**; older macOS → **Control-click → Open**. If the app only bounces in the Dock, run `xattr -dr com.apple.quarantine /Applications/Nuflash.app`.
 - **Windows:** run the `-setup.exe` installer or unzip the portable archive and run `nuflash.exe`. Unsigned builds may trigger SmartScreen (**More info → Run anyway** only for downloads from this repository with a matching checksum).
-- **Linux:** `chmod +x` the AppImage and run it, or extract the tarball and run `./nuflash`.
+- **Linux:** `chmod +x` the AppImage and run it.
 
 Before any backup or flashing:
 
