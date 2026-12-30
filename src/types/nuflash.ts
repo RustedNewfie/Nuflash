@@ -8,9 +8,7 @@ export type AppSection =
   | 'flash'
   | 'backup'
   | 'debug'
-  | 'corpus'
-  | 'settings'
-  | 'about';
+  | 'corpus';
 
 export interface FlashSegment {
   label: string;

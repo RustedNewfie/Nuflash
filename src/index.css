@@ -36,12 +36,10 @@
   --duration-press: 120ms;
   --duration-surface: 150ms;
   --duration-tooltip: 160ms;
-  --duration-drawer: 220ms;
 
   /* Paper Light: exact sibling monochrome tokens (white bg, black ink,
      gray-232 hover, black hairlines) — companions src/app/theme.rs */
   --color-paper-canvas: #FFFFFF;
-  --color-paper-sidebar: #FFFFFF;
   --color-paper-surface: #FFFFFF;
   --color-paper-subtle: #FAFAFA;
   --color-paper-selected: #E8E8E8;
@@ -62,7 +60,6 @@
   /* Obsidian Dark: exact sibling monochrome tokens (black bg, white ink,
      gray-38 hover) */
   --color-obsidian-canvas: #000000;
-  --color-obsidian-sidebar: #000000;
   --color-obsidian-surface: #000000;
   --color-obsidian-subtle: #0A0A0A;
   --color-obsidian-input: #000000;
@@ -212,17 +209,6 @@ progress.nf-progress::-moz-progress-bar {
   }
 }
 
-@keyframes nf-drawer-in {
-  from {
-    opacity: 0;
-    transform: translateX(-12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
 @keyframes nf-backdrop-in {
   from {
     opacity: 0;
@@ -240,26 +226,7 @@ progress.nf-progress::-moz-progress-bar {
   animation: nf-view-in 180ms var(--ease-out-quint) both;
 }
 
-.nf-drawer-enter {
-  animation: nf-drawer-in var(--duration-drawer) var(--ease-out-quint) both;
-}
-
-[dir="rtl"] .nf-drawer-enter {
-  animation-name: nf-drawer-in-rtl;
-}
-
-@keyframes nf-drawer-in-rtl {
-  from {
-    opacity: 0;
-    transform: translateX(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.nf-backdrop-enter {
+[dir="rtl"] .nf-backdrop-enter {
   animation: nf-backdrop-in 180ms ease-out both;
 }
 

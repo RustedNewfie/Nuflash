@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+- **Top-bar layout (native + Web Preview):** sidebar removed; sibling-style header with app icon, name and version, Flash/Backup/Debug & Repair tabs at the top (inverted-ink active), Settings and About buttons at the top-right opening separate centered windows/dialogs (Esc/backdrop/X close), full-width content and a bottom status line. Themes, fonts, icons, functionality and 44-language strings unchanged.
+
 - **Hybrid build logging for macOS DMGs:** `scripts/build-universal.sh` / `scripts/build-macos-dmg.sh` now print only the arch/signing summary and one path/size/SHA-256 line per DMG by default, suppressing tool chatter and `hdiutil` deprecation warnings; `VERBOSE=1` restores full tool output. Build behavior and asset naming unchanged.
 - **Version bumped to `0.0.2-beta`** (still beta; `v0.0.1-beta` published as a prerelease on 2026-12-29). Download links point at the published `v0.0.1-beta` assets until the next release.
 - **Release asset naming aligned with companions:** assets now use the Nuflow/Nufolio/Nuframe scheme `Nuflash-<version>-<label>.<ext>` — DMGs `Nuflash-<version>-apple-silicon.dmg` / `-intel.dmg` / `-universal.dmg`, Linux `Nuflash-<version>-linux-<arch>.AppImage` (+ `.tar.gz`), Windows `Nuflash-<version>-windows-x64-setup.exe`, `Nuflash-<version>-windows-x64-portable.zip` and `Nuflash-<version>-windows-arm64-portable.zip`, plus `SHA256SUMS.txt` — instead of `nuflash-<version>-<target-triple>.<ext>`. Scripts, installer, README download table and (via browser landing) release/nightly workflows updated together.

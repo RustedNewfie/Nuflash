@@ -37,8 +37,6 @@ enum ActiveTab {
     Flash,
     Backup,
     Debug,
-    Settings,
-    About,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,6 +163,8 @@ struct NuflashApp {
     identity_text: Option<String>,
     backup_proof: Option<BackupProof>,
     confirm_flash_open: bool,
+    show_settings: bool,
+    show_about: bool,
     active_cancel: Option<Arc<AtomicBool>>,
     progress_owner: Option<ProgressOwner>,
     progress_percent: u8,
@@ -204,6 +204,8 @@ impl Default for NuflashApp {
             identity_text: None,
             backup_proof: None,
             confirm_flash_open: false,
+            show_settings: false,
+            show_about: false,
             active_cancel: None,
             progress_owner: None,
             progress_percent: 0,
@@ -814,31 +816,23 @@ impl eframe::App for NuflashApp {
         let extra = extra_strings(self.language_code);
         let rtl = is_rtl(self.language_code);
 
-        let sidebar = if rtl {
-            egui::Panel::right("nuflash_sidebar")
-        } else {
-            egui::Panel::left("nuflash_sidebar")
-        };
-        sidebar
-            .resizable(false)
-            .default_size(190.0)
-            .show(ui_root, |ui| {
-                ui.horizontal(|ui| {
-                    if let Some(handle) = self.app_icon_texture.as_ref() {
-                        let sized =
-                            egui::load::SizedTexture::new(handle.id(), egui::vec2(36.0, 36.0));
-                        ui.add(
-                            egui::Image::from_texture(sized)
-                                .fit_to_exact_size(egui::vec2(36.0, 36.0))
-                                .alt_text("Nuflash"),
-                        );
-                    }
-                    ui.vertical(|ui| {
-                        ui.label(bold_text("Nuflash", 17.0));
-                        ui.small(format!("v{APP_VERSION}"));
-                    });
-                });
+        // Sibling top header: icon + name + version left, main tabs, and
+        // Settings/About buttons at the top-right corner (no sidebar).
+        egui::Panel::top("nuflash_header").show(ui_root, |ui| {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                if let Some(handle) = self.app_icon_texture.as_ref() {
+                    let sized = egui::load::SizedTexture::new(handle.id(), egui::vec2(26.0, 26.0));
+                    ui.add(
+                        egui::Image::from_texture(sized)
+                            .fit_to_exact_size(egui::vec2(26.0, 26.0))
+                            .alt_text("Nuflash"),
+                    );
+                }
+                ui.label(bold_text("Nuflash", 17.0));
                 ui.separator();
+                ui.small(format!("v{APP_VERSION}"));
+                ui.add_space(8.0);
                 let icons = self.icons.as_ref();
                 nav_item(
                     ui,
@@ -861,23 +855,46 @@ impl eframe::App for NuflashApp {
                     icons.map(|i| &i.wrench),
                     t.nav_debug,
                 );
-                nav_item(
-                    ui,
-                    &mut self.tab,
-                    ActiveTab::Settings,
-                    icons.map(|i| &i.settings),
-                    t.nav_settings,
-                );
-                nav_item(
-                    ui,
-                    &mut self.tab,
-                    ActiveTab::About,
-                    icons.map(|i| &i.about),
-                    t.nav_about,
-                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let icons = self.icons.as_ref();
+                    if ui
+                        .add(secondary_icon_button(
+                            icons.map(|i| &i.about),
+                            t.nav_about,
+                            ui,
+                            true,
+                        ))
+                        .clicked()
+                    {
+                        self.show_about = true;
+                    }
+                    if ui
+                        .add(secondary_icon_button(
+                            icons.map(|i| &i.settings),
+                            t.nav_settings,
+                            ui,
+                            true,
+                        ))
+                        .clicked()
+                    {
+                        self.show_settings = true;
+                    }
+                });
             });
+            ui.add_space(4.0);
+        });
 
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        // Sibling bottom status line.
+        egui::Panel::bottom("nuflash_status").show(ui_root, |ui| {
+            ui.add_space(2.0);
+            ui.label(&self.status_line);
+            ui.add_space(2.0);
+        });
+
+        if !self.show_settings
+            && !self.show_about
+            && ctx.input(|i| i.key_pressed(egui::Key::Escape))
+        {
             if let Some(cancel) = &self.active_cancel {
                 cancel.store(true, Ordering::Release);
             }
@@ -1414,138 +1431,173 @@ impl eframe::App for NuflashApp {
                             ));
                         }
                     }
-                    ActiveTab::Settings => {
-                        heading(ui, t.nav_settings);
-                        ui.horizontal(|ui| {
-                            let light_active = self.theme == ThemeMode::PaperLight;
-                            let dark_active = self.theme == ThemeMode::ObsidianDark;
-                            let light_btn = if light_active {
-                                primary_icon_button(
-                                    self.icons.as_ref().map(|i| &i.sun),
-                                    t.theme_light,
-                                    ui,
-                                    true,
-                                )
-                            } else {
-                                secondary_icon_button(
-                                    self.icons.as_ref().map(|i| &i.sun),
-                                    t.theme_light,
-                                    ui,
-                                    true,
-                                )
-                            };
-                            let dark_btn = if dark_active {
-                                primary_icon_button(
-                                    self.icons.as_ref().map(|i| &i.moon),
-                                    t.theme_dark,
-                                    ui,
-                                    true,
-                                )
-                            } else {
-                                secondary_icon_button(
-                                    self.icons.as_ref().map(|i| &i.moon),
-                                    t.theme_dark,
-                                    ui,
-                                    true,
-                                )
-                            };
-                            let mut changed = false;
-                            if ui.add(light_btn).clicked() && !light_active {
-                                self.theme = ThemeMode::PaperLight;
-                                changed = true;
-                            }
-                            if ui.add(dark_btn).clicked() && !dark_active {
-                                self.theme = ThemeMode::ObsidianDark;
-                                changed = true;
-                            }
-                            if changed {
-                                self.save_prefs();
-                            }
-                        });
-                        if egui::ComboBox::from_label(t.label_language)
-                            .selected_text(language_native_name(self.language_code))
-                            .show_ui(ui, |ui| {
-                                let mut changed = false;
-                                for code in SUPPORTED_LANGUAGES {
-                                    changed |= ui
-                                        .selectable_value(
-                                            &mut self.language_code,
-                                            code,
-                                            language_native_name(code),
-                                        )
-                                        .changed();
-                                }
-                                changed
-                            })
-                            .inner
-                            .unwrap_or(false)
-                        {
-                            self.save_prefs();
-                        }
-                        if requires_extended_font_fallback(self.language_code)
-                            && !self.fallback_font_loaded
-                        {
-                            ui.label(extra.note_extended_fonts);
-                        }
-                    }
-                    ActiveTab::About => {
-                        ui.horizontal(|ui| {
-                            if let Some(handle) = self.app_icon_texture.as_ref() {
-                                let sized = egui::load::SizedTexture::new(
-                                    handle.id(),
-                                    egui::vec2(48.0, 48.0),
-                                );
-                                ui.add(
-                                    egui::Image::from_texture(sized)
-                                        .fit_to_exact_size(egui::vec2(48.0, 48.0))
-                                        .alt_text("Nuflash"),
-                                );
-                            }
-                            ui.vertical(|ui| {
-                                heading(ui, "Nuflash - E-Ink Reader Firmware Flasher");
-                                ui.small(format!("Version {APP_VERSION} (MIT License)"));
-                            });
-                        });
-                        ui.add_space(6.0);
-                        ui.label("RustedNewfie Suite");
-                        ui.horizontal(|ui| {
-                            ui.label("Companion projects:");
-                            ui.hyperlink_to("Nuflow", "https://github.com/RustedNewfie/Nuflow");
-                            ui.label("·");
-                            ui.hyperlink_to("Nufolio", "https://github.com/RustedNewfie/Nufolio");
-                            ui.label("·");
-                            ui.hyperlink_to("Nuframe", "https://github.com/RustedNewfie/Nuframe");
-                        });
-                        ui.separator();
-                        eink_card_frame(ui).show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                draw_icon(ui, self.icons.as_ref().map(|i| &i.alert), 16.0);
-                                ui.label(
-                                    bold_text(t.warning_title, 14.0)
-                                        .color(warning_color(self.theme)),
-                                );
-                            });
-                            ui.label(t.about_disclaimer);
-                        });
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            ui.label("Repository:");
-                            ui.hyperlink_to(
-                                "github.com/RustedNewfie/Nuflash",
-                                "https://github.com/RustedNewfie/Nuflash",
-                            );
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("Icons:");
-                            ui.hyperlink_to("Lucide Icons (ISC)", "https://lucide.dev");
-                        });
-                    }
                 });
             });
         });
+        self.render_settings_window(ctx, t, extra);
+        self.render_about_window(ctx, t);
     }
 }
 
+impl NuflashApp {
+    /// Sibling-style Settings window (centered, non-resizable, Esc/X close).
+    fn render_settings_window(
+        &mut self,
+        ctx: &egui::Context,
+        t: &UiStrings,
+        extra: &nuflash_i18n::ExtraUiStrings,
+    ) {
+        if !self.show_settings {
+            return;
+        }
+        let mut open = self.show_settings;
+        egui::Window::new(t.nav_settings)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.set_min_width(340.0);
+                ui.set_max_width(520.0);
+                ui.horizontal(|ui| {
+                    let light_active = self.theme == ThemeMode::PaperLight;
+                    let dark_active = self.theme == ThemeMode::ObsidianDark;
+                    let light_btn = if light_active {
+                        primary_icon_button(
+                            self.icons.as_ref().map(|i| &i.sun),
+                            t.theme_light,
+                            ui,
+                            true,
+                        )
+                    } else {
+                        secondary_icon_button(
+                            self.icons.as_ref().map(|i| &i.sun),
+                            t.theme_light,
+                            ui,
+                            true,
+                        )
+                    };
+                    let dark_btn = if dark_active {
+                        primary_icon_button(
+                            self.icons.as_ref().map(|i| &i.moon),
+                            t.theme_dark,
+                            ui,
+                            true,
+                        )
+                    } else {
+                        secondary_icon_button(
+                            self.icons.as_ref().map(|i| &i.moon),
+                            t.theme_dark,
+                            ui,
+                            true,
+                        )
+                    };
+                    let mut changed = false;
+                    if ui.add(light_btn).clicked() && !light_active {
+                        self.theme = ThemeMode::PaperLight;
+                        changed = true;
+                    }
+                    if ui.add(dark_btn).clicked() && !dark_active {
+                        self.theme = ThemeMode::ObsidianDark;
+                        changed = true;
+                    }
+                    if changed {
+                        self.save_prefs();
+                    }
+                });
+                if egui::ComboBox::from_label(t.label_language)
+                    .selected_text(language_native_name(self.language_code))
+                    .show_ui(ui, |ui| {
+                        let mut changed = false;
+                        for code in SUPPORTED_LANGUAGES {
+                            changed |= ui
+                                .selectable_value(
+                                    &mut self.language_code,
+                                    code,
+                                    language_native_name(code),
+                                )
+                                .changed();
+                        }
+                        changed
+                    })
+                    .inner
+                    .unwrap_or(false)
+                {
+                    self.save_prefs();
+                }
+                if requires_extended_font_fallback(self.language_code) && !self.fallback_font_loaded
+                {
+                    ui.label(extra.note_extended_fonts);
+                }
+            });
+        let esc = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        self.show_settings = open && !esc;
+    }
+
+    /// Sibling-style About window (centered, non-resizable, Esc/X close).
+    fn render_about_window(&mut self, ctx: &egui::Context, t: &UiStrings) {
+        if !self.show_about {
+            return;
+        }
+        let mut open = self.show_about;
+        egui::Window::new(t.nav_about)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.set_min_width(420.0);
+                ui.set_max_width(560.0);
+                ui.horizontal(|ui| {
+                    if let Some(handle) = self.app_icon_texture.as_ref() {
+                        let sized =
+                            egui::load::SizedTexture::new(handle.id(), egui::vec2(48.0, 48.0));
+                        ui.add(
+                            egui::Image::from_texture(sized)
+                                .fit_to_exact_size(egui::vec2(48.0, 48.0))
+                                .alt_text("Nuflash"),
+                        );
+                    }
+                    ui.vertical(|ui| {
+                        heading(ui, "Nuflash - E-Ink Reader Firmware Flasher");
+                        ui.small(format!("Version {APP_VERSION} (MIT License)"));
+                    });
+                });
+                ui.add_space(6.0);
+                ui.label("RustedNewfie Suite");
+                ui.horizontal(|ui| {
+                    ui.label("Companion projects:");
+                    ui.hyperlink_to("Nuflow", "https://github.com/RustedNewfie/Nuflow");
+                    ui.label("·");
+                    ui.hyperlink_to("Nufolio", "https://github.com/RustedNewfie/Nufolio");
+                    ui.label("·");
+                    ui.hyperlink_to("Nuframe", "https://github.com/RustedNewfie/Nuframe");
+                });
+                ui.separator();
+                eink_card_frame(ui).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        draw_icon(ui, self.icons.as_ref().map(|i| &i.alert), 16.0);
+                        ui.label(bold_text(t.warning_title, 14.0).color(warning_color(self.theme)));
+                    });
+                    ui.label(t.about_disclaimer);
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label("Repository:");
+                    ui.hyperlink_to(
+                        "github.com/RustedNewfie/Nuflash",
+                        "https://github.com/RustedNewfie/Nuflash",
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Icons:");
+                    ui.hyperlink_to("Lucide Icons (ISC)", "https://lucide.dev");
+                });
+            });
+        let esc = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        self.show_about = open && !esc;
+    }
+}
 // ---------------------------------------------------------------------------
 // Sibling E-Ink theme (Nuflow/Nufolio/Nuframe parity).
 // Exact monochrome tokens from the companions' src/app/theme.rs: Paper Light
@@ -1757,7 +1809,7 @@ fn draw_icon(ui: &mut egui::Ui, tex: Option<&egui::TextureHandle>, size: f32) {
     }
 }
 
-/// Sidebar nav entry: full-width, icon + label, inverted when active
+/// Top-bar tab button: icon + label, inverted when active
 /// (sibling selection token: ink fill, paper text).
 fn nav_item(
     ui: &mut egui::Ui,
@@ -1787,12 +1839,14 @@ fn nav_item(
             1.0_f32,
             if active {
                 fill
+            } else if dark {
+                egui::Color32::WHITE
             } else {
-                egui::Color32::TRANSPARENT
+                egui::Color32::BLACK
             },
         ))
         .corner_radius(egui::CornerRadius::ZERO)
-        .min_size(egui::vec2(ui.available_width(), 30.0));
+        .min_size(egui::vec2(0.0, 26.0));
     if ui.add(btn).clicked() {
         *current = tab;
     }
@@ -2046,8 +2100,8 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_app_id("io.github.rustednewfie.nuflash")
-            .with_inner_size([1080.0, 720.0])
-            .with_min_inner_size([760.0, 520.0])
+            .with_inner_size([1180.0, 760.0])
+            .with_min_inner_size([920.0, 620.0])
             .with_icon(load_app_icon_data()),
         ..Default::default()
     };
