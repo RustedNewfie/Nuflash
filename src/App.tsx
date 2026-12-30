@@ -3,7 +3,6 @@ import {
   FlaskConical,
   Zap,
   Info,
-  Menu,
   Moon,
   Settings,
   Sun,
@@ -46,10 +45,10 @@ function safeStorageSet(key: string, value: string): void {
 
 export default function App() {
   const [section, setSection] = useState<AppSection>('flash');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const drawerRef = useRef<HTMLDivElement | null>(null);
-  const drawerCloseRef = useRef<HTMLButtonElement | null>(null);
-  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const dialogCloseRef = useRef<HTMLButtonElement | null>(null);
 
   const [theme, setTheme] = useState<ThemeMode>(() => {
     const saved = safeStorageGet(STORAGE_THEME);
@@ -119,26 +118,26 @@ export default function App() {
     safeStorageSet(STORAGE_VERIFY, String(defaultVerify));
   }, [defaultVerify]);
 
-  function closeMobileDrawer() {
-    setMobileMenuOpen(false);
-    menuTriggerRef.current?.focus();
+  const dialogOpen = showSettings || showAbout;
+  function closeDialog() {
+    setShowSettings(false);
+    setShowAbout(false);
   }
 
-  // Focus trap, scroll lock, Escape dismissal & focus handoff for the mobile navigation drawer.
+  // Focus trap, scroll lock and Escape dismissal for Settings/About dialogs.
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (!dialogOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    drawerCloseRef.current?.focus();
-
+    dialogCloseRef.current?.focus();
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
-        setMobileMenuOpen(false);
-        menuTriggerRef.current?.focus();
+        setShowSettings(false);
+        setShowAbout(false);
         return;
       }
-      if (e.key === 'Tab' && drawerRef.current) {
-        const focusables = drawerRef.current.querySelectorAll<HTMLElement>(
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = dialogRef.current.querySelectorAll<HTMLElement>(
           'button:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
         );
         if (focusables.length === 0) return;
@@ -158,288 +157,100 @@ export default function App() {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [mobileMenuOpen]);
+  }, [dialogOpen]);
 
   const navItems: Array<{ id: AppSection; label: string; icon: typeof Zap }> = [
     { id: 'flash', label: t.navFlash, icon: Zap },
     { id: 'backup', label: t.navBackup, icon: Archive },
     { id: 'debug', label: t.navDebug, icon: Wrench },
     { id: 'corpus', label: t.navCorpus, icon: FlaskConical },
-    { id: 'settings', label: t.navSettings, icon: Settings },
-    { id: 'about', label: t.navAbout, icon: Info },
   ];
 
-  const activeNav = navItems.find((item) => item.id === section) ?? navItems[0];
 
   function handleSelectSection(id: AppSection) {
     setSection(id);
-    setMobileMenuOpen(false);
   }
 
   return (
-    <div className="min-h-screen bg-paper-canvas text-paper-ink dark:bg-obsidian-canvas dark:text-obsidian-ink flex">
+    <div className="min-h-screen bg-paper-canvas text-paper-ink dark:bg-obsidian-canvas dark:text-obsidian-ink flex flex-col">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-paper-accent focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white dark:focus:bg-obsidian-accent dark:focus:text-obsidian-accent-ink"
+        className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[60] focus:bg-black focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white dark:focus:bg-white dark:focus:text-black"
       >
         {t.skipToContent}
       </a>
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex w-64 shrink-0 flex-col border-e border-paper-border bg-paper-sidebar dark:border-obsidian-border-soft dark:bg-obsidian-sidebar">
-        <div className="flex items-center gap-3 px-5 py-5 border-b border-paper-border-soft dark:border-obsidian-border-soft">
-          <img
-            src={NUFLASH_ICON_URL}
-            alt="Nuflash"
-            referrerPolicy="no-referrer"
-            className="h-10 w-10 rounded-xl border border-paper-border object-cover dark:border-obsidian-border-strong"
-          />
-          <div className="min-w-0">
-            <p className="text-base font-bold tracking-tight text-paper-ink dark:text-obsidian-ink truncate">
-              Nuflash
-            </p>
-            <p className="bidi-ltr text-start text-xs text-paper-ink-muted dark:text-obsidian-ink-muted font-mono">
-              v{APP_VERSION}
-            </p>
+      {/* Sibling top header: icon + name + version, main tabs, Settings/About top-right. */}
+      <header className="sticky top-0 z-30 border-b border-paper-border bg-paper-canvas px-4 py-2 dark:border-obsidian-border-soft dark:bg-obsidian-canvas sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <img src={NUFLASH_ICON_URL} alt="Nuflash" referrerPolicy="no-referrer" className="h-7 w-7 border border-paper-border object-cover dark:border-obsidian-border-strong" />
+          <span className="text-lg font-bold tracking-tight">Nuflash</span>
+          <span className="text-paper-border-strong dark:text-obsidian-border-strong" aria-hidden="true">|</span>
+          <span className="bidi-ltr text-xs text-paper-ink-muted dark:text-obsidian-ink-muted">v{APP_VERSION}</span>
+          <nav aria-label={t.navPrimaryAria} className="flex flex-wrap items-center gap-1.5">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = section === item.id;
+              return (
+                <button key={item.id} type="button" aria-current={active ? 'page' : undefined} onClick={() => handleSelectSection(item.id)}
+                  className={`inline-flex min-h-[36px] items-center gap-2 border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 ${active ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black' : 'border-paper-border-strong bg-paper-surface hover:bg-paper-hover dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:hover:bg-obsidian-hover'}`}>
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+          <div className="ms-auto flex items-center gap-2">
+            <label className="sr-only" htmlFor="quick-language">{t.labelLanguage}</label>
+            <select id="quick-language" value={language} onChange={(e) => setLanguage(e.target.value)} className="hidden sm:block min-h-[36px] border border-paper-border-strong bg-paper-surface px-2.5 py-1.5 text-xs dark:border-obsidian-border-strong dark:bg-obsidian-surface">
+              {LANGUAGES.map((lang) => (<option key={lang.code} value={lang.code}>{lang.nativeName}</option>))}
+            </select>
+            <button type="button" aria-label={theme === 'paper-light' ? t.themeObsidianDark : t.themePaperLight} aria-pressed={theme === 'obsidian-dark'} title={theme === 'paper-light' ? t.themeObsidianDark : t.themePaperLight} onClick={() => setTheme((prev) => (prev === 'paper-light' ? 'obsidian-dark' : 'paper-light'))} className="inline-flex h-9 w-9 items-center justify-center border border-paper-border-strong bg-paper-surface hover:bg-paper-hover dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:hover:bg-obsidian-hover">
+              {theme === 'paper-light' ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
+            </button>
+            <button type="button" onClick={() => setShowSettings(true)} className="inline-flex min-h-[36px] items-center gap-2 border border-paper-border-strong bg-paper-surface px-3 py-1.5 text-sm font-medium hover:bg-paper-hover dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:hover:bg-obsidian-hover">
+              <Settings className="h-4 w-4" aria-hidden="true" />{t.navSettings}
+            </button>
+            <button type="button" onClick={() => setShowAbout(true)} className="inline-flex min-h-[36px] items-center gap-2 border border-paper-border-strong bg-paper-surface px-3 py-1.5 text-sm font-medium hover:bg-paper-hover dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:hover:bg-obsidian-hover">
+              <Info className="h-4 w-4" aria-hidden="true" />{t.navAbout}
+            </button>
           </div>
         </div>
+      </header>
 
-        <nav aria-label={t.navPrimaryAria} className="flex-1 p-3 space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = section === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                onClick={() => handleSelectSection(item.id)}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 min-h-[40px] text-sm font-medium whitespace-nowrap transition-colors duration-150 ${
-                  active
-                    ? 'bg-black text-white dark:bg-white dark:text-black'
-                    : 'text-paper-ink-secondary hover:bg-paper-hover hover:text-paper-ink dark:text-obsidian-ink-secondary dark:hover:bg-obsidian-hover dark:hover:text-obsidian-ink'
-                }`}
-              >
-                <Icon
-                  className={`h-4 w-4 shrink-0 ${
-                    active ? 'text-current' : ''
-                  }`}
-                  aria-hidden="true"
-                />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="border-t border-paper-border-soft px-5 py-4 text-xs text-paper-ink-muted dark:border-obsidian-border-soft dark:text-obsidian-ink-muted">
-          {t.footerPreviewLabel}
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 focus:outline-none">
+        <div key={section} className="nf-view-enter">
+          {section === 'flash' && (
+            <FlashView t={t} language={language} tooltipsEnabled={tooltipsEnabled} defaultBaudRate={defaultBaudRate} defaultVerify={defaultVerify} serialPort={serialPort} onChangeSerialPort={setSerialPort} selectedDeviceId={selectedDeviceId} onSelectDevice={setSelectedDeviceId} selectedFirmwareId={selectedFirmwareId} onSelectFirmware={setSelectedFirmwareId} onOpenBackup={() => setSection('backup')} />
+          )}
+          {section === 'backup' && (
+            <BackupView t={t} language={language} tooltipsEnabled={tooltipsEnabled} defaultBaudRate={defaultBaudRate} serialPort={serialPort} onChangeSerialPort={setSerialPort} selectedDeviceId={selectedDeviceId} onSelectDevice={setSelectedDeviceId} backups={backups} onAddBackup={(record) => setBackups((prev) => [record, ...prev].slice(0, MAX_BACKUP_RECORDS))} onDeleteBackup={(id) => setBackups((prev) => prev.filter((item) => item.id !== id))} onClearBackups={() => setBackups([])} />
+          )}
+          {section === 'debug' && <DebugView t={t} />}
+          {section === 'corpus' && <CorpusView t={t} />}
         </div>
-      </aside>
+      </main>
 
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div
-          ref={drawerRef}
-          id="mobile-nav-drawer"
-          role="dialog"
-          aria-modal="true"
-          aria-label={t.navMobileAria}
-          className="fixed inset-0 z-50 lg:hidden flex"
-        >
-          <div
-            className="nf-backdrop-enter fixed inset-0 bg-black/50"
-            aria-hidden="true"
-            onClick={closeMobileDrawer}
-          />
-          <aside className="nf-drawer-enter relative z-10 flex w-72 max-w-[82vw] flex-col bg-paper-sidebar dark:bg-obsidian-sidebar border-e border-paper-border dark:border-obsidian-border-soft">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-paper-border-soft dark:border-obsidian-border-soft">
-              <div className="flex items-center gap-2.5">
-                <img
-                  src={NUFLASH_ICON_URL}
-                  alt="Nuflash"
-                  referrerPolicy="no-referrer"
-                  className="h-8 w-8 rounded-lg object-cover"
-                />
-                <span className="font-bold text-paper-ink dark:text-obsidian-ink">Nuflash</span>
-              </div>
-              <button
-                ref={drawerCloseRef}
-                type="button"
-                aria-label={t.navCloseMenu}
-                onClick={closeMobileDrawer}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-paper-ink-secondary hover:bg-paper-hover dark:text-obsidian-ink-secondary dark:hover:bg-obsidian-selected transition-colors duration-150"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
+      <footer className="border-t border-paper-border px-4 py-2 text-xs text-paper-ink-muted dark:border-obsidian-border-soft dark:text-obsidian-ink-muted sm:px-6 lg:px-8">
+        {t.footerPreviewLabel}
+      </footer>
+
+      {dialogOpen && (
+        <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={showSettings ? t.navSettings : t.navAbout} className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/50" aria-hidden="true" onClick={closeDialog} />
+          <div className="relative z-10 max-h-[90vh] w-full max-w-2xl overflow-y-auto border border-paper-border-strong bg-paper-canvas p-5 dark:border-obsidian-border-strong dark:bg-obsidian-canvas">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold">{showSettings ? t.navSettings : t.navAbout}</h2>
+              <button ref={dialogCloseRef} type="button" aria-label={t.navCloseMenu} onClick={closeDialog} className="inline-flex h-9 w-9 items-center justify-center border border-paper-border-strong bg-paper-surface hover:bg-paper-hover dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:hover:bg-obsidian-hover">
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            <nav aria-label={t.navMobileAria} className="flex-1 p-3 space-y-1">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = section === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => handleSelectSection(item.id)}
-                    className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 min-h-[44px] text-sm font-medium transition-colors duration-150 ${
-                      active
-                        ? 'bg-black text-white dark:bg-white dark:text-black'
-                        : 'text-paper-ink-secondary hover:bg-paper-hover dark:text-obsidian-ink-secondary dark:hover:bg-obsidian-hover'
-                    }`}
-                  >
-                    <Icon
-                      className={`h-4 w-4 shrink-0 ${
-                        active ? 'text-current' : ''
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="border-t border-paper-border-soft p-4 dark:border-obsidian-border-soft">
-              <label htmlFor="mobile-language" className="mb-1.5 block text-xs font-medium text-paper-ink-secondary dark:text-obsidian-ink-secondary">
-                {t.labelLanguage}
-              </label>
-              <select
-                id="mobile-language"
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                className="w-full min-h-[40px] rounded-lg border border-paper-border-strong bg-paper-surface px-2.5 py-1.5 text-xs text-paper-ink dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:text-obsidian-ink"
-              >
-                {LANGUAGES.map((lang) => (
-                  <option key={lang.code} value={lang.code}>
-                    {lang.nativeName}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </aside>
+            {showSettings && (
+              <SettingsView t={t} theme={theme} onChangeTheme={setTheme} language={language} onChangeLanguage={setLanguage} tooltipsEnabled={tooltipsEnabled} onToggleTooltips={setTooltipsEnabled} defaultBaudRate={defaultBaudRate} onChangeBaudRate={setDefaultBaudRate} defaultVerify={defaultVerify} onToggleVerify={setDefaultVerify} />
+            )}
+            {showAbout && <AboutView t={t} />}
+          </div>
         </div>
       )}
-
-      {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-4 border-b border-paper-border bg-paper-canvas px-4 py-2.5 dark:border-obsidian-border-soft dark:bg-obsidian-canvas sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              ref={menuTriggerRef}
-              type="button"
-              aria-label={t.navOpenMenu}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="mobile-nav-drawer"
-              onClick={() => setMobileMenuOpen(true)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-paper-ink hover:bg-paper-selected lg:hidden dark:text-obsidian-ink dark:hover:bg-obsidian-hover transition-colors duration-150"
-            >
-              <Menu className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="font-semibold text-paper-ink dark:text-obsidian-ink whitespace-nowrap">
-                Nuflash
-              </span>
-              <span className="text-paper-border-strong dark:text-obsidian-border-strong" aria-hidden="true">/</span>
-              <span className="text-paper-ink-secondary dark:text-obsidian-ink-secondary truncate">
-                {activeNav.label}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <label className="sr-only" htmlFor="quick-language">
-              {t.labelLanguage}
-            </label>
-            <select
-              id="quick-language"
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="hidden sm:block min-h-[36px] rounded-lg border border-paper-border-strong bg-paper-surface px-2.5 py-1.5 text-xs text-paper-ink dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:text-obsidian-ink"
-            >
-              {LANGUAGES.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.nativeName}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              aria-label={theme === 'paper-light' ? t.themeObsidianDark : t.themePaperLight}
-              aria-pressed={theme === 'obsidian-dark'}
-              title={theme === 'paper-light' ? t.themeObsidianDark : t.themePaperLight}
-              onClick={() =>
-                setTheme((prev) => (prev === 'paper-light' ? 'obsidian-dark' : 'paper-light'))
-              }
-              className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-paper-border-strong bg-paper-surface text-paper-ink hover:bg-paper-hover transition-colors duration-150 dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:text-obsidian-ink dark:hover:bg-obsidian-hover"
-            >
-              {theme === 'paper-light' ? (
-                <Moon className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Sun className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-        </header>
-
-        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 focus:outline-none">
-          <div key={section} className="nf-view-enter">
-            {section === 'flash' && (
-              <FlashView
-                t={t}
-                language={language}
-                tooltipsEnabled={tooltipsEnabled}
-                defaultBaudRate={defaultBaudRate}
-                defaultVerify={defaultVerify}
-                serialPort={serialPort}
-                onChangeSerialPort={setSerialPort}
-                selectedDeviceId={selectedDeviceId}
-                onSelectDevice={setSelectedDeviceId}
-                selectedFirmwareId={selectedFirmwareId}
-                onSelectFirmware={setSelectedFirmwareId}
-                onOpenBackup={() => setSection('backup')}
-              />
-            )}
-            {section === 'backup' && (
-              <BackupView
-                t={t}
-                language={language}
-                tooltipsEnabled={tooltipsEnabled}
-                defaultBaudRate={defaultBaudRate}
-                serialPort={serialPort}
-                onChangeSerialPort={setSerialPort}
-                selectedDeviceId={selectedDeviceId}
-                onSelectDevice={setSelectedDeviceId}
-                backups={backups}
-                onAddBackup={(record) =>
-                  setBackups((prev) => [record, ...prev].slice(0, MAX_BACKUP_RECORDS))
-                }
-                onDeleteBackup={(id) =>
-                  setBackups((prev) => prev.filter((item) => item.id !== id))
-                }
-                onClearBackups={() => setBackups([])}
-              />
-            )}
-            {section === 'debug' && <DebugView t={t} />}
-            {section === 'corpus' && <CorpusView t={t} />}
-            {section === 'settings' && (
-              <SettingsView
-                t={t}
-                theme={theme}
-                onChangeTheme={setTheme}
-                language={language}
-                onChangeLanguage={setLanguage}
-                tooltipsEnabled={tooltipsEnabled}
-                onToggleTooltips={setTooltipsEnabled}
-                defaultBaudRate={defaultBaudRate}
-                onChangeBaudRate={setDefaultBaudRate}
-                defaultVerify={defaultVerify}
-                onToggleVerify={setDefaultVerify}
-              />
-            )}
-            {section === 'about' && <AboutView t={t} />}
-          </div>
-        </main>
-      </div>
     </div>
   );
 }

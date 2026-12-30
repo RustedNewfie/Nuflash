@@ -71,10 +71,10 @@ Before any backup or flashing:
 
 ## 5. Themes, Languages & Tooltips
 
-Open **Settings** (or the quick switcher in the desktop header / mobile navigation drawer) to:
+Open **Settings** with the button at the top-right of the header (it opens as a separate window/dialog; **About** sits next to it) to:
 - Switch between the sibling monochrome E-Ink themes **Paper Light** (white/black) and **Obsidian Dark** (black/white) — same tokens as Nuflow/Nufolio/Nuframe: zero corner rounding, 1px hairline borders, inverted selection and primary buttons, Bitter Pro typography with DejaVu Sans glyph fallback, and Lucide icons in both the native Rust app and the Web Preview.
 - Choose any of **44 fully translated languages** by native name across all menus, tooltips, table headers, and status prompts (Arabic, Hebrew, and Persian automatically switch layout to right-to-left while isolating commands, ports, offsets, and hashes in LTR). The native build embeds Bitter Pro Regular/Bold and DejaVu Sans (44-language glyph fallback) exactly like the companion apps; the Web Preview loads the same fonts from `public/fonts/`.
-- Toggle **Hover Tooltips** to see plain-language explanations for offsets, baud rates, chip families, and safety toggles (tooltips wait briefly on hover, open immediately on keyboard focus or tap, flip downward near the top edge, and dismiss with outside click or `Escape`; the mobile navigation drawer traps keyboard focus and closes with `Escape` or backdrop tap).
+- Toggle **Hover Tooltips** to see plain-language explanations for offsets, baud rates, chip families, and safety toggles (tooltips wait briefly on hover, open immediately on keyboard focus or tap, flip downward near the top edge, and dismiss with outside click or `Escape`; the Settings/About dialogs trap keyboard focus and close with `Escape` or backdrop tap).
 - Adjust default baud rate (`115200` recommended for recovery, `921600` for fast USB-C transfers) and verification options. Preferences persist across reloads in both the Web Preview (`localStorage`) and native desktop app (`prefs.cfg`).
 
 ---
