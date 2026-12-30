@@ -311,8 +311,9 @@ impl NuflashApp {
         if self.current_reader().is_none() {
             return Some("Select a valid reader profile.");
         }
-        // No backup proof: rendered as the localized backup-required note.
-        self.backup_proof.as_ref()?;
+        if self.backup_proof.is_none() {
+            return Some("A verified full backup is required before flashing.");
+        }
         if self.selected_bin_path.is_none() {
             return Some("Select a local firmware .bin file to enable flashing.");
         }
@@ -2348,9 +2349,7 @@ impl NuflashApp {
                 });
             });
             ui.add_space(6.0);
-            let bar_rect = ui
-                .allocate_space(egui::vec2(ui.available_width(), 4.0))
-                .1;
+            let bar_rect = ui.allocate_space(egui::vec2(ui.available_width(), 4.0)).1;
             ui.painter().rect_filled(
                 bar_rect,
                 egui::CornerRadius::ZERO,
@@ -2467,34 +2466,14 @@ impl NuflashApp {
                     let light_active = draft.theme == ThemeMode::PaperLight;
                     let dark_active = draft.theme == ThemeMode::ObsidianDark;
                     let light_btn = if light_active {
-                        primary_icon_button(
-                            icons.map(|i| &i.sun),
-                            t.theme_light,
-                            ui,
-                            true,
-                        )
+                        primary_icon_button(icons.map(|i| &i.sun), t.theme_light, ui, true)
                     } else {
-                        secondary_icon_button(
-                            icons.map(|i| &i.sun),
-                            t.theme_light,
-                            ui,
-                            true,
-                        )
+                        secondary_icon_button(icons.map(|i| &i.sun), t.theme_light, ui, true)
                     };
                     let dark_btn = if dark_active {
-                        primary_icon_button(
-                            icons.map(|i| &i.moon),
-                            t.theme_dark,
-                            ui,
-                            true,
-                        )
+                        primary_icon_button(icons.map(|i| &i.moon), t.theme_dark, ui, true)
                     } else {
-                        secondary_icon_button(
-                            icons.map(|i| &i.moon),
-                            t.theme_dark,
-                            ui,
-                            true,
-                        )
+                        secondary_icon_button(icons.map(|i| &i.moon), t.theme_dark, ui, true)
                     };
                     if ui.add(light_btn).clicked() {
                         draft.theme = ThemeMode::PaperLight;
@@ -2600,6 +2579,7 @@ impl NuflashApp {
             return;
         }
         let mut open = self.show_about;
+        let mut close_requested = false;
         let heart_color = match self.theme {
             ThemeMode::PaperLight => egui::Color32::from_rgb(220, 38, 38),
             ThemeMode::ObsidianDark => egui::Color32::from_rgb(248, 113, 113),
@@ -2704,11 +2684,11 @@ impl NuflashApp {
                     .add(secondary_icon_button(None, "Close", ui, true))
                     .clicked()
                 {
-                    open = false;
+                    close_requested = true;
                 }
             });
         let esc = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-        self.show_about = open && !esc;
+        self.show_about = open && !close_requested && !esc;
     }
 }
 // ---------------------------------------------------------------------------
@@ -3195,12 +3175,7 @@ fn baud_option_label(rate: BaudRate) -> &'static str {
     }
 }
 
-fn flash_preview_command(
-    port: &str,
-    baud: BaudRate,
-    file_name: &str,
-    verify_only: bool,
-) -> String {
+fn flash_preview_command(port: &str, baud: BaudRate, file_name: &str, verify_only: bool) -> String {
     if verify_only {
         format!(
             "$ espflash verify --port {port} --baud {} 0x000000 {file_name}",
@@ -3241,10 +3216,7 @@ fn spec_url_host(url: &str) -> &str {
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))
         .unwrap_or(url);
-    without_scheme
-        .split('/')
-        .next()
-        .unwrap_or(without_scheme)
+    without_scheme.split('/').next().unwrap_or(without_scheme)
 }
 
 fn validate_reference_partition_layout() -> Result<String, String> {

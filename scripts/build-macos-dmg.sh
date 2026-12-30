@@ -5,7 +5,7 @@ set -euo pipefail
 # Usage: ./scripts/build-macos-dmg.sh [arm64|x86_64|universal] [--skip-build]
 # universal lipo-joins the arm64 + x86_64 release binaries (both must exist
 # with --skip-build; without it both targets are built first).
-# Logging is hybrid: by default only arch/signing and the final
+# Logging is hybrid: by default arch/signing, per-crate Compiling lines and the final
 # path/size/SHA-256 line are printed, and tool chatter (including hdiutil
 # deprecation warnings) is suppressed; VERBOSE=1 shows everything.
 
@@ -32,11 +32,27 @@ run_quiet() {
 }
 
 cargo_build() {
+  echo "[$1] cargo build --release --locked -p nuflash-app"
   if [[ "$VERBOSE" == "1" ]]; then
     cargo build --release --locked --target "$1" -p nuflash-app
-  else
-    cargo build --quiet --release --locked --target "$1" -p nuflash-app
+    return
   fi
+  # Stream per-crate Compiling lines live; suppress other cargo chatter on
+  # success, replay it (minus Compiling/deprecation) on failure.
+  local log_file status=0
+  log_file="$(mktemp "${TMPDIR:-/tmp}/nuflash-build.XXXXXX")"
+  ( set +o pipefail
+    cargo build --release --locked --target "$1" -p nuflash-app 2>&1 | awk -v log_file="$log_file" '
+      { print >> log_file; fflush(log_file) }
+      /^[[:space:]]*Compiling / { print; fflush() }
+    '
+    exit "${PIPESTATUS[0]}"
+  ) || status=$?
+  if [[ "$status" -ne 0 ]]; then
+    grep -viE 'deprecat' "$log_file" | grep -Ev '^[[:space:]]*Compiling ' >&2 || true
+  fi
+  rm -f "$log_file"
+  return "$status"
 }
 
 ARCH="${1:-arm64}"
