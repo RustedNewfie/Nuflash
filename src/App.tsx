@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AboutView, CorpusView, SettingsView } from './components/UtilityViews';
+import { AboutView, CorpusView, SettingsView, type SettingsValues } from './components/UtilityViews';
 import { BackupView } from './components/BackupView';
 import { DebugView } from './components/CatalogViews';
 import { FlashView } from './components/FlashView';
@@ -92,30 +92,31 @@ export default function App() {
     } else {
       root.classList.remove('dark');
     }
-    safeStorageSet(STORAGE_THEME, theme);
   }, [theme]);
 
   useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dir = rtl ? 'rtl' : 'ltr';
-    safeStorageSet(STORAGE_LANG, language);
   }, [language, rtl]);
 
   useEffect(() => {
     safeStorageSet(STORAGE_BACKUPS, JSON.stringify(backups.slice(0, MAX_BACKUP_RECORDS)));
   }, [backups]);
 
-  useEffect(() => {
-    safeStorageSet(STORAGE_TOOLTIPS, String(tooltipsEnabled));
-  }, [tooltipsEnabled]);
-
-  useEffect(() => {
-    safeStorageSet(STORAGE_BAUD, String(defaultBaudRate));
-  }, [defaultBaudRate]);
-
-  useEffect(() => {
-    safeStorageSet(STORAGE_VERIFY, String(defaultVerify));
-  }, [defaultVerify]);
+  function applySettings(next: SettingsValues, persist: boolean) {
+    setTheme(next.theme);
+    setLanguage(next.language);
+    setTooltipsEnabled(next.tooltipsEnabled);
+    setDefaultBaudRate(next.defaultBaudRate);
+    setDefaultVerify(next.defaultVerify);
+    if (persist) {
+      safeStorageSet(STORAGE_THEME, next.theme);
+      safeStorageSet(STORAGE_LANG, next.language);
+      safeStorageSet(STORAGE_TOOLTIPS, String(next.tooltipsEnabled));
+      safeStorageSet(STORAGE_BAUD, String(next.defaultBaudRate));
+      safeStorageSet(STORAGE_VERIFY, String(next.defaultVerify));
+    }
+  }
 
   const dialogOpen = showSettings || showAbout;
   function closeDialog() {
@@ -200,10 +201,10 @@ export default function App() {
           </nav>
           <div className="ms-auto flex items-center gap-2">
             <label className="sr-only" htmlFor="quick-language">{t.labelLanguage}</label>
-            <select id="quick-language" value={language} onChange={(e) => setLanguage(e.target.value)} className="hidden sm:block min-h-[36px] border border-paper-border-strong bg-paper-surface px-2.5 py-1.5 text-xs dark:border-obsidian-border-strong dark:bg-obsidian-surface">
+            <select id="quick-language" value={language} onChange={(e) => { setLanguage(e.target.value); safeStorageSet(STORAGE_LANG, e.target.value); }} className="hidden sm:block min-h-[36px] border border-paper-border-strong bg-paper-surface px-2.5 py-1.5 text-xs dark:border-obsidian-border-strong dark:bg-obsidian-surface">
               {LANGUAGES.map((lang) => (<option key={lang.code} value={lang.code}>{lang.nativeName}</option>))}
             </select>
-            <button type="button" aria-label={theme === 'paper-light' ? t.themeObsidianDark : t.themePaperLight} aria-pressed={theme === 'obsidian-dark'} title={theme === 'paper-light' ? t.themeObsidianDark : t.themePaperLight} onClick={() => setTheme((prev) => (prev === 'paper-light' ? 'obsidian-dark' : 'paper-light'))} className="inline-flex h-9 w-9 items-center justify-center border border-paper-border-strong bg-paper-surface hover:bg-paper-hover dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:hover:bg-obsidian-hover">
+            <button type="button" aria-label={theme === 'paper-light' ? t.themeObsidianDark : t.themePaperLight} aria-pressed={theme === 'obsidian-dark'} title={theme === 'paper-light' ? t.themeObsidianDark : t.themePaperLight} onClick={() => setTheme((prev) => { const next = prev === 'paper-light' ? 'obsidian-dark' : 'paper-light'; safeStorageSet(STORAGE_THEME, next); return next; })} className="inline-flex h-9 w-9 items-center justify-center border border-paper-border-strong bg-paper-surface hover:bg-paper-hover dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:hover:bg-obsidian-hover">
               {theme === 'paper-light' ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
             </button>
             <button type="button" onClick={() => setShowSettings(true)} className="inline-flex min-h-[36px] items-center gap-2 border border-paper-border-strong bg-paper-surface px-3 py-1.5 text-sm font-medium hover:bg-paper-hover dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:hover:bg-obsidian-hover">
@@ -234,19 +235,25 @@ export default function App() {
       </footer>
 
       {dialogOpen && (
-        <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={showSettings ? t.navSettings : t.navAbout} className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={showSettings ? t.navSettings : 'About Nuflash - E-Ink Reader Firmware Flasher'} className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="fixed inset-0 bg-black/50" aria-hidden="true" onClick={closeDialog} />
-          <div className="relative z-10 max-h-[90vh] w-full max-w-2xl overflow-y-auto border border-paper-border-strong bg-paper-canvas p-5 dark:border-obsidian-border-strong dark:bg-obsidian-canvas">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold">{showSettings ? t.navSettings : t.navAbout}</h2>
+          <div className={`relative z-10 max-h-[90vh] w-full overflow-y-auto border border-paper-border-strong bg-paper-canvas p-5 dark:border-obsidian-border-strong dark:bg-obsidian-canvas ${showSettings ? 'max-w-2xl' : 'max-w-xl'}`}>
+            <div className="mb-4 flex items-center justify-between border-b border-paper-border pb-3 dark:border-obsidian-border-strong">
+              <h2 className="text-lg font-normal text-paper-ink dark:text-obsidian-ink">{showSettings ? t.navSettings : 'About Nuflash - E-Ink Reader Firmware Flasher'}</h2>
               <button ref={dialogCloseRef} type="button" aria-label={t.navCloseMenu} onClick={closeDialog} className="inline-flex h-9 w-9 items-center justify-center border border-paper-border-strong bg-paper-surface hover:bg-paper-hover dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:hover:bg-obsidian-hover">
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
             {showSettings && (
-              <SettingsView t={t} theme={theme} onChangeTheme={setTheme} language={language} onChangeLanguage={setLanguage} tooltipsEnabled={tooltipsEnabled} onToggleTooltips={setTooltipsEnabled} defaultBaudRate={defaultBaudRate} onChangeBaudRate={setDefaultBaudRate} defaultVerify={defaultVerify} onToggleVerify={setDefaultVerify} />
+              <SettingsView
+                t={t}
+                values={{ theme, language, tooltipsEnabled, defaultBaudRate, defaultVerify }}
+                onApply={(next) => applySettings(next, false)}
+                onSaveDefault={(next) => applySettings(next, true)}
+                onClose={closeDialog}
+              />
             )}
-            {showAbout && <AboutView t={t} />}
+            {showAbout && <AboutView t={t} onClose={closeDialog} />}
           </div>
         </div>
       )}

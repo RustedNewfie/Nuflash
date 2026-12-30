@@ -1,4 +1,4 @@
-import { CheckCircle2, Globe, Moon, Play, ShieldAlert, Sun, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Heart, Languages, LayoutGrid, Moon, Play, SlidersHorizontal, Star, Sun, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import corpusData from '../../tests/corpus/firmware_corpus.json';
 import { NUFLASH_ICON_URL } from '../assets/media';
@@ -151,106 +151,66 @@ export function CorpusView({ t }: CorpusViewProps) {
   );
 }
 
+export interface SettingsValues {
+  theme: ThemeMode;
+  language: string;
+  tooltipsEnabled: boolean;
+  defaultBaudRate: BaudRate;
+  defaultVerify: boolean;
+}
+
+const DEFAULT_SETTINGS: SettingsValues = {
+  theme: 'paper-light',
+  language: 'en',
+  tooltipsEnabled: true,
+  defaultBaudRate: 921600,
+  defaultVerify: true,
+};
+
 interface SettingsViewProps {
   t: UiStrings;
-  theme: ThemeMode;
-  onChangeTheme: (mode: ThemeMode) => void;
-  language: string;
-  onChangeLanguage: (code: string) => void;
-  tooltipsEnabled: boolean;
-  onToggleTooltips: (enabled: boolean) => void;
-  defaultBaudRate: BaudRate;
-  onChangeBaudRate: (baud: BaudRate) => void;
-  defaultVerify: boolean;
-  onToggleVerify: (enabled: boolean) => void;
+  values: SettingsValues;
+  onApply: (next: SettingsValues) => void;
+  onSaveDefault: (next: SettingsValues) => void;
+  onClose?: () => void;
 }
 
 export function SettingsView({
   t,
-  theme,
-  onChangeTheme,
-  language,
-  onChangeLanguage,
-  tooltipsEnabled,
-  onToggleTooltips,
-  defaultBaudRate,
-  onChangeBaudRate,
-  defaultVerify,
-  onToggleVerify,
+  values,
+  onApply,
+  onSaveDefault,
+  onClose,
 }: SettingsViewProps) {
+  const [draft, setDraft] = useState<SettingsValues>(values);
+
+  const secondaryBtn =
+    'inline-flex min-h-[34px] items-center border border-paper-border-strong bg-paper-surface px-4 py-1.5 text-xs font-medium text-paper-ink hover:bg-paper-hover transition-colors duration-150 dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:text-obsidian-ink dark:hover:bg-obsidian-hover';
+  const primaryBtn =
+    'inline-flex min-h-[34px] items-center border border-black bg-black px-4 py-1.5 text-xs font-bold text-white hover:opacity-90 transition-opacity duration-150 dark:border-white dark:bg-white dark:text-black';
+
   return (
-    <div className="space-y-6 max-w-3xl">
-      <section className="rounded-xl border border-paper-border bg-paper-surface p-6 dark:border-obsidian-border dark:bg-obsidian-surface space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-paper-ink dark:text-obsidian-ink">
-            {t.navSettings}
-          </h1>
-          <p className="mt-1 text-sm text-paper-ink-secondary dark:text-obsidian-ink-secondary">
-            {t.settingsSubtitle}
-          </p>
+    <div className="space-y-5 text-sm text-paper-ink dark:text-obsidian-ink">
+      {/* Section 1: Language */}
+      <section className="space-y-2.5">
+        <div className="flex items-center gap-2">
+          <Languages className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <h3 className="text-[17px] font-normal text-paper-ink dark:text-obsidian-ink">
+            {t.labelLanguage}
+          </h3>
         </div>
-
-        {/* 2 Theme Selector */}
-        <div className="space-y-3 border-t border-paper-border-soft pt-5 dark:border-obsidian-border-soft">
-          <div className="flex items-center gap-1">
-            <h2 className="text-sm font-semibold text-paper-ink dark:text-obsidian-ink">
-              {t.labelTheme}
-            </h2>
-            <InfoTooltip text={t.tipTheme} enabled={tooltipsEnabled} ariaLabel={t.tooltipInfoLabel} />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2" role="group" aria-label={t.labelTheme}>
-            <button
-              type="button"
-              aria-pressed={theme === 'paper-light'}
-              onClick={() => onChangeTheme('paper-light')}
-              className={`flex min-h-[68px] items-center gap-3 rounded-xl border p-4 text-start transition-colors duration-150 ${
-                theme === 'paper-light'
-                  ? 'border-paper-accent bg-paper-accent-soft text-paper-ink dark:border-obsidian-accent dark:bg-obsidian-accent-soft dark:text-obsidian-ink'
-                  : 'border-paper-border bg-paper-subtle text-paper-ink-secondary hover:border-paper-accent-border dark:border-obsidian-border dark:bg-obsidian-subtle dark:text-obsidian-ink-secondary dark:hover:border-obsidian-accent-border'
-              }`}
-            >
-              <Sun className="h-5 w-5 shrink-0 text-paper-accent dark:text-obsidian-accent" aria-hidden="true" />
-              <div>
-                <p className="text-sm font-semibold">{t.themePaperLight}</p>
-                <p className="text-xs text-paper-ink-muted dark:text-obsidian-ink-muted">{t.themePaperLightDesc}</p>
-              </div>
-            </button>
-            <button
-              type="button"
-              aria-pressed={theme === 'obsidian-dark'}
-              onClick={() => onChangeTheme('obsidian-dark')}
-              className={`flex min-h-[68px] items-center gap-3 rounded-xl border p-4 text-start transition-colors duration-150 ${
-                theme === 'obsidian-dark'
-                  ? 'border-paper-accent bg-paper-accent-soft text-paper-ink dark:border-obsidian-accent dark:bg-obsidian-accent-soft dark:text-obsidian-ink'
-                  : 'border-paper-border bg-paper-subtle text-paper-ink-secondary hover:border-paper-accent-border dark:border-obsidian-border dark:bg-obsidian-subtle dark:text-obsidian-ink-secondary dark:hover:border-obsidian-accent-border'
-              }`}
-            >
-              <Moon className="h-5 w-5 shrink-0 text-paper-accent dark:text-obsidian-accent" aria-hidden="true" />
-              <div>
-                <p className="text-sm font-semibold">{t.themeObsidianDark}</p>
-                <p className="text-xs text-paper-ink-muted dark:text-obsidian-ink-muted">{t.themeObsidianDarkDesc}</p>
-              </div>
-            </button>
-          </div>
-        </div>
-
-        {/* 44-Language Selector */}
-        <div className="space-y-3 border-t border-paper-border-soft pt-5 dark:border-obsidian-border-soft">
-          <div className="flex items-center gap-1">
-            <Globe className="h-4 w-4 text-paper-ink-muted dark:text-obsidian-ink-muted me-1" aria-hidden="true" />
-            <label
-              htmlFor="settings-language"
-              className="text-sm font-semibold text-paper-ink dark:text-obsidian-ink"
-            >
-              {t.labelLanguage} ({LANGUAGES.length})
-            </label>
-            <InfoTooltip text={t.tipLanguage} enabled={tooltipsEnabled} ariaLabel={t.tooltipInfoLabel} />
-          </div>
+        <p className="text-xs text-paper-ink-secondary dark:text-obsidian-ink-secondary">
+          Choose the interface language (Reset restores English).
+        </p>
+        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+          <label htmlFor="settings-language" className="text-sm text-paper-ink dark:text-obsidian-ink">
+            App language:
+          </label>
           <select
             id="settings-language"
-            value={language}
-            onChange={(e) => onChangeLanguage(e.target.value)}
-            className="w-full min-h-[42px] rounded-lg border border-paper-border-strong bg-paper-subtle px-3 py-2 text-sm text-paper-ink dark:border-obsidian-border-strong dark:bg-obsidian-input dark:text-obsidian-ink"
+            value={draft.language}
+            onChange={(e) => setDraft((prev) => ({ ...prev, language: e.target.value }))}
+            className="min-h-[34px] min-w-[220px] border border-paper-border-strong bg-paper-surface px-3 py-1 text-sm text-paper-ink dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:text-obsidian-ink"
           >
             {LANGUAGES.map((lang) => (
               <option key={lang.code} value={lang.code}>
@@ -258,133 +218,278 @@ export function SettingsView({
               </option>
             ))}
           </select>
-        </div>
-
-        {/* Flashing Defaults & Tooltips */}
-        <div className="space-y-4 border-t border-paper-border-soft pt-5 dark:border-obsidian-border-soft">
-          <h2 className="text-sm font-semibold text-paper-ink dark:text-obsidian-ink">
-            {t.settingsDefaultsTitle}
-          </h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5 text-xs font-medium text-paper-ink dark:text-obsidian-ink">
-              <span>{t.labelBaudRate}</span>
-              <select
-                value={defaultBaudRate}
-                onChange={(e) => onChangeBaudRate(Number(e.target.value) as BaudRate)}
-                className="bidi-ltr w-full min-h-[42px] rounded-lg border border-paper-border-strong bg-paper-subtle px-3 py-2 font-mono text-sm tabular-nums text-paper-ink dark:border-obsidian-border-strong dark:bg-obsidian-input dark:text-obsidian-ink"
-              >
-                <option value={921600}>921600</option>
-                <option value={460800}>460800</option>
-                <option value={115200}>115200</option>
-              </select>
-            </label>
-            <div className="flex flex-col justify-end gap-2">
-              <label className="flex min-h-[36px] items-center gap-2 text-xs text-paper-ink dark:text-obsidian-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={tooltipsEnabled}
-                  onChange={(e) => onToggleTooltips(e.target.checked)}
-                  className="h-4 w-4 rounded accent-paper-accent dark:accent-obsidian-accent"
-                />
-                <span>{t.labelTooltips}</span>
-              </label>
-              <label className="flex min-h-[36px] items-center gap-2 text-xs text-paper-ink dark:text-obsidian-ink cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={defaultVerify}
-                  onChange={(e) => onToggleVerify(e.target.checked)}
-                  className="h-4 w-4 rounded accent-paper-accent dark:accent-obsidian-accent"
-                />
-                <span>{t.settingsAlwaysVerify}</span>
-              </label>
-            </div>
-          </div>
+          <InfoTooltip text={t.tipLanguage} enabled={draft.tooltipsEnabled} ariaLabel={t.tooltipInfoLabel} />
         </div>
       </section>
+
+      <hr className="border-paper-border dark:border-obsidian-border-strong" />
+
+      {/* Section 2: Appearance & Theme */}
+      <section className="space-y-2.5">
+        <div className="flex items-center gap-2">
+          <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <h3 className="text-[17px] font-normal text-paper-ink dark:text-obsidian-ink">
+            Appearance &amp; Theme
+          </h3>
+        </div>
+        <p className="text-xs text-paper-ink-secondary dark:text-obsidian-ink-secondary">
+          Choose your high-contrast E-Ink display mode.
+        </p>
+        <div className="flex flex-wrap items-center gap-2.5 pt-1" role="group" aria-label={t.labelTheme}>
+          <button
+            type="button"
+            aria-pressed={draft.theme === 'paper-light'}
+            onClick={() => setDraft((prev) => ({ ...prev, theme: 'paper-light' }))}
+            className={`inline-flex min-h-[34px] items-center gap-2 border px-3.5 py-1.5 text-xs transition-colors duration-150 ${
+              draft.theme === 'paper-light'
+                ? 'border-black bg-black font-bold text-white dark:border-white dark:bg-white dark:text-black'
+                : 'border-paper-border-strong bg-paper-surface font-medium text-paper-ink hover:bg-paper-hover dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:text-obsidian-ink dark:hover:bg-obsidian-hover'
+            }`}
+          >
+            <Sun className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t.themePaperLight}</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={draft.theme === 'obsidian-dark'}
+            onClick={() => setDraft((prev) => ({ ...prev, theme: 'obsidian-dark' }))}
+            className={`inline-flex min-h-[34px] items-center gap-2 border px-3.5 py-1.5 text-xs transition-colors duration-150 ${
+              draft.theme === 'obsidian-dark'
+                ? 'border-black bg-black font-bold text-white dark:border-white dark:bg-white dark:text-black'
+                : 'border-paper-border-strong bg-paper-surface font-medium text-paper-ink hover:bg-paper-hover dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:text-obsidian-ink dark:hover:bg-obsidian-hover'
+            }`}
+          >
+            <Moon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t.themeObsidianDark}</span>
+          </button>
+          <InfoTooltip text={t.tipTheme} enabled={draft.tooltipsEnabled} ariaLabel={t.tooltipInfoLabel} />
+        </div>
+      </section>
+
+      <hr className="border-paper-border dark:border-obsidian-border-strong" />
+
+      {/* Section 3: Flashing & Behavior */}
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <h3 className="text-[17px] font-normal text-paper-ink dark:text-obsidian-ink">
+            {t.settingsDefaultsTitle}
+          </h3>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label htmlFor="settings-baud" className="text-sm text-paper-ink dark:text-obsidian-ink">
+            {t.labelBaudRate}:
+          </label>
+          <select
+            id="settings-baud"
+            value={draft.defaultBaudRate}
+            onChange={(e) =>
+              setDraft((prev) => ({ ...prev, defaultBaudRate: Number(e.target.value) as BaudRate }))
+            }
+            className="bidi-ltr min-h-[34px] min-w-[120px] border border-paper-border-strong bg-paper-surface px-3 py-1 font-mono text-sm tabular-nums text-paper-ink dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:text-obsidian-ink"
+          >
+            <option value={921600}>921600</option>
+            <option value={460800}>460800</option>
+            <option value={115200}>115200</option>
+          </select>
+        </div>
+        <div className="space-y-2">
+          <label className="flex items-center gap-2 text-sm text-paper-ink dark:text-obsidian-ink cursor-pointer">
+            <input
+              type="checkbox"
+              checked={draft.tooltipsEnabled}
+              onChange={(e) => setDraft((prev) => ({ ...prev, tooltipsEnabled: e.target.checked }))}
+              className="h-4 w-4 accent-black dark:accent-white"
+            />
+            <span>{t.labelTooltips}</span>
+          </label>
+          <label className="flex items-center gap-2 text-sm text-paper-ink dark:text-obsidian-ink cursor-pointer">
+            <input
+              type="checkbox"
+              checked={draft.defaultVerify}
+              onChange={(e) => setDraft((prev) => ({ ...prev, defaultVerify: e.target.checked }))}
+              className="h-4 w-4 accent-black dark:accent-white"
+            />
+            <span>{t.settingsAlwaysVerify}</span>
+          </label>
+        </div>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2 pt-2">
+        <button type="button" onClick={() => onApply(draft)} className={secondaryBtn}>
+          Apply
+        </button>
+        <button type="button" onClick={() => onSaveDefault(draft)} className={primaryBtn}>
+          Save as default
+        </button>
+        <button type="button" onClick={() => setDraft(DEFAULT_SETTINGS)} className={secondaryBtn}>
+          Reset defaults
+        </button>
+        {onClose && (
+          <button type="button" onClick={onClose} className={secondaryBtn}>
+            Close
+          </button>
+        )}
+      </div>
     </div>
   );
 }
 
 interface AboutViewProps {
   t: UiStrings;
+  onClose?: () => void;
 }
 
-export function AboutView({ t }: AboutViewProps) {
-  return (
-    <div className="space-y-6 max-w-3xl">
-      <section className="rounded-xl border border-paper-border bg-paper-surface p-6 dark:border-obsidian-border dark:bg-obsidian-surface space-y-6">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-          <img
-            src={NUFLASH_ICON_URL}
-            alt="Nuflash app icon showing a Newfoundland dog holding a lightning bolt"
-            referrerPolicy="no-referrer"
-            className="h-24 w-24 shrink-0 rounded-2xl border border-paper-border object-cover dark:border-obsidian-border-strong"
-          />
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight text-paper-ink dark:text-obsidian-ink">
-              Nuflash - E-Ink Reader Firmware Flasher
-            </h1>
-            <p className="text-sm text-paper-ink-secondary dark:text-obsidian-ink-secondary">
-              {t.aboutSubtitle} · <span className="bidi-ltr font-mono font-medium">v{APP_VERSION}</span>
-            </p>
-            <p className="text-xs text-paper-ink-muted dark:text-obsidian-ink-muted">
-              MIT · RustedNewfie Desktop Suite
-            </p>
-          </div>
-        </div>
+export function AboutView({ t, onClose }: AboutViewProps) {
+  const linkClass =
+    'text-[#007ACC] hover:underline dark:text-[#60AFFF]';
 
-        <div className="rounded-lg border border-paper-accent-border bg-paper-accent-soft p-4 flex gap-3 dark:border-obsidian-accent-border dark:bg-obsidian-accent-soft">
-          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-paper-accent dark:text-obsidian-accent-text" aria-hidden="true" />
-          <p className="text-xs leading-relaxed text-paper-accent-body dark:text-obsidian-accent-body">
-            <strong>{t.aboutDisclaimerTitle}</strong> {t.aboutDisclaimerBody}
+  return (
+    <div className="space-y-4 text-sm text-paper-ink dark:text-obsidian-ink">
+      <div className="flex items-center gap-3">
+        <img
+          src={NUFLASH_ICON_URL}
+          alt="Nuflash app icon showing a Newfoundland dog holding a lightning bolt"
+          referrerPolicy="no-referrer"
+          className="h-12 w-12 shrink-0 border border-paper-border object-cover dark:border-obsidian-border-strong"
+        />
+        <div className="min-w-0">
+          <h3 className="text-lg font-bold tracking-tight text-paper-ink dark:text-obsidian-ink">
+            Nuflash - E-Ink Reader Firmware Flasher
+          </h3>
+          <p className="text-xs text-paper-ink-secondary dark:text-obsidian-ink-secondary">
+            Version <span className="bidi-ltr font-mono">{APP_VERSION}</span> (MIT License)
           </p>
         </div>
+      </div>
 
-        <div className="space-y-3 border-t border-paper-border-soft pt-5 dark:border-obsidian-border-soft">
-          <h2 className="text-sm font-semibold text-paper-ink dark:text-obsidian-ink">
-            {t.aboutCompanions}
-          </h2>
-          <div className="flex flex-wrap gap-4 text-xs font-medium">
+      <p className="text-sm leading-relaxed text-paper-ink dark:text-obsidian-ink">
+        Cross-platform ESP32 e-ink reader firmware flasher with read-only backups, image validation, and guarded flashing.
+      </p>
+
+      <hr className="border-paper-border dark:border-obsidian-border-strong" />
+
+      <dl className="space-y-2 text-sm">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <dt className="text-paper-ink dark:text-obsidian-ink">Website:</dt>
+          <dd>
+            <a
+              href="https://rustednewfie.github.io/"
+              target="_blank"
+              rel="noreferrer"
+              className={`bidi-ltr ${linkClass}`}
+            >
+              RustedNewfie.github.io
+            </a>
+          </dd>
+        </div>
+        <div className="flex flex-wrap items-baseline gap-2">
+          <dt className="text-paper-ink dark:text-obsidian-ink">E-mail:</dt>
+          <dd>
+            <a
+              href="mailto:RustedNewfie@iCloud.com"
+              className={`bidi-ltr ${linkClass}`}
+            >
+              RustedNewfie@iCloud.com
+            </a>
+          </dd>
+        </div>
+        <div className="flex flex-wrap items-baseline gap-2">
+          <dt className="text-paper-ink dark:text-obsidian-ink">Icons:</dt>
+          <dd>
+            <a
+              href="https://lucide.dev"
+              target="_blank"
+              rel="noreferrer"
+              className={linkClass}
+            >
+              Lucide Icons (ISC)
+            </a>
+          </dd>
+        </div>
+        <div className="flex flex-wrap items-baseline gap-2">
+          <dt className="text-paper-ink dark:text-obsidian-ink">Spec reference:</dt>
+          <dd>
+            <a
+              href="https://github.com/crosspoint-reader/crosspoint-tools"
+              target="_blank"
+              rel="noreferrer"
+              className={`bidi-ltr ${linkClass}`}
+            >
+              crosspoint-reader/crosspoint-tools
+            </a>
+          </dd>
+        </div>
+        <div className="flex flex-wrap items-baseline gap-2">
+          <dt className="text-paper-ink dark:text-obsidian-ink">Companion apps:</dt>
+          <dd className="flex flex-wrap items-center gap-2">
             <a
               href="https://github.com/RustedNewfie/Nuflow"
               target="_blank"
               rel="noreferrer"
-              className="text-paper-accent hover:underline dark:text-obsidian-accent"
+              className={linkClass}
             >
               Nuflow
             </a>
-            <span className="text-paper-border-strong dark:text-obsidian-border-strong" aria-hidden="true">·</span>
+            <span aria-hidden="true">·</span>
             <a
               href="https://github.com/RustedNewfie/Nufolio"
               target="_blank"
               rel="noreferrer"
-              className="text-paper-accent hover:underline dark:text-obsidian-accent"
+              className={linkClass}
             >
               Nufolio
             </a>
-            <span className="text-paper-border-strong dark:text-obsidian-border-strong" aria-hidden="true">·</span>
+            <span aria-hidden="true">·</span>
             <a
               href="https://github.com/RustedNewfie/Nuframe"
               target="_blank"
               rel="noreferrer"
-              className="text-paper-accent hover:underline dark:text-obsidian-accent"
+              className={linkClass}
             >
               Nuframe
             </a>
-          </div>
+          </dd>
         </div>
+      </dl>
 
-        <div className="space-y-2 border-t border-paper-border-soft pt-5 text-xs text-paper-ink-secondary dark:border-obsidian-border-soft dark:text-obsidian-ink-secondary">
-          <p>
-            <strong className="text-paper-ink dark:text-obsidian-ink">Typography & Icons:</strong>{' '}
-            Plus Jakarta Sans, JetBrains Mono, and Lucide Icons.
-          </p>
-          <p>
-            <strong className="text-paper-ink dark:text-obsidian-ink">Architecture:</strong>{' '}
-            Native Rust workspace (<span className="bidi-ltr font-mono">nuflash-core</span>, <span className="bidi-ltr font-mono">nuflash-esp</span>, <span className="bidi-ltr font-mono">nuflash-catalog</span>, <span className="bidi-ltr font-mono">nuflash-i18n</span>, <span className="bidi-ltr font-mono">nuflash-app</span>) paired with this browser-based Web Preview.
-          </p>
+      <p className="flex items-start gap-2 text-xs leading-relaxed text-paper-accent-ink dark:text-obsidian-accent-text">
+        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>{t.aboutDisclaimerBody}</span>
+      </p>
+
+      <div className="border border-paper-border-strong bg-paper-canvas p-4 space-y-3 dark:border-obsidian-border-strong dark:bg-obsidian-canvas">
+        <p className="text-sm leading-relaxed text-paper-ink dark:text-obsidian-ink">
+          Financial support is never expected. A star on GitHub helps more people discover Nuflash and makes a real difference to its development.
+        </p>
+        <a
+          href="https://github.com/RustedNewfie/Nuflash"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-[34px] items-center gap-2 border border-black bg-black px-3.5 py-1.5 text-xs font-bold text-white hover:opacity-90 transition-opacity duration-150 dark:border-white dark:bg-white dark:text-black"
+        >
+          <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+          <span>Star Nuflash on GitHub</span>
+        </a>
+      </div>
+
+      <p className="flex items-center gap-1.5 text-sm text-paper-ink dark:text-obsidian-ink">
+        <span>Made with</span>
+        <Heart className="h-3.5 w-3.5 fill-[#DC2626] text-[#DC2626] dark:fill-[#F87171] dark:text-[#F87171]" aria-label="love" />
+        <span>by RustedNewfie</span>
+      </p>
+
+      {onClose && (
+        <div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex min-h-[34px] items-center border border-paper-border-strong bg-paper-surface px-4 py-1.5 text-xs font-medium text-paper-ink hover:bg-paper-hover transition-colors duration-150 dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:text-obsidian-ink dark:hover:bg-obsidian-hover"
+          >
+            Close
+          </button>
         </div>
-      </section>
+      )}
     </div>
   );
 }

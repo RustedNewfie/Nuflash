@@ -12,7 +12,7 @@
 
 The latest published prerelease is [**v0.0.1-beta**](https://github.com/RustedNewfie/Nuflash/releases/tag/v0.0.1-beta) (development continues as `v0.0.2-beta`). Assets include the macOS DMGs (universal / Apple Silicon / Intel), Windows x64 setup + portable zip (plus ARM64 portable zip), and Linux AppImages/tarballs listed in the README download table, with `SHA256SUMS.txt` for verification.
 
-- **macOS:** open the `.dmg`, drag **Nuflash.app** to **Applications**. Builds are ad-hoc signed and not notarized, so Gatekeeper blocks first launch: macOS 15+ → **System Settings → Privacy & Security → Open Anyway**; older macOS → **Control-click → Open**. If the app only bounces in the Dock, run `xattr -dr com.apple.quarantine /Applications/Nuflash.app`.
+- **macOS:** open the `.dmg` and drag **Nuflash.app** into **Applications** (the next DMG build includes the updated Retina background and centered icon layout). Builds are ad-hoc signed and not notarized, so Gatekeeper blocks first launch: macOS 15+ → **System Settings → Privacy & Security → Open Anyway**; older macOS → **Control-click → Open**. If the app only bounces in the Dock, run `xattr -dr com.apple.quarantine /Applications/Nuflash.app`.
 - **Windows:** run the `-setup.exe` installer or unzip the portable archive and run `nuflash.exe`. Unsigned builds may trigger SmartScreen (**More info → Run anyway** only for downloads from this repository with a matching checksum).
 - **Linux:** `chmod +x` the AppImage and run it, or extract the tarball and run `./nuflash`.
 
@@ -69,11 +69,11 @@ Before any backup or flashing:
 
 ## 5. Themes, Languages & Tooltips
 
-Open **Settings** with the button at the top-right of the header (it opens as a separate window/dialog; **About** sits next to it) to:
+Open **Settings** with the button at the top-right of the header (it opens as a separate window/dialog; **About** sits next to it and shows version/MIT license info, project/companion links, a compact safety notice, a Star-on-GitHub button, and **Close**) to:
 - Switch between the sibling monochrome E-Ink themes **Paper Light** (white/black) and **Obsidian Dark** (black/white) — same tokens as Nuflow/Nufolio/Nuframe: zero corner rounding, 1px hairline borders, inverted selection and primary buttons, Bitter Pro typography with DejaVu Sans glyph fallback, and Lucide icons in both the native Rust app and the Web Preview.
 - Choose any of **44 fully translated languages** by native name across all menus, tooltips, table headers, and status prompts (Arabic, Hebrew, and Persian automatically switch layout to right-to-left while isolating commands, ports, offsets, and hashes in LTR). The native build embeds Bitter Pro Regular/Bold and DejaVu Sans (44-language glyph fallback) exactly like the companion apps; the Web Preview loads the same fonts from `public/fonts/`.
 - Toggle **Hover Tooltips** to see plain-language explanations for offsets, baud rates, chip families, and safety toggles (tooltips wait briefly on hover, open immediately on keyboard focus or tap, flip downward near the top edge, and dismiss with outside click or `Escape`; the Settings/About dialogs trap keyboard focus and close with `Escape` or backdrop tap).
-- Adjust default baud rate (`115200` recommended for recovery, `921600` for fast USB-C transfers) and verification options. Preferences persist across reloads in both the Web Preview (`localStorage`) and native desktop app (`prefs.cfg`).
+- Adjust default baud rate (`115200` recommended for recovery, `921600` for fast USB-C transfers) and verification options (mandatory read-back verification is shown checked and locked on native hardware builds). Use **Apply** to update the current session, **Save as default** to persist to `localStorage` / `prefs.cfg`, **Reset defaults** to restore defaults, or **Close** to dismiss.
 
 ---
 

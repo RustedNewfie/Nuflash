@@ -131,6 +131,33 @@ enum ProgressOwner {
     Backup,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SettingsDraft {
+    theme: ThemeMode,
+    language_code: &'static str,
+    baud_rate: BaudRate,
+    verify_after_write: bool,
+}
+
+impl Default for SettingsDraft {
+    fn default() -> Self {
+        Self {
+            theme: ThemeMode::PaperLight,
+            language_code: "en",
+            baud_rate: BaudRate::B921600,
+            verify_after_write: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SettingsAction {
+    Apply,
+    SaveDefault,
+    Reset,
+    Close,
+}
+
 struct NuflashApp {
     tab: ActiveTab,
     theme: ThemeMode,
@@ -158,6 +185,7 @@ struct NuflashApp {
     backup_proof: Option<BackupProof>,
     confirm_flash_open: bool,
     show_settings: bool,
+    settings_draft: SettingsDraft,
     show_about: bool,
     active_cancel: Option<Arc<AtomicBool>>,
     progress_owner: Option<ProgressOwner>,
@@ -198,6 +226,7 @@ impl Default for NuflashApp {
             backup_proof: None,
             confirm_flash_open: false,
             show_settings: false,
+            settings_draft: SettingsDraft::default(),
             show_about: false,
             active_cancel: None,
             progress_owner: None,
@@ -315,6 +344,29 @@ impl NuflashApp {
         })
     }
 
+    fn current_settings_draft(&self) -> SettingsDraft {
+        SettingsDraft {
+            theme: self.theme,
+            language_code: self.language_code,
+            baud_rate: self.baud_rate,
+            verify_after_write: self.verify_after_write,
+        }
+    }
+
+    fn apply_settings_draft(&mut self, draft: SettingsDraft, persist: bool) {
+        self.theme = draft.theme;
+        self.language_code = draft.language_code;
+        self.baud_rate = draft.baud_rate;
+        self.verify_after_write = if cfg!(feature = "espflash-backend") {
+            true
+        } else {
+            draft.verify_after_write
+        };
+        if persist {
+            self.save_prefs();
+        }
+    }
+
     fn load_prefs(&mut self) {
         let Some(path) = Self::prefs_path() else {
             return;
@@ -322,6 +374,7 @@ impl NuflashApp {
         if let Ok(content) = fs::read_to_string(path) {
             self.apply_serialized_prefs(&content);
         }
+        self.settings_draft = self.current_settings_draft();
     }
 
     fn save_prefs(&mut self) {
@@ -860,6 +913,7 @@ impl eframe::App for NuflashApp {
                         ))
                         .clicked()
                     {
+                        self.settings_draft = self.current_settings_draft();
                         self.show_settings = true;
                     }
                 });
@@ -1406,7 +1460,8 @@ impl eframe::App for NuflashApp {
 }
 
 impl NuflashApp {
-    /// Sibling-style Settings window (centered, non-resizable, Esc/X close).
+    /// Sibling-style Settings window (Nufolio parity: Language, Appearance & Theme,
+    /// Flashing & Behavior, and Apply / Save as default / Reset defaults / Close).
     fn render_settings_window(
         &mut self,
         ctx: &egui::Context,
@@ -1417,27 +1472,74 @@ impl NuflashApp {
             return;
         }
         let mut open = self.show_settings;
+        let mut draft = self.settings_draft;
+        let mut action: Option<SettingsAction> = None;
+        let icons = self.icons.as_ref();
+
         egui::Window::new(t.nav_settings)
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.set_min_width(340.0);
-                ui.set_max_width(520.0);
+                ui.set_min_width(560.0);
+                ui.set_max_width(640.0);
+
+                // Section 1: Language
                 ui.horizontal(|ui| {
-                    let light_active = self.theme == ThemeMode::PaperLight;
-                    let dark_active = self.theme == ThemeMode::ObsidianDark;
+                    draw_icon(ui, icons.map(|i| &i.settings), 16.0);
+                    ui.label(egui::RichText::new(t.label_language).size(17.0));
+                });
+                ui.add_space(2.0);
+                ui.small("Choose the interface language (Reset restores English).");
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label("App language:");
+                    egui::ComboBox::from_id_salt("settings_language")
+                        .width(200.0)
+                        .selected_text(language_native_name(draft.language_code))
+                        .show_ui(ui, |ui| {
+                            for code in SUPPORTED_LANGUAGES {
+                                ui.selectable_value(
+                                    &mut draft.language_code,
+                                    code,
+                                    language_native_name(code),
+                                );
+                            }
+                        });
+                });
+                if requires_extended_font_fallback(draft.language_code)
+                    && !self.fallback_font_loaded
+                {
+                    ui.add_space(4.0);
+                    ui.small(extra.note_extended_fonts);
+                }
+
+                ui.add_space(8.0);
+                ui.separator();
+                ui.add_space(6.0);
+
+                // Section 2: Appearance & Theme
+                ui.horizontal(|ui| {
+                    draw_icon(ui, icons.map(|i| &i.sun), 16.0);
+                    ui.label(egui::RichText::new("Appearance & Theme").size(17.0));
+                });
+                ui.add_space(2.0);
+                ui.small("Choose your high-contrast E-Ink display mode.");
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    let light_active = draft.theme == ThemeMode::PaperLight;
+                    let dark_active = draft.theme == ThemeMode::ObsidianDark;
                     let light_btn = if light_active {
                         primary_icon_button(
-                            self.icons.as_ref().map(|i| &i.sun),
+                            icons.map(|i| &i.sun),
                             t.theme_light,
                             ui,
                             true,
                         )
                     } else {
                         secondary_icon_button(
-                            self.icons.as_ref().map(|i| &i.sun),
+                            icons.map(|i| &i.sun),
                             t.theme_light,
                             ui,
                             true,
@@ -1445,74 +1547,134 @@ impl NuflashApp {
                     };
                     let dark_btn = if dark_active {
                         primary_icon_button(
-                            self.icons.as_ref().map(|i| &i.moon),
+                            icons.map(|i| &i.moon),
                             t.theme_dark,
                             ui,
                             true,
                         )
                     } else {
                         secondary_icon_button(
-                            self.icons.as_ref().map(|i| &i.moon),
+                            icons.map(|i| &i.moon),
                             t.theme_dark,
                             ui,
                             true,
                         )
                     };
-                    let mut changed = false;
-                    if ui.add(light_btn).clicked() && !light_active {
-                        self.theme = ThemeMode::PaperLight;
-                        changed = true;
+                    if ui.add(light_btn).clicked() {
+                        draft.theme = ThemeMode::PaperLight;
                     }
-                    if ui.add(dark_btn).clicked() && !dark_active {
-                        self.theme = ThemeMode::ObsidianDark;
-                        changed = true;
-                    }
-                    if changed {
-                        self.save_prefs();
+                    if ui.add(dark_btn).clicked() {
+                        draft.theme = ThemeMode::ObsidianDark;
                     }
                 });
-                if egui::ComboBox::from_label(t.label_language)
-                    .selected_text(language_native_name(self.language_code))
-                    .show_ui(ui, |ui| {
-                        let mut changed = false;
-                        for code in SUPPORTED_LANGUAGES {
-                            changed |= ui
-                                .selectable_value(
-                                    &mut self.language_code,
-                                    code,
-                                    language_native_name(code),
-                                )
-                                .changed();
-                        }
-                        changed
-                    })
-                    .inner
-                    .unwrap_or(false)
-                {
-                    self.save_prefs();
+
+                ui.add_space(8.0);
+                ui.separator();
+                ui.add_space(6.0);
+
+                // Section 3: Flashing & Behavior
+                ui.horizontal(|ui| {
+                    draw_icon(ui, icons.map(|i| &i.wrench), 16.0);
+                    ui.label(egui::RichText::new("Flashing & Behavior").size(17.0));
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(format!("{}:", t.label_baud_rate));
+                    egui::ComboBox::from_id_salt("settings_baud")
+                        .width(120.0)
+                        .selected_text(draft.baud_rate.as_u32().to_string())
+                        .show_ui(ui, |ui| {
+                            for rate in [BaudRate::B921600, BaudRate::B460800, BaudRate::B115200] {
+                                ui.selectable_value(
+                                    &mut draft.baud_rate,
+                                    rate,
+                                    rate.as_u32().to_string(),
+                                );
+                            }
+                        });
+                });
+                ui.add_space(4.0);
+                if cfg!(feature = "espflash-backend") {
+                    let mut forced_verify = true;
+                    ui.add_enabled(
+                        false,
+                        egui::Checkbox::new(
+                            &mut forced_verify,
+                            format!("{} (mandatory on hardware)", t.label_verify_after_write),
+                        ),
+                    );
+                } else {
+                    ui.checkbox(&mut draft.verify_after_write, t.label_verify_after_write);
                 }
-                if requires_extended_font_fallback(self.language_code) && !self.fallback_font_loaded
-                {
-                    ui.label(extra.note_extended_fonts);
-                }
+
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(secondary_icon_button(None, "Apply", ui, true))
+                        .clicked()
+                    {
+                        action = Some(SettingsAction::Apply);
+                    }
+                    if ui
+                        .add(primary_icon_button(None, "Save as default", ui, true))
+                        .clicked()
+                    {
+                        action = Some(SettingsAction::SaveDefault);
+                    }
+                    if ui
+                        .add(secondary_icon_button(None, "Reset defaults", ui, true))
+                        .clicked()
+                    {
+                        action = Some(SettingsAction::Reset);
+                    }
+                    if ui
+                        .add(secondary_icon_button(None, "Close", ui, true))
+                        .clicked()
+                    {
+                        action = Some(SettingsAction::Close);
+                    }
+                });
             });
+
+        self.settings_draft = draft;
         let esc = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        match action {
+            Some(SettingsAction::Apply) => {
+                self.apply_settings_draft(draft, false);
+                self.status_line = "Settings applied for this session.".into();
+            }
+            Some(SettingsAction::SaveDefault) => {
+                self.status_line = "Settings saved as default.".into();
+                self.apply_settings_draft(draft, true);
+            }
+            Some(SettingsAction::Reset) => {
+                self.settings_draft = SettingsDraft::default();
+            }
+            Some(SettingsAction::Close) => {
+                open = false;
+            }
+            None => {}
+        }
         self.show_settings = open && !esc;
     }
 
-    /// Sibling-style About window (centered, non-resizable, Esc/X close).
+    /// Sibling-style About window (Nufolio parity: centered, non-resizable, Esc/X/Close).
     fn render_about_window(&mut self, ctx: &egui::Context, t: &UiStrings) {
         if !self.show_about {
             return;
         }
         let mut open = self.show_about;
-        egui::Window::new(t.nav_about)
+        let heart_color = match self.theme {
+            ThemeMode::PaperLight => egui::Color32::from_rgb(220, 38, 38),
+            ThemeMode::ObsidianDark => egui::Color32::from_rgb(248, 113, 113),
+        };
+        egui::Window::new("About Nuflash - E-Ink Reader Firmware Flasher")
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.set_min_width(420.0);
+                ui.set_min_width(480.0);
                 ui.set_max_width(560.0);
                 ui.horizontal(|ui| {
                     if let Some(handle) = self.app_icon_texture.as_ref() {
@@ -1530,35 +1692,84 @@ impl NuflashApp {
                     });
                 });
                 ui.add_space(6.0);
-                ui.label("RustedNewfie Suite");
+                ui.label(
+                    "Cross-platform ESP32 e-ink reader firmware flasher with read-only backups, image validation, and guarded flashing.",
+                );
+                ui.add_space(4.0);
+                ui.separator();
+                ui.add_space(4.0);
+                ui.spacing_mut().item_spacing.y = 6.0;
                 ui.horizontal(|ui| {
-                    ui.label("Companion projects:");
+                    ui.label("Website:");
+                    ui.hyperlink_to("RustedNewfie.github.io", "https://rustednewfie.github.io/");
+                });
+                ui.horizontal(|ui| {
+                    ui.label("E-mail:");
+                    ui.hyperlink_to("RustedNewfie@iCloud.com", "mailto:RustedNewfie@iCloud.com");
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Icons:");
+                    ui.hyperlink_to("Lucide Icons (ISC)", "https://lucide.dev");
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Spec reference:");
+                    ui.hyperlink_to(
+                        "crosspoint-reader/crosspoint-tools",
+                        "https://github.com/crosspoint-reader/crosspoint-tools",
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Companion apps:");
                     ui.hyperlink_to("Nuflow", "https://github.com/RustedNewfie/Nuflow");
                     ui.label("·");
                     ui.hyperlink_to("Nufolio", "https://github.com/RustedNewfie/Nufolio");
                     ui.label("·");
                     ui.hyperlink_to("Nuframe", "https://github.com/RustedNewfie/Nuframe");
                 });
-                ui.separator();
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    draw_icon(ui, self.icons.as_ref().map(|i| &i.alert), 14.0);
+                    ui.label(
+                        egui::RichText::new(t.about_disclaimer)
+                            .small()
+                            .color(warning_color(self.theme)),
+                    );
+                });
+                ui.add_space(4.0);
                 eink_card_frame(ui).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        draw_icon(ui, self.icons.as_ref().map(|i| &i.alert), 16.0);
-                        ui.label(bold_text(t.warning_title, 14.0).color(warning_color(self.theme)));
-                    });
-                    ui.label(t.about_disclaimer);
+                    ui.set_min_width(ui.available_width());
+                    ui.label(
+                        "Financial support is never expected. A star on GitHub helps more people discover Nuflash and makes a real difference to its development.",
+                    );
+                    ui.add_space(6.0);
+                    if ui
+                        .add(primary_icon_button(
+                            None,
+                            "★ Star Nuflash on GitHub",
+                            ui,
+                            true,
+                        ))
+                        .clicked()
+                    {
+                        ctx.open_url(egui::OpenUrl::new_tab(
+                            "https://github.com/RustedNewfie/Nuflash",
+                        ));
+                    }
                 });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.label("Repository:");
-                    ui.hyperlink_to(
-                        "github.com/RustedNewfie/Nuflash",
-                        "https://github.com/RustedNewfie/Nuflash",
-                    );
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label("Made with");
+                    ui.label(egui::RichText::new("❤").color(heart_color));
+                    ui.label("by RustedNewfie");
                 });
-                ui.horizontal(|ui| {
-                    ui.label("Icons:");
-                    ui.hyperlink_to("Lucide Icons (ISC)", "https://lucide.dev");
-                });
+                ui.add_space(4.0);
+                if ui
+                    .add(secondary_icon_button(None, "Close", ui, true))
+                    .clicked()
+                {
+                    open = false;
+                }
             });
         let esc = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         self.show_about = open && !esc;
@@ -1997,7 +2208,11 @@ fn nuflash_visuals(theme: ThemeMode) -> egui::Visuals {
     visuals.selection.stroke = egui::Stroke::new(1.0_f32, bg);
     visuals.extreme_bg_color = bg;
     visuals.faint_bg_color = bg;
-    visuals.hyperlink_color = ink;
+    visuals.hyperlink_color = if dark {
+        egui::Color32::from_rgb(96, 175, 255)
+    } else {
+        egui::Color32::from_rgb(0, 122, 204)
+    };
     visuals
 }
 
@@ -2233,5 +2448,27 @@ mod tests {
         assert_eq!(app.progress_owner, Some(ProgressOwner::Backup));
         assert_eq!(app.progress_percent, 100);
         assert_eq!(app.status_line, "Backup complete");
+    }
+
+    #[test]
+    fn settings_draft_apply_and_reset_defaults() {
+        let mut app = NuflashApp::default();
+        let custom = SettingsDraft {
+            theme: ThemeMode::ObsidianDark,
+            language_code: "de",
+            baud_rate: BaudRate::B115200,
+            verify_after_write: false,
+        };
+        app.apply_settings_draft(custom, false);
+        assert_eq!(app.theme, ThemeMode::ObsidianDark);
+        assert_eq!(app.language_code, "de");
+        assert_eq!(app.baud_rate, BaudRate::B115200);
+        assert_eq!(app.verify_after_write, cfg!(feature = "espflash-backend"));
+
+        let defaults = SettingsDraft::default();
+        assert_eq!(defaults.theme, ThemeMode::PaperLight);
+        assert_eq!(defaults.language_code, "en");
+        assert_eq!(defaults.baud_rate, BaudRate::B921600);
+        assert!(defaults.verify_after_write);
     }
 }

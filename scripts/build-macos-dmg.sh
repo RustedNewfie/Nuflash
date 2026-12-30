@@ -220,14 +220,17 @@ tell application "Finder"
     set current view of container window to icon view
     set toolbar visible of container window to false
     set statusbar visible of container window to false
-    set the bounds of container window to {100, 100, 760, 568}
+    -- Window size 660x472 pt = 660x440 pt Retina background (1320x880 px @ 144 DPI) + 32 pt titlebar.
+    -- Drop-zone boxes are centered at x=152 and x=508 (y=126..306, center y=216).
+    -- Positioning 128 pt icons at y=198 centers the icon+caption unit vertically inside each box.
+    set the bounds of container window to {100, 100, 760, 572}
     set viewOptions to the icon view options of container window
     set arrangement of viewOptions to not arranged
     set icon size of viewOptions to 128
     set text size of viewOptions to 12
     set background picture of viewOptions to file ".background:dmg_background.png"
-    set position of item "Nuflash.app" of container window to {176, 210}
-    set position of item "Applications" of container window to {484, 210}
+    set position of item "Nuflash.app" of container window to {152, 198}
+    set position of item "Applications" of container window to {508, 198}
     close
     open
     update without registering applications
