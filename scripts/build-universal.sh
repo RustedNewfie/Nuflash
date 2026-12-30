@@ -5,7 +5,7 @@ set -euo pipefail
 # parity with Nuflow/Nufolio/Nuframe. Requires macOS (lipo/hdiutil/codesign).
 # Usage: bash scripts/build-universal.sh [--skip-build]
 #   --skip-build reuses target/<triple>/release/nuflash for both slices.
-# Logging is hybrid: by default only the arch/signing summary and one
+# Logging is hybrid: by default arch/signing summary, per-crate Compiling lines and one
 # path/size/SHA-256 line per DMG are printed, and tool chatter (including
 # hdiutil deprecation warnings) is suppressed; VERBOSE=1 shows everything.
 
@@ -60,11 +60,27 @@ run_quiet() {
 }
 
 cargo_build() {
+  echo "[$1] cargo build --release --locked -p nuflash-app"
   if [[ "$VERBOSE" == "1" ]]; then
     cargo build --release --locked --target "$1" -p nuflash-app
-  else
-    cargo build --quiet --release --locked --target "$1" -p nuflash-app
+    return
   fi
+  # Stream per-crate Compiling lines live; suppress other cargo chatter on
+  # success, replay it (minus Compiling/deprecation) on failure.
+  local log_file status=0
+  log_file="$(mktemp "${TMPDIR:-/tmp}/nuflash-build.XXXXXX")"
+  ( set +o pipefail
+    cargo build --release --locked --target "$1" -p nuflash-app 2>&1 | awk -v log_file="$log_file" '
+      { print >> log_file; fflush(log_file) }
+      /^[[:space:]]*Compiling / { print; fflush() }
+    '
+    exit "${PIPESTATUS[0]}"
+  ) || status=$?
+  if [[ "$status" -ne 0 ]]; then
+    grep -viE 'deprecat' "$log_file" | grep -Ev '^[[:space:]]*Compiling ' >&2 || true
+  fi
+  rm -f "$log_file"
+  return "$status"
 }
 
 run_quiet bash scripts/generate-icns.sh
