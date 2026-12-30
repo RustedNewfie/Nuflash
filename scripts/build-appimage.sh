@@ -4,7 +4,7 @@ set -euo pipefail
 # Build the Linux AppImage for the host architecture (companion parity).
 # Usage: bash scripts/build-appimage.sh [--arch x86_64|aarch64] [--skip-build]
 #   --skip-build reuses target/release/nuflash (CI builds it once for the
-#   tar.gz + AppImage pair).
+#   AppImage).
 
 cd "$(dirname "$0")/.."
 
