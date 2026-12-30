@@ -15,7 +15,7 @@ import { BackupView } from './components/BackupView';
 import { DebugView } from './components/CatalogViews';
 import { FlashView } from './components/FlashView';
 import { NUFLASH_ICON_URL } from './assets/media';
-import { APP_VERSION, DEVICES, FIRMWARES } from './data/catalog';
+import { APP_VERSION, DEVICES } from './data/catalog';
 import { MAX_BACKUP_RECORDS } from './data/flasherEngine';
 import { getStrings, isRtlLanguage, LANGUAGES } from './i18n/languages';
 import type { AppSection, BackupRecord, BaudRate, ThemeMode } from './types/nuflash';
@@ -71,7 +71,6 @@ export default function App() {
   });
   const [serialPort, setSerialPort] = useState<string>('/dev/ttyACM0');
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>(DEVICES[0].id);
-  const [selectedFirmwareId, setSelectedFirmwareId] = useState<string>(FIRMWARES[0].id);
 
   const [backups, setBackups] = useState<BackupRecord[]>(() => {
     try {
@@ -220,7 +219,7 @@ export default function App() {
       <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 focus:outline-none">
         <div key={section} className="nf-view-enter">
           {section === 'flash' && (
-            <FlashView t={t} language={language} tooltipsEnabled={tooltipsEnabled} defaultBaudRate={defaultBaudRate} defaultVerify={defaultVerify} serialPort={serialPort} onChangeSerialPort={setSerialPort} selectedDeviceId={selectedDeviceId} onSelectDevice={setSelectedDeviceId} selectedFirmwareId={selectedFirmwareId} onSelectFirmware={setSelectedFirmwareId} onOpenBackup={() => setSection('backup')} />
+            <FlashView t={t} language={language} tooltipsEnabled={tooltipsEnabled} defaultBaudRate={defaultBaudRate} defaultVerify={defaultVerify} serialPort={serialPort} onChangeSerialPort={setSerialPort} selectedDeviceId={selectedDeviceId} onSelectDevice={setSelectedDeviceId} onOpenBackup={() => setSection('backup')} />
           )}
           {section === 'backup' && (
             <BackupView t={t} language={language} tooltipsEnabled={tooltipsEnabled} defaultBaudRate={defaultBaudRate} serialPort={serialPort} onChangeSerialPort={setSerialPort} selectedDeviceId={selectedDeviceId} onSelectDevice={setSelectedDeviceId} backups={backups} onAddBackup={(record) => setBackups((prev) => [record, ...prev].slice(0, MAX_BACKUP_RECORDS))} onDeleteBackup={(id) => setBackups((prev) => prev.filter((item) => item.id !== id))} onClearBackups={() => setBackups([])} />

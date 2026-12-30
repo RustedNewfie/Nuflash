@@ -14,7 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { APP_VERSION, DEVICES, FIRMWARES } from '../data/catalog';
+import { APP_VERSION, DEVICES } from '../data/catalog';
 import {
   chipLabel,
   computeEsptoolCommand,
@@ -37,8 +37,6 @@ interface FlashViewProps {
   onChangeSerialPort: (port: string) => void;
   selectedDeviceId: string;
   onSelectDevice: (id: string) => void;
-  selectedFirmwareId: string;
-  onSelectFirmware: (id: string) => void;
   onOpenBackup: () => void;
 }
 
@@ -60,8 +58,6 @@ export function FlashView({
   onChangeSerialPort,
   selectedDeviceId,
   onSelectDevice,
-  selectedFirmwareId,
-  onSelectFirmware,
   onOpenBackup,
 }: FlashViewProps) {
   const [baudRate, setBaudRate] = useState<BaudRate>(defaultBaudRate);
@@ -100,11 +96,6 @@ export function FlashView({
     [selectedDeviceId],
   );
 
-  const firmware = useMemo(
-    () => FIRMWARES.find((f) => f.id === selectedFirmwareId) ?? FIRMWARES[0],
-    [selectedFirmwareId],
-  );
-
   const segments: FlashSegment[] = useMemo(() => {
     if (customFile) {
       return [
@@ -116,17 +107,22 @@ export function FlashView({
         },
       ];
     }
-    return firmware.defaultSegments;
-  }, [customFile, firmware]);
+    return [
+      {
+        label: 'merged',
+        offset: 0x0,
+        sizeBytes: Math.min(4 * 1024 * 1024, device.flashSizeMb * 1024 * 1024),
+        filename: 'firmware.bin',
+      },
+    ];
+  }, [customFile, device.flashSizeMb]);
 
   const effectiveImageChip = useMemo(() => {
     if (customFile) {
       return customFile.detectedChip ?? device.chip;
     }
-    return firmware.supportedChips.includes(device.chip)
-      ? device.chip
-      : firmware.supportedChips[0];
-  }, [customFile, firmware, device.chip]);
+    return device.chip;
+  }, [customFile, device.chip]);
 
   const plan = useMemo(
     () => ({
@@ -178,9 +174,7 @@ export function FlashView({
     return null;
   }, [customFile, device]);
 
-  const compatible = customFile
-    ? customFileProblem === null
-    : firmware.supportedChips.includes(device.chip);
+  const compatible = customFile ? customFileProblem === null : true;
 
   const isRunning = status === 'running';
   const hasHardSafetyBlock =
@@ -338,7 +332,7 @@ export function FlashView({
 
           <div className="grid gap-4 sm:grid-cols-2">
             {/* Device Select */}
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 sm:col-span-2">
               <div className="flex min-h-[28px] items-center gap-1">
                 <label
                   htmlFor="flash-device"
@@ -410,47 +404,8 @@ export function FlashView({
                 />
               </div>
             </div>
-          </div>
 
-          {/* Firmware Preset + Baud Rate */}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <div className="flex min-h-[28px] items-center gap-1">
-                <label
-                  htmlFor="flash-firmware"
-                  className="text-xs font-medium text-paper-ink dark:text-obsidian-ink"
-                >
-                  {t.labelFirmware}
-                </label>
-                <InfoTooltip text={t.tipFirmware} enabled={tooltipsEnabled} ariaLabel={t.tooltipInfoLabel} />
-              </div>
-              <div className="relative" dir="ltr">
-                <select
-                  id="flash-firmware"
-                  disabled={isRunning}
-                  value={selectedFirmwareId}
-                  onChange={(e) => {
-                    fileReadIdRef.current += 1;
-                    onSelectFirmware(e.target.value);
-                    setCustomFile(null);
-                    setAcceptedRisk(false);
-                    resetSimulation();
-                  }}
-                  className={selectClass}
-                >
-                  {FIRMWARES.map((fw) => (
-                    <option key={fw.id} value={fw.id}>
-                      {fw.name} ({fw.layoutMode})
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-paper-ink-muted dark:text-obsidian-ink-muted"
-                  aria-hidden="true"
-                />
-              </div>
-            </div>
-
+            {/* Baud Rate */}
             <div className="space-y-1.5">
               <div className="flex min-h-[28px] items-center gap-1">
                 <label
@@ -659,20 +614,12 @@ export function FlashView({
           </div>
 
           {/* Compatibility Notice */}
-          {!compatible && (
+          {!compatible && customFileProblem && (
             <div
               role="alert"
               className="rounded-lg border border-status-err-border bg-status-err-bg px-4 py-3 text-xs text-status-err-ink dark:border-status-err-dark-border dark:bg-status-err-dark-bg dark:text-status-err-dark-ink"
             >
-              {customFileProblem ? (
-                <span>{customFileProblem} Nuflash blocks this write to prevent bricking.</span>
-              ) : (
-                <>
-                  Chip mismatch: <strong>{firmware.name}</strong> supports{' '}
-                  <span className="bidi-ltr">{firmware.supportedChips.map(chipLabel).join(', ')}</span>, while{' '}
-                  <strong>{device.name}</strong> uses <span className="bidi-ltr">{chipLabel(device.chip)}</span>. Nuflash blocks this write to prevent bricking.
-                </>
-              )}
+              <span>{customFileProblem} Nuflash blocks this write to prevent bricking.</span>
             </div>
           )}
 
@@ -751,7 +698,7 @@ export function FlashView({
               </p>
               <p>
                 <span className="font-medium text-paper-ink dark:text-obsidian-ink">{t.labelSourceSpec}</span>{' '}
-                <span className="bidi-ltr">{customFile ? 'Local binary (0x000000 merged)' : firmware.flashingSource}</span>
+                <span className="bidi-ltr">{customFile ? 'Local binary (0x000000 merged)' : 'Merged 0x000000 image'}</span>
               </p>
             </div>
 
