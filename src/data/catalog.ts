@@ -1,6 +1,6 @@
 import type { ReaderDevice, FirmwareSpec, SpecReference } from '../types/nuflash';
 
-export const APP_VERSION = '0.0.2-beta';
+export const APP_VERSION = '0.0.3-beta';
 
 export const SPEC_REFERENCES: SpecReference[] = [
   {
