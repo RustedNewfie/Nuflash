@@ -1,44 +1,6 @@
-import type { ReaderDevice, FirmwareSpec, SpecReference } from '../types/nuflash';
+import type { ReaderDevice, FirmwareSpec } from '../types/nuflash';
 
 export const APP_VERSION = '0.0.3-beta';
-
-export const SPEC_REFERENCES: SpecReference[] = [
-  {
-    title: 'crosspoint-reader/crosspoint-tools',
-    url: 'https://github.com/crosspoint-reader/crosspoint-tools',
-    role: 'Image layout, partition packing, and recovery tooling spec',
-  },
-  {
-    title: 'crosspoint-reader/xteink-flasher',
-    url: 'https://github.com/crosspoint-reader/xteink-flasher',
-    role: 'Web Serial flashing workflow, offset map, and reset sequence spec',
-  },
-  {
-    title: 'uxjulia/inky-self-hosted',
-    url: 'https://github.com/uxjulia/inky-self-hosted',
-    role: 'Self-hosted firmware package manifest and release channel spec',
-  },
-  {
-    title: 'freeink.org/#software',
-    url: 'https://freeink.org/#software',
-    role: 'Open e-ink software ecosystem conventions and hardware matrix',
-  },
-  {
-    title: 'crosspointreader.com/debug',
-    url: 'https://crosspointreader.com/debug',
-    role: 'Partition layout repair and boot-region recovery procedure',
-  },
-  {
-    title: 'crosspointreader.com/install',
-    url: 'https://crosspointreader.com/install',
-    role: 'First-time installation steps and USB-C Linux permission notes',
-  },
-  {
-    title: 'inky.crossink.dev/#flash-tools',
-    url: 'https://inky.crossink.dev/#flash-tools',
-    role: 'Flash tools selection UI, stable/nightly channels, and verification flow',
-  },
-];
 
 export const DEVICES: ReaderDevice[] = [
   {

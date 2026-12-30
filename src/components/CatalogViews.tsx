@@ -1,6 +1,6 @@
-import { ExternalLink, Wrench } from 'lucide-react';
+import { Wrench } from 'lucide-react';
 import { useState } from 'react';
-import { DEFAULT_PARTITION_MAP, SPEC_REFERENCES } from '../data/catalog';
+import { DEFAULT_PARTITION_MAP } from '../data/catalog';
 import type { UiStrings } from '../i18n/languages';
 
 interface DebugViewProps {
@@ -78,33 +78,6 @@ export function DebugView({ t }: DebugViewProps) {
         </div>
       </section>
 
-      <section className="rounded-xl border border-paper-border bg-paper-surface p-6 dark:border-obsidian-border dark:bg-obsidian-surface space-y-4">
-        <h2 className="text-base font-semibold text-paper-ink dark:text-obsidian-ink">
-          {t.labelUpstreamSpecs}
-        </h2>
-        <div className="divide-y divide-paper-border-soft dark:divide-obsidian-border-soft">
-          {SPEC_REFERENCES.map((ref) => (
-            <a
-              key={ref.url}
-              href={ref.url}
-              target="_blank"
-              rel="noreferrer"
-              className="group flex flex-wrap items-center justify-between gap-2 py-3 text-xs hover:bg-paper-hover/60 dark:hover:bg-obsidian-hover/40 rounded-md px-2 -mx-2 transition-colors duration-150"
-            >
-              <div>
-                <p className="font-medium text-paper-ink group-hover:text-paper-accent dark:text-obsidian-ink dark:group-hover:text-obsidian-accent transition-colors duration-150">
-                  {ref.title}
-                </p>
-                <p className="text-paper-ink-muted dark:text-obsidian-ink-muted">{ref.role}</p>
-              </div>
-              <span className="bidi-ltr inline-flex items-center gap-1 font-mono text-xs text-paper-accent dark:text-obsidian-accent">
-                {new URL(ref.url).hostname}
-                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-              </span>
-            </a>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }

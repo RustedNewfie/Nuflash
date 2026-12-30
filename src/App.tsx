@@ -202,7 +202,7 @@ export default function App() {
           <div className="ms-auto flex items-center gap-2">
             <label className="sr-only" htmlFor="quick-language">{t.labelLanguage}</label>
             <select id="quick-language" value={language} onChange={(e) => { setLanguage(e.target.value); safeStorageSet(STORAGE_LANG, e.target.value); }} className="hidden sm:block min-h-[36px] border border-paper-border-strong bg-paper-surface px-2.5 py-1.5 text-xs dark:border-obsidian-border-strong dark:bg-obsidian-surface">
-              {LANGUAGES.map((lang) => (<option key={lang.code} value={lang.code}>{lang.nativeName}</option>))}
+              {LANGUAGES.map((lang) => (<option key={lang.code} value={lang.code}>{lang.flag} {lang.nativeName}</option>))}
             </select>
             <button type="button" aria-label={theme === 'paper-light' ? t.themeObsidianDark : t.themePaperLight} aria-pressed={theme === 'obsidian-dark'} title={theme === 'paper-light' ? t.themeObsidianDark : t.themePaperLight} onClick={() => setTheme((prev) => { const next = prev === 'paper-light' ? 'obsidian-dark' : 'paper-light'; safeStorageSet(STORAGE_THEME, next); return next; })} className="inline-flex h-9 w-9 items-center justify-center border border-paper-border-strong bg-paper-surface hover:bg-paper-hover dark:border-obsidian-border-strong dark:bg-obsidian-surface dark:hover:bg-obsidian-hover">
               {theme === 'paper-light' ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
