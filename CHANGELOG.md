@@ -3,7 +3,10 @@
 All notable changes to **Nuflash** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.0.3-beta] - Unreleased
+
+### Changed
+- Bumped version from `0.0.2-beta` to `0.0.3-beta` across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview; regenerated `assets/dmg_background.png` for v0.0.3-beta (1320×880 Retina). Latest published prerelease is v0.0.2-beta (2026-12-30).
 
 ### Changed
 - **Release asset parity (2026-12-30):** Nuflash now publishes the same 15-file set as Nuflow/Nufolio/Nuframe — 7 binaries (3 DMGs, Windows x64 setup + portable, 2 Linux AppImages), per-file `*.sha256` checksums, and `SHA256SUMS.txt`. The extra Windows ARM64 portable zip and Linux tar.gz builds were removed from the release workflow and from the v0.0.2-beta release.

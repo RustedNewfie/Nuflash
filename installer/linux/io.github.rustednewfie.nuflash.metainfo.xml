@@ -11,7 +11,8 @@
   <launchable type="desktop-id">io.github.rustednewfie.nuflash.desktop</launchable>
   <url type="homepage">https://RustedNewfie.github.io</url>
   <releases>
-    <release version="0.0.2-beta" date="2026-12-29"/>
+    <release version="0.0.3-beta" date="2026-12-30"/>
+    <release version="0.0.2-beta" date="2026-12-30"/>
     <release version="0.0.1-beta" date="2026-12-29"/>
   </releases>
 </component>
