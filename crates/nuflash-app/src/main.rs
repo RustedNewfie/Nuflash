@@ -76,50 +76,89 @@ const REFERENCE_PARTITION_MAP: [(&str, &str, &str, &str, &str); 7] = [
         "bootloader",
         "boot",
         "0x000000",
-        "28 KB",
+        "0x007000 (28 KB)",
         "ESP32-C3 / S3 / S31 2nd-stage loader",
     ),
     (
         "partitions",
         "data",
         "0x008000",
-        "4 KB",
+        "0x001000 (4 KB)",
         "Primary partition table header",
     ),
     (
         "nvs",
         "data",
         "0x009000",
-        "20 KB",
+        "0x005000 (20 KB)",
         "Wi-Fi, font, and device preferences",
     ),
     (
         "otadata",
         "data",
         "0x00E000",
-        "8 KB",
+        "0x002000 (8 KB)",
         "Active boot slot selector (app0 / app1)",
     ),
     (
         "app0",
         "app",
         "0x010000",
-        "6 MB",
+        "0x600000 (6 MB)",
         "Primary reader firmware slot",
     ),
     (
         "app1 / ota",
         "app",
         "0x610000",
-        "6 MB",
+        "0x600000 (6 MB)",
         "Secondary slot for rollback / OTA",
     ),
     (
         "storage",
         "fs",
         "0xC10000",
-        "3.9 MB",
+        "0x3F0000 (3.9 MB)",
         "LittleFS / fonts / caches on 16 MB chips",
+    ),
+];
+
+/// Upstream flashing & recovery specification references (mirrors `SPEC_REFERENCES`).
+const SPEC_REFERENCES: [(&str, &str, &str); 7] = [
+    (
+        "crosspoint-reader/crosspoint-tools",
+        "https://github.com/crosspoint-reader/crosspoint-tools",
+        "Image layout, partition packing, and recovery tooling spec",
+    ),
+    (
+        "crosspoint-reader/xteink-flasher",
+        "https://github.com/crosspoint-reader/xteink-flasher",
+        "Web Serial flashing workflow, offset map, and reset sequence spec",
+    ),
+    (
+        "uxjulia/inky-self-hosted",
+        "https://github.com/uxjulia/inky-self-hosted",
+        "Self-hosted firmware package manifest and release channel spec",
+    ),
+    (
+        "freeink.org/#software",
+        "https://freeink.org/#software",
+        "Open e-ink software ecosystem conventions and hardware matrix",
+    ),
+    (
+        "crosspointreader.com/debug",
+        "https://crosspointreader.com/debug",
+        "Partition layout repair and boot-region recovery procedure",
+    ),
+    (
+        "crosspointreader.com/install",
+        "https://crosspointreader.com/install",
+        "First-time installation steps and USB-C Linux permission notes",
+    ),
+    (
+        "inky.crossink.dev/#flash-tools",
+        "https://inky.crossink.dev/#flash-tools",
+        "Flash tools selection UI, stable/nightly channels, and verification flow",
     ),
 ];
 
@@ -193,6 +232,7 @@ struct NuflashApp {
     progress_stage: FlashStage,
     icons: Option<AppIcons>,
     app_icon_texture: Option<egui::TextureHandle>,
+    repair_check_message: Option<Result<String, String>>,
 }
 
 impl Default for NuflashApp {
@@ -234,6 +274,7 @@ impl Default for NuflashApp {
             progress_stage: FlashStage::Idle,
             icons: None,
             app_icon_texture: None,
+            repair_check_message: None,
         }
     }
 }
@@ -947,262 +988,158 @@ impl eframe::App for NuflashApp {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.with_layout(egui::Layout::top_down(align), |ui| match self.tab {
                     ActiveTab::Flash => {
-                        eink_card_frame(ui).show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                draw_icon(ui, self.icons.as_ref().map(|i| &i.alert), 16.0);
-                                ui.label(
-                                    bold_text(t.warning_title, 14.0)
-                                        .color(warning_color(self.theme)),
-                                );
-                            });
-                            ui.label(t.warning_body);
-                        });
-                        ui.add_space(6.0);
-
-                        let readers = reader_profiles();
                         let Some(current_reader) = self.current_reader() else {
                             ui.label("No reader profiles available.");
                             return;
                         };
+                        let mut actions = FlashUiActions::default();
 
-                        ui.add_enabled_ui(!busy, |ui| {
-                            let prev_device = self.selected_device_idx;
-                            egui::ComboBox::from_label(t.label_device)
-                                .selected_text(current_reader.name)
-                                .show_ui(ui, |ui| {
-                                    for (idx, r) in readers.iter().enumerate() {
-                                        ui.selectable_value(
-                                            &mut self.selected_device_idx,
-                                            idx,
-                                            r.name,
+                        let outer_pad = 16.0_f32;
+                        let content_w =
+                            (ui.available_width() - outer_pad * 2.0).clamp(320.0, 1080.0);
+                        let side_pad = ((ui.available_width() - content_w) * 0.5).max(outer_pad);
+
+                        ui.add_space(12.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(side_pad);
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(content_w, 0.0),
+                                egui::Layout::top_down(align),
+                                |ui| {
+                                    ui.set_width(content_w);
+
+                                    // 1. Full-width Safety Warning Banner + Backup First action
+                                    eink_card_frame_padded(ui, 14).show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.horizontal(|ui| {
+                                            draw_icon(
+                                                ui,
+                                                self.icons.as_ref().map(|i| &i.alert),
+                                                18.0,
+                                            );
+                                            ui.add_space(4.0);
+                                            let text_w = (ui.available_width() - 150.0).max(180.0);
+                                            ui.allocate_ui_with_layout(
+                                                egui::vec2(text_w, 0.0),
+                                                egui::Layout::top_down(align),
+                                                |ui| {
+                                                    ui.set_width(text_w);
+                                                    ui.label(bold_text(t.warning_title, 14.0));
+                                                    ui.add_space(2.0);
+                                                    ui.label(t.warning_body);
+                                                },
+                                            );
+                                            ui.with_layout(
+                                                egui::Layout::right_to_left(egui::Align::Center),
+                                                |ui| {
+                                                    if ui
+                                                        .add(secondary_icon_button(
+                                                            self.icons.as_ref().map(|i| &i.archive),
+                                                            "Backup First",
+                                                            ui,
+                                                            true,
+                                                        ))
+                                                        .clicked()
+                                                    {
+                                                        actions.open_backup_tab = true;
+                                                    }
+                                                },
+                                            );
+                                        });
+                                    });
+
+                                    ui.add_space(16.0);
+
+                                    // 2. Responsive 2-column layout (matches Web Preview Flash tab)
+                                    let gap = 16.0_f32;
+                                    let wide = content_w >= 720.0;
+                                    let left_w = if wide {
+                                        ((content_w - gap) * 0.58).floor()
+                                    } else {
+                                        content_w
+                                    };
+                                    let right_w = if wide {
+                                        content_w - gap - left_w
+                                    } else {
+                                        content_w
+                                    };
+
+                                    if wide {
+                                        ui.horizontal_top(|ui| {
+                                            ui.allocate_ui_with_layout(
+                                                egui::vec2(left_w, 0.0),
+                                                egui::Layout::top_down(align),
+                                                |ui| {
+                                                    ui.set_width(left_w);
+                                                    self.render_flash_left_card(
+                                                        ui,
+                                                        t,
+                                                        current_reader,
+                                                        busy,
+                                                        align,
+                                                        &mut actions,
+                                                    );
+                                                },
+                                            );
+                                            ui.add_space(gap);
+                                            ui.allocate_ui_with_layout(
+                                                egui::vec2(right_w, 0.0),
+                                                egui::Layout::top_down(align),
+                                                |ui| {
+                                                    ui.set_width(right_w);
+                                                    self.render_flash_right_column(
+                                                        ui,
+                                                        t,
+                                                        extra,
+                                                        current_reader,
+                                                        busy,
+                                                    );
+                                                },
+                                            );
+                                        });
+                                    } else {
+                                        self.render_flash_left_card(
+                                            ui,
+                                            t,
+                                            current_reader,
+                                            busy,
+                                            align,
+                                            &mut actions,
+                                        );
+                                        ui.add_space(16.0);
+                                        self.render_flash_right_column(
+                                            ui,
+                                            t,
+                                            extra,
+                                            current_reader,
+                                            busy,
                                         );
                                     }
-                                })
-                                .response
-                                .on_hover_text(t.tip_device);
-                            if self.selected_device_idx != prev_device {
-                                self.accepted_risk = false;
-                                self.status_line =
-                                    "Target reader changed; please re-acknowledge bricking risk."
-                                        .to_string();
-                            }
-
-                            ui.horizontal(|ui| {
-                                let selected_port_label = self
-                                    .ports
-                                    .get(self.selected_port_idx)
-                                    .map(|p| p.name.as_str())
-                                    .unwrap_or("—");
-                                egui::ComboBox::from_label(t.label_serial_port)
-                                    .selected_text(selected_port_label)
-                                    .show_ui(ui, |ui| {
-                                        for (idx, p) in self.ports.iter().enumerate() {
-                                            ui.selectable_value(
-                                                &mut self.selected_port_idx,
-                                                idx,
-                                                format!("{} ({})", p.name, p.product),
-                                            );
-                                        }
-                                    });
-                                if ui
-                                    .add(secondary_icon_button(
-                                        self.icons.as_ref().map(|i| &i.refresh),
-                                        t.action_refresh_ports,
-                                        ui,
-                                        true,
-                                    ))
-                                    .clicked()
-                                {
-                                    self.refresh_ports();
-                                }
-                                if ui
-                                    .add(secondary_icon_button(
-                                        self.icons.as_ref().map(|i| &i.folder),
-                                        t.action_choose_file,
-                                        ui,
-                                        true,
-                                    ))
-                                    .clicked()
-                                {
-                                    if let Some(path) = rfd::FileDialog::new()
-                                        .add_filter("ESP32 Firmware", &["bin"])
-                                        .pick_file()
-                                    {
-                                        self.status_line =
-                                            format!("Selected image: {}", path.display());
-                                        self.selected_bin_path = Some(path);
-                                        self.start_async_validation(current_reader);
-                                    }
-                                }
-                            });
-                            if let Some(path) = &self.selected_bin_path {
-                                ui.small(format!("Local image: {}", path.display()));
-                            }
-
-                            if egui::ComboBox::from_label(t.label_baud_rate)
-                                .selected_text(self.baud_rate.as_u32().to_string())
-                                .show_ui(ui, |ui| {
-                                    let mut changed = false;
-                                    for rate in
-                                        [BaudRate::B921600, BaudRate::B460800, BaudRate::B115200]
-                                    {
-                                        changed |= ui
-                                            .selectable_value(
-                                                &mut self.baud_rate,
-                                                rate,
-                                                rate.as_u32().to_string(),
-                                            )
-                                            .changed();
-                                    }
-                                    changed
-                                })
-                                .inner
-                                .unwrap_or(false)
-                            {
-                                self.save_prefs();
-                            }
-
-                            if ui
-                                .checkbox(&mut self.verify_only, t.label_verify_only)
-                                .changed()
-                                && self.verify_only
-                            {
-                                self.erase_before_write = false;
-                                self.repair_partitions = false;
-                            }
-                            // Full erase / partition repair stay refused
-                            // in this phase; verify-after-write is
-                            // mandatory. Show the controls disabled so
-                            // the state is explicit, not hidden.
-                            self.erase_before_write = false;
-                            self.repair_partitions = false;
-                            self.verify_after_write = true;
-                            ui.add_enabled(
-                                false,
-                                egui::Checkbox::new(
-                                    &mut self.erase_before_write,
-                                    t.label_erase_all,
-                                ),
+                                },
                             );
-                            ui.add_enabled(
-                                false,
-                                egui::Checkbox::new(
-                                    &mut self.verify_after_write,
-                                    t.label_verify_after_write,
-                                ),
-                            );
-                            ui.add_enabled(
-                                false,
-                                egui::Checkbox::new(
-                                    &mut self.repair_partitions,
-                                    t.label_repair_partitions,
-                                ),
-                            );
-
-                            ui.checkbox(&mut self.accepted_risk, t.risk_acknowledge)
-                                .on_hover_text(t.tip_risk);
                         });
 
-                        ui.separator();
-                        ui.small(extra.segment_offset_preview);
-                        egui::Grid::new("flash_segment_map")
-                            .striped(true)
-                            .min_col_width(88.0)
-                            .show(ui, |ui| {
-                                ui.strong(extra.col_segment);
-                                ui.strong(extra.col_offset);
-                                ui.strong(extra.col_file);
-                                ui.end_row();
-                                let preview_file = self
-                                    .selected_bin_path
-                                    .as_ref()
-                                    .and_then(|p| p.file_name())
-                                    .and_then(|n| n.to_str())
-                                    .map(str::to_string)
-                                    .unwrap_or_else(|| {
-                                        format!(
-                                            "merged-firmware-{}.bin",
-                                            chip_artifact_tag(current_reader.chip)
-                                        )
-                                    });
-                                ui.label("merged");
-                                ui.monospace(format!("{:#08X}", 0u32));
-                                ui.monospace(preview_file);
-                                ui.end_row();
-                            });
-
-                        ui.colored_label(error_color(self.theme), t.flash_unverified_note);
-                        if self.backup_proof.is_none() {
-                            ui.small(t.flash_backup_required);
-                        } else if let Some(hint) = self.flash_prerequisite_hint() {
-                            ui.small(hint);
+                        if actions.open_backup_tab {
+                            self.tab = ActiveTab::Backup;
                         }
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add_enabled(
-                                    !busy,
-                                    secondary_icon_button(
-                                        self.icons.as_ref().map(|i| &i.shield),
-                                        t.action_select_backup,
-                                        ui,
-                                        !busy,
-                                    ),
-                                )
-                                .clicked()
+                        if actions.refresh_ports {
+                            self.refresh_ports();
+                        }
+                        if actions.save_prefs {
+                            self.save_prefs();
+                        }
+                        if actions.choose_bin {
+                            if let Some(path) = rfd::FileDialog::new()
+                                .add_filter("ESP32 Firmware", &["bin"])
+                                .pick_file()
                             {
-                                self.select_existing_backup();
+                                self.status_line = format!("Selected image: {}", path.display());
+                                self.selected_bin_path = Some(path);
+                                self.start_async_validation(current_reader);
                             }
-                            if let Some(proof) = &self.backup_proof {
-                                ui.small(format!(
-                                    "Backup: {} (SHA-256 {}…)",
-                                    proof.path.display(),
-                                    &proof.manifest.sha256[..12.min(proof.manifest.sha256.len())]
-                                ));
-                            }
-                        });
-
-                        let enabled = self.can_initiate_flash();
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add_enabled(
-                                    enabled,
-                                    primary_icon_button(
-                                        self.icons.as_ref().map(|i| &i.zap),
-                                        t.action_flash,
-                                        ui,
-                                        enabled,
-                                    ),
-                                )
-                                .clicked()
-                            {
-                                self.confirm_flash_open = true;
-                            }
-                            if let Some(cancel) = &self.active_cancel {
-                                if ui
-                                    .add(secondary_icon_button(
-                                        self.icons.as_ref().map(|i| &i.x),
-                                        t.action_cancel,
-                                        ui,
-                                        true,
-                                    ))
-                                    .clicked()
-                                {
-                                    cancel.store(true, Ordering::Release);
-                                }
-                            }
-                        });
-
-                        if self.progress_owner == Some(ProgressOwner::Flash)
-                            && self.progress_percent > 0
-                        {
-                            ui.add(
-                                egui::ProgressBar::new(f32::from(self.progress_percent) / 100.0)
-                                    .text(format!(
-                                        "{} ({}%)",
-                                        format_stage(self.progress_stage),
-                                        self.progress_percent
-                                    )),
-                            );
+                        }
+                        if actions.choose_backup {
+                            self.select_existing_backup();
                         }
 
                         if self.confirm_flash_open {
@@ -1212,6 +1149,7 @@ impl eframe::App for NuflashApp {
                             egui::Window::new(t.flash_confirm_title)
                                 .collapsible(false)
                                 .resizable(false)
+                                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
                                 .open(&mut open)
                                 .show(ctx, |ui| {
                                     ui.colored_label(error_color(self.theme), t.warning_title);
@@ -1274,181 +1212,694 @@ impl eframe::App for NuflashApp {
                                 self.confirm_flash_open = false;
                             }
                         }
-
-                        ui.separator();
-                        ui.label(&self.status_line);
                     }
                     ActiveTab::Backup => {
-                        heading(ui, t.nav_backup);
-                        ui.label(t.backup_desc);
-                        ui.add_enabled_ui(!busy, |ui| {
-                            egui::ComboBox::from_label(t.backup_scope_label)
-                                .selected_text(self.backup_scope.label(t))
-                                .show_ui(ui, |ui| {
-                                    for scope in [
-                                        BackupScope::Full,
-                                        BackupScope::Partitions,
-                                        BackupScope::App0,
-                                    ] {
-                                        ui.selectable_value(
-                                            &mut self.backup_scope,
-                                            scope,
-                                            scope.label(t),
-                                        );
-                                    }
-                                });
-                        });
-                        if let Some(reader) = self.current_reader() {
-                            let (start, len) = self.backup_scope.range(reader.flash_size_mb);
-                            ui.small(format!(
-                                "Range: {start:#08x} ({len} bytes) for {} ({} MB)",
-                                reader.name, reader.flash_size_mb
-                            ));
-                        }
-                        ui.small(t.backup_readonly_note);
+                        let Some(current_reader) = self.current_reader() else {
+                            ui.label("No reader profiles available.");
+                            return;
+                        };
+                        let mut actions = BackupUiActions::default();
+                        let cancel_handle = self.active_cancel.clone();
+                        let outer_pad = 16.0_f32;
+                        let content_w =
+                            (ui.available_width() - outer_pad * 2.0).clamp(320.0, 1080.0);
+                        let side_pad = ((ui.available_width() - content_w) * 0.5).max(outer_pad);
+
+                        ui.add_space(12.0);
                         ui.horizontal(|ui| {
-                            let selected_port_label = self
-                                .ports
-                                .get(self.selected_port_idx)
-                                .map(|p| p.name.as_str())
-                                .unwrap_or("—");
-                            egui::ComboBox::from_label(t.label_serial_port)
-                                .selected_text(selected_port_label)
-                                .show_ui(ui, |ui| {
-                                    for (idx, p) in self.ports.iter().enumerate() {
-                                        ui.selectable_value(
-                                            &mut self.selected_port_idx,
-                                            idx,
-                                            format!("{} ({})", p.name, p.product),
+                            ui.add_space(side_pad);
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(content_w, 0.0),
+                                egui::Layout::top_down(align),
+                                |ui| {
+                                    ui.set_width(content_w);
+
+                                    // Card 1: Backup Reader Firmware
+                                    eink_card_frame_padded(ui, 20).show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.label(bold_text("Backup Reader Firmware", 22.0));
+                                        ui.add_space(2.0);
+                                        ui.small(t.backup_desc);
+                                        ui.add_space(14.0);
+
+                                        ui.add_enabled_ui(!busy, |ui| {
+                                            let readers = reader_profiles();
+                                            let col_gap = 12.0_f32;
+                                            let wide = ui.available_width() >= 680.0;
+                                            let col_w = if wide {
+                                                ((ui.available_width() - col_gap * 2.0) / 3.0)
+                                                    .floor()
+                                            } else {
+                                                ui.available_width()
+                                            };
+
+                                            let render_reader_col =
+                                                |ui: &mut egui::Ui,
+                                                 selected_device_idx: &mut usize,
+                                                 accepted_risk: &mut bool,
+                                                 status_line: &mut String| {
+                                                    ui.small(t.label_device);
+                                                    ui.add_space(3.0);
+                                                    let prev_device = *selected_device_idx;
+                                                    egui::ComboBox::from_id_salt(
+                                                        "backup_target_reader",
+                                                    )
+                                                    .width(ui.available_width())
+                                                    .selected_text(format!(
+                                                        "{} ({} MB)",
+                                                        current_reader.name,
+                                                        current_reader.flash_size_mb
+                                                    ))
+                                                    .show_ui(ui, |ui| {
+                                                        for (idx, r) in readers.iter().enumerate() {
+                                                            ui.selectable_value(
+                                                                selected_device_idx,
+                                                                idx,
+                                                                format!(
+                                                                    "{} ({} MB)",
+                                                                    r.name, r.flash_size_mb
+                                                                ),
+                                                            );
+                                                        }
+                                                    });
+                                                    if *selected_device_idx != prev_device {
+                                                        *accepted_risk = false;
+                                                        *status_line =
+                                                            "Target reader changed; please re-acknowledge bricking risk."
+                                                                .to_string();
+                                                    }
+                                                };
+
+                                            let render_scope_col =
+                                                |ui: &mut egui::Ui,
+                                                 backup_scope: &mut BackupScope| {
+                                                    ui.small(t.backup_scope_label);
+                                                    ui.add_space(3.0);
+                                                    egui::ComboBox::from_id_salt(
+                                                        "backup_scope_select",
+                                                    )
+                                                    .width(ui.available_width())
+                                                    .selected_text(backup_scope.label(t))
+                                                    .show_ui(ui, |ui| {
+                                                        for scope in [
+                                                            BackupScope::Full,
+                                                            BackupScope::Partitions,
+                                                            BackupScope::App0,
+                                                        ] {
+                                                            ui.selectable_value(
+                                                                backup_scope,
+                                                                scope,
+                                                                scope.label(t),
+                                                            );
+                                                        }
+                                                    });
+                                                };
+
+                                            if wide {
+                                                ui.horizontal_top(|ui| {
+                                                    ui.allocate_ui_with_layout(
+                                                        egui::vec2(col_w, 0.0),
+                                                        egui::Layout::top_down(align),
+                                                        |ui| {
+                                                            ui.set_width(col_w);
+                                                            render_reader_col(
+                                                                ui,
+                                                                &mut self.selected_device_idx,
+                                                                &mut self.accepted_risk,
+                                                                &mut self.status_line,
+                                                            );
+                                                        },
+                                                    );
+                                                    ui.add_space(col_gap);
+                                                    ui.allocate_ui_with_layout(
+                                                        egui::vec2(col_w, 0.0),
+                                                        egui::Layout::top_down(align),
+                                                        |ui| {
+                                                            ui.set_width(col_w);
+                                                            render_scope_col(
+                                                                ui,
+                                                                &mut self.backup_scope,
+                                                            );
+                                                        },
+                                                    );
+                                                    ui.add_space(col_gap);
+                                                    ui.allocate_ui_with_layout(
+                                                        egui::vec2(col_w, 0.0),
+                                                        egui::Layout::top_down(align),
+                                                        |ui| {
+                                                            ui.set_width(col_w);
+                                                            ui.small(t.label_serial_port);
+                                                            ui.add_space(3.0);
+                                                            ui.horizontal(|ui| {
+                                                                let combo_w =
+                                                                    (col_w - 34.0).max(80.0);
+                                                                let port_label = self
+                                                                    .ports
+                                                                    .get(self.selected_port_idx)
+                                                                    .map(|p| p.name.as_str())
+                                                                    .unwrap_or("— No port —");
+                                                                egui::ComboBox::from_id_salt(
+                                                                    "backup_serial_port",
+                                                                )
+                                                                .width(combo_w)
+                                                                .selected_text(port_label)
+                                                                .show_ui(ui, |ui| {
+                                                                    for (idx, p) in
+                                                                        self.ports.iter().enumerate()
+                                                                    {
+                                                                        ui.selectable_value(
+                                                                            &mut self
+                                                                                .selected_port_idx,
+                                                                            idx,
+                                                                            format!(
+                                                                                "{} ({})",
+                                                                                p.name, p.product
+                                                                            ),
+                                                                        );
+                                                                    }
+                                                                });
+                                                                if ui
+                                                                    .add(square_icon_button(
+                                                                        self.icons
+                                                                            .as_ref()
+                                                                            .map(|i| &i.refresh),
+                                                                        ui,
+                                                                        "R",
+                                                                    ))
+                                                                    .on_hover_text(
+                                                                        t.action_refresh_ports,
+                                                                    )
+                                                                    .clicked()
+                                                                {
+                                                                    actions.refresh_ports = true;
+                                                                }
+                                                            });
+                                                        },
+                                                    );
+                                                });
+                                            } else {
+                                                render_reader_col(
+                                                    ui,
+                                                    &mut self.selected_device_idx,
+                                                    &mut self.accepted_risk,
+                                                    &mut self.status_line,
+                                                );
+                                                ui.add_space(8.0);
+                                                render_scope_col(ui, &mut self.backup_scope);
+                                                ui.add_space(8.0);
+                                                ui.small(t.label_serial_port);
+                                                ui.add_space(3.0);
+                                                ui.horizontal(|ui| {
+                                                    let combo_w =
+                                                        (ui.available_width() - 34.0).max(80.0);
+                                                    let port_label = self
+                                                        .ports
+                                                        .get(self.selected_port_idx)
+                                                        .map(|p| p.name.as_str())
+                                                        .unwrap_or("— No port —");
+                                                    egui::ComboBox::from_id_salt(
+                                                        "backup_serial_port_narrow",
+                                                    )
+                                                    .width(combo_w)
+                                                    .selected_text(port_label)
+                                                    .show_ui(ui, |ui| {
+                                                        for (idx, p) in
+                                                            self.ports.iter().enumerate()
+                                                        {
+                                                            ui.selectable_value(
+                                                                &mut self.selected_port_idx,
+                                                                idx,
+                                                                format!(
+                                                                    "{} ({})",
+                                                                    p.name, p.product
+                                                                ),
+                                                            );
+                                                        }
+                                                    });
+                                                    if ui
+                                                        .add(square_icon_button(
+                                                            self.icons
+                                                                .as_ref()
+                                                                .map(|i| &i.refresh),
+                                                            ui,
+                                                            "R",
+                                                        ))
+                                                        .on_hover_text(t.action_refresh_ports)
+                                                        .clicked()
+                                                    {
+                                                        actions.refresh_ports = true;
+                                                    }
+                                                });
+                                            }
+                                        });
+
+                                        ui.add_space(14.0);
+
+                                        // Subtle command preview box (mirrors Web Preview)
+                                        let (start, len) =
+                                            self.backup_scope.range(current_reader.flash_size_mb);
+                                        let end = start.saturating_add(len);
+                                        let selected_port = self
+                                            .ports
+                                            .get(self.selected_port_idx)
+                                            .map(|p| p.name.as_str())
+                                            .unwrap_or("/dev/ttyACM0");
+                                        let default_out = backup_filename_slug(
+                                            current_reader.id,
+                                            self.backup_scope,
                                         );
-                                    }
-                                });
-                            if ui
-                                .add_enabled(
-                                    !busy,
-                                    secondary_icon_button(
-                                        self.icons.as_ref().map(|i| &i.refresh),
-                                        t.action_refresh_ports,
-                                        ui,
-                                        !busy,
-                                    ),
-                                )
-                                .clicked()
-                            {
-                                self.refresh_ports();
-                            }
-                            if ui
-                                .add_enabled(
-                                    !busy,
-                                    secondary_icon_button(
-                                        self.icons.as_ref().map(|i| &i.search),
-                                        t.action_identify,
-                                        ui,
-                                        !busy,
-                                    ),
-                                )
-                                .clicked()
-                            {
-                                self.start_identify();
-                            }
-                        });
-                        if let Some(identity) = &self.identity_text {
-                            ui.monospace(identity);
-                        }
-                        ui.horizontal(|ui| {
-                            if ui
-                                .add_enabled(
-                                    !busy,
-                                    primary_icon_button(
-                                        self.icons.as_ref().map(|i| &i.archive),
-                                        t.action_backup,
-                                        ui,
-                                        !busy,
-                                    ),
-                                )
-                                .clicked()
-                            {
-                                if let Some(path) = rfd::FileDialog::new()
-                                    .set_file_name("nuflash-backup.bin")
-                                    .save_file()
-                                {
-                                    self.start_backup(path);
-                                }
-                            }
-                            if let Some(cancel) = &self.active_cancel {
-                                if ui
-                                    .add(secondary_icon_button(
-                                        self.icons.as_ref().map(|i| &i.x),
-                                        t.action_cancel,
-                                        ui,
-                                        true,
-                                    ))
-                                    .clicked()
-                                {
-                                    cancel.store(true, Ordering::Release);
-                                }
-                            }
-                        });
-                        if self.progress_owner == Some(ProgressOwner::Backup)
-                            && self.progress_percent > 0
-                        {
-                            ui.add(
-                                egui::ProgressBar::new(f32::from(self.progress_percent) / 100.0)
-                                    .text(format!(
-                                        "{} ({}%)",
-                                        format_stage(self.progress_stage),
-                                        self.progress_percent
-                                    )),
+                                        eink_subtle_box_frame(ui).show(ui, |ui| {
+                                            ui.set_width(ui.available_width());
+                                            ui.monospace(backup_preview_command(
+                                                selected_port,
+                                                self.baud_rate,
+                                                start,
+                                                len,
+                                                &default_out,
+                                            ));
+                                        });
+
+                                        ui.add_space(14.0);
+
+                                        // Bottom row: Range meta left, Identify + Start Backup right
+                                        ui.horizontal(|ui| {
+                                            ui.vertical(|ui| {
+                                                ui.small(format!(
+                                                    "Range: {start:#08x} – {end:#08x} · {:.2} MB · {}",
+                                                    len as f64 / (1024.0 * 1024.0),
+                                                    current_reader.chip.as_str()
+                                                ));
+                                                ui.small(t.backup_readonly_note);
+                                            });
+                                            ui.with_layout(
+                                                egui::Layout::right_to_left(egui::Align::Center),
+                                                |ui| {
+                                                    if ui
+                                                        .add_enabled(
+                                                            !busy,
+                                                            primary_icon_button(
+                                                                self.icons
+                                                                    .as_ref()
+                                                                    .map(|i| &i.archive),
+                                                                t.action_backup,
+                                                                ui,
+                                                                !busy,
+                                                            ),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        actions.start_backup = true;
+                                                    }
+                                                    if ui
+                                                        .add_enabled(
+                                                            !busy,
+                                                            secondary_icon_button(
+                                                                self.icons
+                                                                    .as_ref()
+                                                                    .map(|i| &i.search),
+                                                                t.action_identify,
+                                                                ui,
+                                                                !busy,
+                                                            ),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        actions.identify = true;
+                                                    }
+                                                    if let Some(cancel) = &cancel_handle {
+                                                        if ui
+                                                            .add(secondary_icon_button(
+                                                                self.icons
+                                                                    .as_ref()
+                                                                    .map(|i| &i.x),
+                                                                t.action_cancel,
+                                                                ui,
+                                                                true,
+                                                            ))
+                                                            .clicked()
+                                                        {
+                                                            cancel.store(true, Ordering::Release);
+                                                        }
+                                                    }
+                                                },
+                                            );
+                                        });
+
+                                        if self.progress_owner == Some(ProgressOwner::Backup)
+                                            && self.progress_percent > 0
+                                        {
+                                            ui.add_space(10.0);
+                                            ui.add(
+                                                egui::ProgressBar::new(
+                                                    f32::from(self.progress_percent) / 100.0,
+                                                )
+                                                .text(format!(
+                                                    "{} ({}%)",
+                                                    format_stage(self.progress_stage),
+                                                    self.progress_percent
+                                                )),
+                                            );
+                                        }
+                                    });
+
+                                    ui.add_space(16.0);
+
+                                    // Card 2: Saved Backup & Device Status (mirrors Saved Backup Snapshots)
+                                    eink_card_frame_padded(ui, 20).show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.horizontal(|ui| {
+                                            ui.vertical(|ui| {
+                                                ui.label(bold_text(
+                                                    "Saved Backup & Device Status",
+                                                    16.0,
+                                                ));
+                                                ui.small(
+                                                    "Native Rust backups compute real SHA-256 digests with a .manifest.json sidecar.",
+                                                );
+                                            });
+                                            ui.with_layout(
+                                                egui::Layout::right_to_left(egui::Align::TOP),
+                                                |ui| {
+                                                    let count_label = if self.backup_proof.is_some()
+                                                    {
+                                                        "1 verified"
+                                                    } else {
+                                                        "0 verified"
+                                                    };
+                                                    ui.small(count_label);
+                                                },
+                                            );
+                                        });
+                                        ui.add_space(12.0);
+                                        if let Some(identity) = &self.identity_text {
+                                            eink_subtle_box_frame(ui).show(ui, |ui| {
+                                                ui.set_width(ui.available_width());
+                                                ui.label(bold_text("Probed device", 12.5));
+                                                ui.monospace(identity);
+                                            });
+                                            ui.add_space(8.0);
+                                        }
+                                        if let Some(proof) = &self.backup_proof {
+                                            eink_subtle_box_frame(ui).show(ui, |ui| {
+                                                ui.set_width(ui.available_width());
+                                                ui.label(bold_text(
+                                                    proof
+                                                        .path
+                                                        .file_name()
+                                                        .and_then(|n| n.to_str())
+                                                        .unwrap_or("backup.bin"),
+                                                    13.0,
+                                                ));
+                                                ui.small(proof.path.display().to_string());
+                                                ui.monospace(format!(
+                                                    "{} · {:.2} MB · SHA-256 {}",
+                                                    proof.manifest.chip.as_str(),
+                                                    proof.manifest.length_bytes as f64
+                                                        / (1024.0 * 1024.0),
+                                                    proof.manifest.sha256
+                                                ));
+                                            });
+                                        } else {
+                                            ui.label(
+                                                "No verified full backup recorded yet. Run Identify Device and a Full Flash backup above before flashing custom firmware.",
+                                            );
+                                        }
+                                        if let Some(path) = &self.selected_backup_path {
+                                            ui.add_space(6.0);
+                                            ui.small(format!("Backup target: {}", path.display()));
+                                        }
+                                    });
+                                },
                             );
-                        }
-                        if let Some(path) = &self.selected_backup_path {
-                            ui.small(format!("Backup target: {}", path.display()));
-                        }
-                        ui.label(&self.status_line);
-                    }
-                    ActiveTab::Debug => {
-                        heading(ui, t.nav_debug);
-                        ui.label(t.debug_desc);
-                        ui.separator();
-                        ui.strong(extra.reference_partition_map);
-                        egui::Grid::new("debug_partition_map")
-                            .striped(true)
-                            .min_col_width(72.0)
-                            .show(ui, |ui| {
-                                ui.strong(extra.col_partition);
-                                ui.strong(extra.col_type);
-                                ui.strong(extra.col_offset);
-                                ui.strong(extra.col_size);
-                                ui.strong(extra.col_purpose);
-                                ui.end_row();
-                                for (name, kind, offset, size, purpose) in REFERENCE_PARTITION_MAP {
-                                    ui.label(name);
-                                    ui.label(kind);
-                                    ui.monospace(offset);
-                                    ui.monospace(size);
-                                    ui.label(purpose);
-                                    ui.end_row();
-                                }
-                            });
-                        ui.separator();
-                        if ui
-                            .add(secondary_icon_button(
-                                self.icons.as_ref().map(|i| &i.refresh),
-                                t.action_refresh_ports,
-                                ui,
-                                true,
-                            ))
-                            .clicked()
-                        {
+                        });
+
+                        if actions.refresh_ports {
                             self.refresh_ports();
                         }
-                        for port in &self.ports {
-                            ui.label(format!(
-                                "{} — {}{}",
-                                port.name,
-                                port.product,
-                                if port.likely_esp { " [ESP]" } else { "" }
-                            ));
+                        if actions.identify {
+                            self.start_identify();
+                        }
+                        if actions.start_backup {
+                            let default_name =
+                                backup_filename_slug(current_reader.id, self.backup_scope);
+                            if let Some(path) = rfd::FileDialog::new()
+                                .set_file_name(&default_name)
+                                .save_file()
+                            {
+                                self.start_backup(path);
+                            }
+                        }
+                    }
+                    ActiveTab::Debug => {
+                        let outer_pad = 16.0_f32;
+                        let content_w =
+                            (ui.available_width() - outer_pad * 2.0).clamp(320.0, 1080.0);
+                        let side_pad = ((ui.available_width() - content_w) * 0.5).max(outer_pad);
+                        let mut do_refresh_ports = false;
+
+                        ui.add_space(12.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(side_pad);
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(content_w, 0.0),
+                                egui::Layout::top_down(align),
+                                |ui| {
+                                    ui.set_width(content_w);
+
+                                    // Card 1: Debug & Partition Repair
+                                    eink_card_frame_padded(ui, 20).show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.horizontal(|ui| {
+                                            ui.vertical(|ui| {
+                                                ui.label(bold_text(t.nav_debug, 22.0));
+                                                ui.add_space(2.0);
+                                                ui.small(t.debug_desc);
+                                            });
+                                            ui.with_layout(
+                                                egui::Layout::right_to_left(egui::Align::TOP),
+                                                |ui| {
+                                                    if ui
+                                                        .add(primary_icon_button(
+                                                            self.icons.as_ref().map(|i| &i.wrench),
+                                                            "Validate Repair Plan",
+                                                            ui,
+                                                            true,
+                                                        ))
+                                                        .clicked()
+                                                    {
+                                                        let result =
+                                                            validate_reference_partition_layout();
+                                                        self.status_line = match &result {
+                                                            Ok(msg) => msg.clone(),
+                                                            Err(err) => err.clone(),
+                                                        };
+                                                        self.repair_check_message = Some(result);
+                                                    }
+                                                },
+                                            );
+                                        });
+
+                                        if let Some(check) = &self.repair_check_message {
+                                            ui.add_space(12.0);
+                                            match check {
+                                                Ok(msg) => {
+                                                    eink_status_ok_frame(self.theme).show(
+                                                        ui,
+                                                        |ui| {
+                                                            ui.set_width(ui.available_width());
+                                                            ui.label(
+                                                                egui::RichText::new(msg)
+                                                                    .small()
+                                                                    .color(ok_color(self.theme)),
+                                                            );
+                                                        },
+                                                    );
+                                                }
+                                                Err(err) => {
+                                                    eink_subtle_box_frame(ui).show(ui, |ui| {
+                                                        ui.set_width(ui.available_width());
+                                                        ui.label(
+                                                            egui::RichText::new(err)
+                                                                .small()
+                                                                .color(error_color(self.theme)),
+                                                        );
+                                                    });
+                                                }
+                                            }
+                                        }
+
+                                        ui.add_space(16.0);
+                                        let muted = if self.theme == ThemeMode::ObsidianDark {
+                                            egui::Color32::from_gray(170)
+                                        } else {
+                                            egui::Color32::from_gray(95)
+                                        };
+
+                                        // Header row
+                                        egui::Grid::new("debug_partition_map_grid")
+                                            .num_columns(5)
+                                            .min_col_width(64.0)
+                                            .spacing([18.0, 10.0])
+                                            .show(ui, |ui| {
+                                                ui.label(
+                                                    egui::RichText::new(extra.col_partition)
+                                                        .small()
+                                                        .color(muted),
+                                                );
+                                                ui.label(
+                                                    egui::RichText::new(extra.col_type)
+                                                        .small()
+                                                        .color(muted),
+                                                );
+                                                ui.label(
+                                                    egui::RichText::new(extra.col_offset)
+                                                        .small()
+                                                        .color(muted),
+                                                );
+                                                ui.label(
+                                                    egui::RichText::new(extra.col_size)
+                                                        .small()
+                                                        .color(muted),
+                                                );
+                                                ui.label(
+                                                    egui::RichText::new(extra.col_purpose)
+                                                        .small()
+                                                        .color(muted),
+                                                );
+                                                ui.end_row();
+
+                                                for (name, kind, offset, size, purpose) in
+                                                    REFERENCE_PARTITION_MAP
+                                                {
+                                                    ui.label(bold_text(name, 12.5));
+                                                    ui.label(
+                                                        egui::RichText::new(kind)
+                                                            .small()
+                                                            .color(muted),
+                                                    );
+                                                    ui.label(
+                                                        egui::RichText::new(offset)
+                                                            .monospace()
+                                                            .small(),
+                                                    );
+                                                    ui.label(
+                                                        egui::RichText::new(size)
+                                                            .monospace()
+                                                            .small(),
+                                                    );
+                                                    ui.label(egui::RichText::new(purpose).small());
+                                                    ui.end_row();
+                                                }
+                                            });
+                                    });
+
+                                    ui.add_space(16.0);
+
+                                    // Card 2: Upstream Flashing Specification Sources
+                                    eink_card_frame_padded(ui, 20).show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.label(bold_text(
+                                            "Upstream Flashing Specification Sources",
+                                            16.0,
+                                        ));
+                                        ui.add_space(10.0);
+                                        let muted = if self.theme == ThemeMode::ObsidianDark {
+                                            egui::Color32::from_gray(170)
+                                        } else {
+                                            egui::Color32::from_gray(95)
+                                        };
+                                        for (idx, (title, url, role)) in
+                                            SPEC_REFERENCES.iter().enumerate()
+                                        {
+                                            if idx > 0 {
+                                                ui.separator();
+                                            }
+                                            ui.horizontal(|ui| {
+                                                ui.vertical(|ui| {
+                                                    ui.label(bold_text(title, 12.5));
+                                                    ui.label(
+                                                        egui::RichText::new(*role)
+                                                            .small()
+                                                            .color(muted),
+                                                    );
+                                                });
+                                                ui.with_layout(
+                                                    egui::Layout::right_to_left(egui::Align::Center),
+                                                    |ui| {
+                                                        ui.hyperlink_to(spec_url_host(url), *url);
+                                                    },
+                                                );
+                                            });
+                                        }
+                                    });
+
+                                    ui.add_space(16.0);
+
+                                    // Card 3: Detected Serial Ports (native hardware utility)
+                                    eink_card_frame_padded(ui, 20).show(ui, |ui| {
+                                        ui.set_width(ui.available_width());
+                                        ui.horizontal(|ui| {
+                                            ui.vertical(|ui| {
+                                                ui.label(bold_text("Detected Serial Ports", 16.0));
+                                                ui.small(
+                                                    "USB-UART ports ranked with likely ESP32 devices first.",
+                                                );
+                                            });
+                                            ui.with_layout(
+                                                egui::Layout::right_to_left(egui::Align::TOP),
+                                                |ui| {
+                                                    if ui
+                                                        .add(secondary_icon_button(
+                                                            self.icons
+                                                                .as_ref()
+                                                                .map(|i| &i.refresh),
+                                                            t.action_refresh_ports,
+                                                            ui,
+                                                            true,
+                                                        ))
+                                                        .clicked()
+                                                    {
+                                                        do_refresh_ports = true;
+                                                    }
+                                                },
+                                            );
+                                        });
+                                        ui.add_space(10.0);
+                                        if self.ports.is_empty() {
+                                            ui.small(
+                                                "No serial ports detected. Connect your reader with a data-capable USB-C cable and click Refresh.",
+                                            );
+                                        } else {
+                                            for port in &self.ports {
+                                                eink_subtle_box_frame(ui).show(ui, |ui| {
+                                                    ui.set_width(ui.available_width());
+                                                    ui.horizontal(|ui| {
+                                                        ui.monospace(&port.name);
+                                                        ui.small(&port.product);
+                                                        if port.likely_esp {
+                                                            ui.with_layout(
+                                                                egui::Layout::right_to_left(
+                                                                    egui::Align::Center,
+                                                                ),
+                                                                |ui| {
+                                                                    ui.label(bold_text(
+                                                                        "[ESP]", 11.5,
+                                                                    ));
+                                                                },
+                                                            );
+                                                        }
+                                                    });
+                                                });
+                                                ui.add_space(6.0);
+                                            }
+                                        }
+                                    });
+                                },
+                            );
+                        });
+
+                        if do_refresh_ports {
+                            self.refresh_ports();
                         }
                     }
                 });
@@ -1459,7 +1910,492 @@ impl eframe::App for NuflashApp {
     }
 }
 
+#[derive(Default)]
+struct FlashUiActions {
+    open_backup_tab: bool,
+    refresh_ports: bool,
+    choose_bin: bool,
+    choose_backup: bool,
+    save_prefs: bool,
+}
+
+#[derive(Default)]
+struct BackupUiActions {
+    refresh_ports: bool,
+    identify: bool,
+    start_backup: bool,
+}
+
 impl NuflashApp {
+    fn render_flash_left_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        t: &UiStrings,
+        current_reader: &'static ReaderProfile,
+        busy: bool,
+        align: egui::Align,
+        actions: &mut FlashUiActions,
+    ) {
+        let readers = reader_profiles();
+        let enabled = self.can_initiate_flash();
+        let cancel_handle = self.active_cancel.clone();
+
+        eink_card_frame_padded(ui, 20).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(bold_text("Flash E-Ink Firmware", 22.0));
+            ui.add_space(2.0);
+            ui.small(
+                "Select your ESP32 reader, verify memory offsets, and write a firmware image safely.",
+            );
+            ui.add_space(14.0);
+
+            ui.add_enabled_ui(!busy, |ui| {
+                // Target Reader (full-width)
+                ui.small(t.label_device);
+                ui.add_space(3.0);
+                let prev_device = self.selected_device_idx;
+                let reader_display = format!(
+                    "{} ({} · {} MB)",
+                    current_reader.name,
+                    current_reader.chip.as_str(),
+                    current_reader.flash_size_mb
+                );
+                egui::ComboBox::from_id_salt("flash_target_reader")
+                    .width(ui.available_width())
+                    .selected_text(reader_display)
+                    .show_ui(ui, |ui| {
+                        for (idx, r) in readers.iter().enumerate() {
+                            ui.selectable_value(
+                                &mut self.selected_device_idx,
+                                idx,
+                                format!("{} ({} · {} MB)", r.name, r.chip.as_str(), r.flash_size_mb),
+                            );
+                        }
+                    })
+                    .response
+                    .on_hover_text(t.tip_device);
+                if self.selected_device_idx != prev_device {
+                    self.accepted_risk = false;
+                    self.status_line =
+                        "Target reader changed; please re-acknowledge bricking risk.".to_string();
+                }
+
+                ui.add_space(12.0);
+
+                // Serial Port + Baud Rate (2-column row)
+                let row_gap = 12.0_f32;
+                let half_w = ((ui.available_width() - row_gap) * 0.5).max(120.0);
+                ui.horizontal_top(|ui| {
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(half_w, 0.0),
+                        egui::Layout::top_down(align),
+                        |ui| {
+                            ui.set_width(half_w);
+                            ui.small(t.label_serial_port);
+                            ui.add_space(3.0);
+                            ui.horizontal(|ui| {
+                                let combo_w = (half_w - 34.0).max(80.0);
+                                let port_label = self
+                                    .ports
+                                    .get(self.selected_port_idx)
+                                    .map(|p| format!("{} ({})", p.name, p.product))
+                                    .unwrap_or_else(|| "— No port —".to_string());
+                                egui::ComboBox::from_id_salt("flash_serial_port")
+                                    .width(combo_w)
+                                    .selected_text(port_label)
+                                    .show_ui(ui, |ui| {
+                                        for (idx, p) in self.ports.iter().enumerate() {
+                                            ui.selectable_value(
+                                                &mut self.selected_port_idx,
+                                                idx,
+                                                format!("{} ({})", p.name, p.product),
+                                            );
+                                        }
+                                    });
+                                if ui
+                                    .add(square_icon_button(
+                                        self.icons.as_ref().map(|i| &i.refresh),
+                                        ui,
+                                        "R",
+                                    ))
+                                    .on_hover_text(t.action_refresh_ports)
+                                    .clicked()
+                                {
+                                    actions.refresh_ports = true;
+                                }
+                            });
+                        },
+                    );
+                    ui.add_space(row_gap);
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(half_w, 0.0),
+                        egui::Layout::top_down(align),
+                        |ui| {
+                            ui.set_width(half_w);
+                            ui.small(t.label_baud_rate);
+                            ui.add_space(3.0);
+                            let prev_baud = self.baud_rate;
+                            egui::ComboBox::from_id_salt("flash_baud_rate")
+                                .width(half_w)
+                                .selected_text(baud_option_label(self.baud_rate))
+                                .show_ui(ui, |ui| {
+                                    for rate in
+                                        [BaudRate::B921600, BaudRate::B460800, BaudRate::B115200]
+                                    {
+                                        ui.selectable_value(
+                                            &mut self.baud_rate,
+                                            rate,
+                                            baud_option_label(rate),
+                                        );
+                                    }
+                                });
+                            if self.baud_rate != prev_baud {
+                                actions.save_prefs = true;
+                            }
+                        },
+                    );
+                });
+
+                ui.add_space(14.0);
+
+                // Local merged .bin picker box
+                eink_subtle_box_frame(ui).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        let info_w = (ui.available_width() - 150.0).max(120.0);
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(info_w, 0.0),
+                            egui::Layout::top_down(align),
+                            |ui| {
+                                ui.set_width(info_w);
+                                ui.label(bold_text("Local merged .bin firmware file", 12.5));
+                                if let Some(path) = &self.selected_bin_path {
+                                    ui.small(path.display().to_string());
+                                } else {
+                                    ui.small("Single full images write at 0x000000.");
+                                }
+                            },
+                        );
+                        ui.with_layout(
+                            egui::Layout::right_to_left(egui::Align::Center),
+                            |ui| {
+                                if ui
+                                    .add(secondary_icon_button(
+                                        self.icons.as_ref().map(|i| &i.folder),
+                                        t.action_choose_file,
+                                        ui,
+                                        true,
+                                    ))
+                                    .clicked()
+                                {
+                                    actions.choose_bin = true;
+                                }
+                            },
+                        );
+                    });
+                });
+
+                ui.add_space(10.0);
+
+                // Verified Backup Proof box (native hardware guardrail)
+                eink_subtle_box_frame(ui).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        let info_w = (ui.available_width() - 180.0).max(120.0);
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(info_w, 0.0),
+                            egui::Layout::top_down(align),
+                            |ui| {
+                                ui.set_width(info_w);
+                                if let Some(proof) = &self.backup_proof {
+                                    ui.label(bold_text("Verified full backup attached", 12.5));
+                                    ui.small(format!(
+                                        "{} (SHA-256 {}…)",
+                                        proof
+                                            .path
+                                            .file_name()
+                                            .and_then(|n| n.to_str())
+                                            .unwrap_or("backup.bin"),
+                                        &proof.manifest.sha256
+                                            [..12.min(proof.manifest.sha256.len())]
+                                    ));
+                                } else {
+                                    ui.small(t.flash_backup_required);
+                                }
+                            },
+                        );
+                        ui.with_layout(
+                            egui::Layout::right_to_left(egui::Align::Center),
+                            |ui| {
+                                if ui
+                                    .add(secondary_icon_button(
+                                        self.icons.as_ref().map(|i| &i.shield),
+                                        t.action_select_backup,
+                                        ui,
+                                        true,
+                                    ))
+                                    .clicked()
+                                {
+                                    actions.choose_backup = true;
+                                }
+                            },
+                        );
+                    });
+                });
+
+                ui.add_space(12.0);
+
+                // Horizontal option checkboxes (matching preview order)
+                self.erase_before_write = false;
+                self.repair_partitions = false;
+                self.verify_after_write = true;
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 14.0;
+                    ui.add_enabled(
+                        false,
+                        egui::Checkbox::new(
+                            &mut self.verify_after_write,
+                            t.label_verify_after_write,
+                        ),
+                    );
+                    ui.add_enabled(
+                        false,
+                        egui::Checkbox::new(
+                            &mut self.repair_partitions,
+                            t.label_repair_partitions,
+                        ),
+                    );
+                    ui.add_enabled(
+                        false,
+                        egui::Checkbox::new(&mut self.erase_before_write, t.label_erase_all),
+                    );
+                    if ui
+                        .checkbox(&mut self.verify_only, t.label_verify_only)
+                        .changed()
+                        && self.verify_only
+                    {
+                        self.erase_before_write = false;
+                        self.repair_partitions = false;
+                    }
+                });
+
+                ui.add_space(12.0);
+
+                // Boxed Risk Acknowledgement
+                eink_card_frame_padded(ui, 10).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.checkbox(&mut self.accepted_risk, t.risk_acknowledge)
+                        .on_hover_text(t.tip_risk);
+                });
+            });
+
+            ui.add_space(14.0);
+
+            // Flash Firmware primary button + inline note
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(
+                        enabled,
+                        primary_icon_button(
+                            self.icons.as_ref().map(|i| &i.zap),
+                            t.action_flash,
+                            ui,
+                            enabled,
+                        ),
+                    )
+                    .clicked()
+                {
+                    self.confirm_flash_open = true;
+                }
+                if let Some(cancel) = &cancel_handle {
+                    if ui
+                        .add(secondary_icon_button(
+                            self.icons.as_ref().map(|i| &i.x),
+                            t.action_cancel,
+                            ui,
+                            true,
+                        ))
+                        .clicked()
+                    {
+                        cancel.store(true, Ordering::Release);
+                    }
+                }
+                ui.add_space(4.0);
+                ui.label(
+                    egui::RichText::new(t.flash_unverified_note)
+                        .small()
+                        .color(error_color(self.theme)),
+                );
+            });
+        });
+    }
+
+    fn render_flash_right_column(
+        &self,
+        ui: &mut egui::Ui,
+        t: &UiStrings,
+        extra: &nuflash_i18n::ExtraUiStrings,
+        current_reader: &'static ReaderProfile,
+        busy: bool,
+    ) {
+        let (vendor, boot_hint) = reader_meta(current_reader.id);
+        let preview_file = self
+            .selected_bin_path
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                format!(
+                    "merged-firmware-{}.bin",
+                    chip_artifact_tag(current_reader.chip)
+                )
+            });
+        let selected_port_name = self
+            .ports
+            .get(self.selected_port_idx)
+            .map(|p| p.name.as_str())
+            .unwrap_or("/dev/ttyACM0");
+
+        // Top Right Card: Device & Memory Map
+        eink_card_frame_padded(ui, 16).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.small(format!(
+                        "{vendor} · {} · {} MB",
+                        current_reader.chip.as_str(),
+                        current_reader.flash_size_mb
+                    ));
+                    ui.label(bold_text(current_reader.name, 18.0));
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                    draw_icon(ui, self.icons.as_ref().map(|i| &i.settings), 18.0);
+                });
+            });
+            ui.add_space(6.0);
+            ui.separator();
+            ui.add_space(6.0);
+            ui.label(egui::RichText::new(format!("Boot mode: {boot_hint}")).small());
+            ui.add_space(3.0);
+            let source_spec = if self.selected_bin_path.is_some() {
+                "Local binary (0x000000 merged)"
+            } else {
+                "Merged 0x000000 image"
+            };
+            ui.label(egui::RichText::new(format!("Source spec: {source_spec}")).small());
+            ui.add_space(8.0);
+            ui.separator();
+            ui.add_space(6.0);
+            ui.small(extra.segment_offset_preview);
+            ui.add_space(4.0);
+            egui::Grid::new("flash_segment_map")
+                .striped(true)
+                .min_col_width(72.0)
+                .show(ui, |ui| {
+                    ui.small(extra.col_segment);
+                    ui.small(extra.col_offset);
+                    ui.small(extra.col_file);
+                    ui.end_row();
+                    ui.monospace("merged");
+                    ui.monospace(format!("{:#08X}", 0u32));
+                    ui.monospace(&preview_file);
+                    ui.end_row();
+                });
+        });
+
+        ui.add_space(16.0);
+
+        // Bottom Right Card: Inverted Black/White Flash Output Console
+        let console_fg = egui::Color32::WHITE;
+        let console_muted = egui::Color32::from_gray(196);
+        let pct = if self.progress_owner == Some(ProgressOwner::Flash) {
+            self.progress_percent
+        } else {
+            0
+        };
+        let console_cmd = flash_preview_command(
+            selected_port_name,
+            self.baud_rate,
+            &preview_file,
+            self.verify_only,
+        );
+        let footer_state = if busy {
+            format!("{} ({pct}%)", format_stage(self.progress_stage))
+        } else if self.backup_proof.is_none() {
+            t.flash_backup_required.to_string()
+        } else if let Some(hint) = self.flash_prerequisite_hint() {
+            hint.to_string()
+        } else {
+            "Ready to confirm flash".to_string()
+        };
+
+        flash_console_frame(self.theme).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(">_  Flash Output")
+                        .color(console_fg)
+                        .size(12.5),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        egui::RichText::new(format!("{pct}%"))
+                            .color(console_fg)
+                            .monospace()
+                            .size(12.0),
+                    );
+                });
+            });
+            ui.add_space(6.0);
+            let bar_rect = ui
+                .allocate_space(egui::vec2(ui.available_width(), 4.0))
+                .1;
+            ui.painter().rect_filled(
+                bar_rect,
+                egui::CornerRadius::ZERO,
+                egui::Color32::from_gray(55),
+            );
+            if pct > 0 {
+                let fill_w = bar_rect.width() * (f32::from(pct) / 100.0);
+                let fill_rect =
+                    egui::Rect::from_min_size(bar_rect.min, egui::vec2(fill_w, bar_rect.height()));
+                ui.painter()
+                    .rect_filled(fill_rect, egui::CornerRadius::ZERO, console_fg);
+            }
+            ui.add_space(8.0);
+            flash_console_well_frame(self.theme).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    egui::RichText::new(console_cmd)
+                        .monospace()
+                        .color(console_fg)
+                        .size(11.5),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(&self.status_line)
+                        .monospace()
+                        .color(console_muted)
+                        .size(11.5),
+                );
+            });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if let Some(img) =
+                    icon_widget(self.icons.as_ref().map(|i| &i.about), 14.0, console_muted)
+                {
+                    ui.add(img.alt_text(""));
+                }
+                ui.label(
+                    egui::RichText::new(footer_state)
+                        .color(console_muted)
+                        .size(12.0),
+                );
+            });
+        });
+    }
+
     /// Sibling-style Settings window (Nufolio parity: Language, Appearance & Theme,
     /// Flashing & Behavior, and Apply / Save as default / Reset defaults / Close).
     fn render_settings_window(
@@ -2116,13 +3052,276 @@ fn primary_icon_button(
         .min_size(egui::vec2(0.0, 26.0))
 }
 
+fn square_icon_button(
+    tex: Option<&egui::TextureHandle>,
+    ui: &egui::Ui,
+    fallback: &str,
+) -> egui::Button<'static> {
+    let is_dark = ui.visuals().dark_mode;
+    let bg = if is_dark {
+        egui::Color32::BLACK
+    } else {
+        egui::Color32::WHITE
+    };
+    let fg = if is_dark {
+        egui::Color32::WHITE
+    } else {
+        egui::Color32::BLACK
+    };
+    let img = icon_widget(tex, 14.0, fg);
+    let label = if img.is_some() {
+        None
+    } else {
+        Some(egui::WidgetText::from(
+            egui::RichText::new(fallback).color(fg).size(12.0),
+        ))
+    };
+    egui::Button::opt_image_and_text(img, label)
+        .fill(bg)
+        .stroke(egui::Stroke::new(1.0_f32, fg))
+        .corner_radius(egui::CornerRadius::ZERO)
+        .min_size(egui::vec2(26.0, 26.0))
+}
+
 fn eink_card_frame(ui: &egui::Ui) -> egui::Frame {
+    eink_card_frame_padded(ui, 12)
+}
+
+fn eink_card_frame_padded(ui: &egui::Ui, pad: i8) -> egui::Frame {
     let ink = ui.visuals().widgets.noninteractive.fg_stroke.color;
     let bg = ui.visuals().panel_fill;
     egui::Frame::NONE
         .fill(bg)
         .stroke(egui::Stroke::new(1.0_f32, ink))
+        .inner_margin(egui::Margin::same(pad))
+}
+
+fn eink_subtle_box_frame(ui: &egui::Ui) -> egui::Frame {
+    let dark = ui.visuals().dark_mode;
+    let border = if dark {
+        egui::Color32::from_gray(140)
+    } else {
+        egui::Color32::from_gray(110)
+    };
+    let bg = if dark {
+        egui::Color32::from_gray(16)
+    } else {
+        egui::Color32::from_gray(250)
+    };
+    egui::Frame::NONE
+        .fill(bg)
+        .stroke(egui::Stroke::new(1.0_f32, border))
         .inner_margin(egui::Margin::same(12))
+}
+
+fn flash_console_frame(theme: ThemeMode) -> egui::Frame {
+    let (bg, border) = match theme {
+        ThemeMode::PaperLight => (egui::Color32::BLACK, egui::Color32::BLACK),
+        ThemeMode::ObsidianDark => (egui::Color32::from_gray(12), egui::Color32::WHITE),
+    };
+    egui::Frame::NONE
+        .fill(bg)
+        .stroke(egui::Stroke::new(1.0_f32, border))
+        .inner_margin(egui::Margin::same(16))
+}
+
+fn flash_console_well_frame(theme: ThemeMode) -> egui::Frame {
+    let bg = match theme {
+        ThemeMode::PaperLight => egui::Color32::from_gray(16),
+        ThemeMode::ObsidianDark => egui::Color32::BLACK,
+    };
+    egui::Frame::NONE
+        .fill(bg)
+        .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_gray(72)))
+        .inner_margin(egui::Margin::same(12))
+}
+
+fn reader_meta(id: &str) -> (&'static str, &'static str) {
+    match id {
+        "xteink-x4" => (
+            "Xteink",
+            "Hold Reset briefly, then hold Home/Power while connecting data USB-C cable.",
+        ),
+        "xteink-x3" => (
+            "Xteink",
+            "Hold Reset + Boot/Menu button while plugging in USB-C data cable.",
+        ),
+        "xteink-x4-pro" => (
+            "Xteink",
+            "Hold Power + side Up/Boot key while connecting USB-C to enter ROM download mode.",
+        ),
+        "xteink-x4-classic" => (
+            "Xteink",
+            "Hold BOOT button and press Reset briefly while USB-C is attached.",
+        ),
+        "reterminal-sticky" => (
+            "Seeed Studio",
+            "Hold the recessed BOOT button while tapping Reset via paperclip.",
+        ),
+        "m5-paper-mono" => (
+            "M5Stack",
+            "Hold side button during power-on via USB-C for download mode.",
+        ),
+        "boox-picco" => (
+            "Onyx / Community",
+            "Hold page-down/boot key during USB-C attach until ROM enumerates.",
+        ),
+        "eego-a4" => ("EEGO", "Enter download mode with BOOT held + Reset tap."),
+        "metalio-eink4" => ("Metalio", "Hold rear boot key while tapping Reset."),
+        "metalio-eink4-plus" => (
+            "Metalio",
+            "Hold BOOT key during USB-C connection until serial enumerates.",
+        ),
+        "murphy-m4" => (
+            "Murphy",
+            "Hold BOOT + tap Reset while connected via USB-C data cable.",
+        ),
+        "generic-esp32c3-4mb" => (
+            "Generic Dev Board",
+            "Hold BOOT and tap Reset while connected via USB-C data cable.",
+        ),
+        _ => (
+            "ESP32",
+            "Hold BOOT while connecting a data-capable USB-C cable.",
+        ),
+    }
+}
+
+fn baud_option_label(rate: BaudRate) -> &'static str {
+    match rate {
+        BaudRate::B921600 => "921600 baud (Fast USB-C)",
+        BaudRate::B460800 => "460800 baud (Balanced)",
+        BaudRate::B115200 => "115200 baud (Recovery)",
+    }
+}
+
+fn flash_preview_command(
+    port: &str,
+    baud: BaudRate,
+    file_name: &str,
+    verify_only: bool,
+) -> String {
+    if verify_only {
+        format!(
+            "$ espflash verify --port {port} --baud {} 0x000000 {file_name}",
+            baud.as_u32()
+        )
+    } else {
+        format!(
+            "$ espflash write-bin --port {port} --baud {} 0x000000 {file_name} # verify=sha256",
+            baud.as_u32()
+        )
+    }
+}
+
+fn backup_filename_slug(reader_id: &str, scope: BackupScope) -> String {
+    let suffix = match scope {
+        BackupScope::Full => "full",
+        BackupScope::Partitions => "partitions",
+        BackupScope::App0 => "app0",
+    };
+    format!("{reader_id}-{suffix}-backup.bin")
+}
+
+fn backup_preview_command(
+    port: &str,
+    baud: BaudRate,
+    start: u32,
+    len: u32,
+    out_file: &str,
+) -> String {
+    format!(
+        "$ espflash read-flash --port {port} --baud {} {start:#08x} {len:#08x} {out_file}",
+        baud.as_u32()
+    )
+}
+
+fn spec_url_host(url: &str) -> &str {
+    let without_scheme = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+        .unwrap_or(url);
+    without_scheme
+        .split('/')
+        .next()
+        .unwrap_or(without_scheme)
+}
+
+fn validate_reference_partition_layout() -> Result<String, String> {
+    const FLASH_SIZE_16MB: u32 = 0x100_0000;
+    const SECTOR_SIZE: u32 = 0x1000;
+    let mut prev_end = 0_u32;
+    let mut parsed_count = 0_usize;
+
+    for (name, _kind, offset_str, size_str, _purpose) in REFERENCE_PARTITION_MAP {
+        let offset = u32::from_str_radix(
+            offset_str
+                .strip_prefix("0x")
+                .or_else(|| offset_str.strip_prefix("0X"))
+                .unwrap_or(offset_str),
+            16,
+        )
+        .map_err(|_| format!("Invalid offset for {name}: {offset_str}"))?;
+        let hex_size = size_str.split_whitespace().next().unwrap_or(size_str);
+        let size = u32::from_str_radix(
+            hex_size
+                .strip_prefix("0x")
+                .or_else(|| hex_size.strip_prefix("0X"))
+                .unwrap_or(hex_size),
+            16,
+        )
+        .map_err(|_| format!("Invalid size for {name}: {size_str}"))?;
+
+        if offset % SECTOR_SIZE != 0 || size == 0 || size % SECTOR_SIZE != 0 {
+            return Err(format!(
+                "Partition {name} ({offset:#08x}, {size:#08x}) is not 4 KB sector aligned."
+            ));
+        }
+        let end = offset
+            .checked_add(size)
+            .ok_or_else(|| format!("Partition {name} overflows u32 bounds."))?;
+        if offset < prev_end {
+            return Err(format!(
+                "Partition {name} overlaps previous region (offset {offset:#08x} < {prev_end:#08x})."
+            ));
+        }
+        if end > FLASH_SIZE_16MB {
+            return Err(format!(
+                "Partition {name} exceeds 16 MB flash bounds (end {end:#08x})."
+            ));
+        }
+        prev_end = end;
+        parsed_count += 1;
+    }
+
+    Ok(format!(
+        "Reference layout check passed ({parsed_count} entries, 4 KB aligned, non-overlapping within 16 MB). Hardware partition repair writes remain disabled in this beta."
+    ))
+}
+
+fn ok_color(theme: ThemeMode) -> egui::Color32 {
+    match theme {
+        ThemeMode::PaperLight => egui::Color32::from_rgb(22, 101, 52),
+        ThemeMode::ObsidianDark => egui::Color32::from_rgb(134, 239, 172),
+    }
+}
+
+fn eink_status_ok_frame(theme: ThemeMode) -> egui::Frame {
+    let (bg, border) = match theme {
+        ThemeMode::PaperLight => (
+            egui::Color32::from_rgb(240, 253, 244),
+            egui::Color32::from_rgb(22, 101, 52),
+        ),
+        ThemeMode::ObsidianDark => (
+            egui::Color32::from_rgb(10, 32, 18),
+            egui::Color32::from_rgb(74, 222, 128),
+        ),
+    };
+    egui::Frame::NONE
+        .fill(bg)
+        .stroke(egui::Stroke::new(1.0_f32, border))
+        .corner_radius(egui::CornerRadius::ZERO)
+        .inner_margin(egui::Margin::symmetric(14, 10))
 }
 
 /// Warning status color, matching the companions' console palette.
@@ -2470,5 +3669,59 @@ mod tests {
         assert_eq!(defaults.language_code, "en");
         assert_eq!(defaults.baud_rate, BaudRate::B921600);
         assert!(defaults.verify_after_write);
+    }
+
+    #[test]
+    fn flash_preview_command_and_reader_meta_cover_catalog() {
+        for reader in reader_profiles() {
+            let (vendor, boot) = reader_meta(reader.id);
+            assert!(!vendor.is_empty());
+            assert!(!boot.is_empty());
+        }
+        let write_cmd = flash_preview_command("/dev/ttyACM0", BaudRate::B921600, "fw.bin", false);
+        assert!(write_cmd.contains("write-bin"));
+        assert!(write_cmd.contains("0x000000 fw.bin"));
+        assert!(write_cmd.contains("# verify=sha256"));
+        let verify_cmd = flash_preview_command("/dev/ttyACM0", BaudRate::B115200, "fw.bin", true);
+        assert!(verify_cmd.contains("verify --port /dev/ttyACM0"));
+        assert!(verify_cmd.contains("115200"));
+    }
+
+    #[test]
+    fn backup_preview_command_and_slug_format() {
+        assert_eq!(
+            backup_filename_slug("xteink-x4", BackupScope::Full),
+            "xteink-x4-full-backup.bin"
+        );
+        assert_eq!(
+            backup_filename_slug("xteink-x4", BackupScope::Partitions),
+            "xteink-x4-partitions-backup.bin"
+        );
+        assert_eq!(
+            backup_filename_slug("xteink-x4", BackupScope::App0),
+            "xteink-x4-app0-backup.bin"
+        );
+        let cmd = backup_preview_command(
+            "/dev/ttyACM0",
+            BaudRate::B921600,
+            0,
+            0x0100_0000,
+            "xteink-x4-full-backup.bin",
+        );
+        assert!(cmd.contains("read-flash --port /dev/ttyACM0 --baud 921600"));
+        assert!(cmd.contains("0x000000 0x1000000 xteink-x4-full-backup.bin"));
+    }
+
+    #[test]
+    fn reference_partition_map_and_spec_refs_are_valid() {
+        let msg = validate_reference_partition_layout()
+            .expect("16 MB reference partition map should be valid");
+        assert!(msg.contains("7 entries"));
+        assert!(msg.contains("16 MB"));
+        assert_eq!(SPEC_REFERENCES.len(), 7);
+        assert_eq!(spec_url_host(SPEC_REFERENCES[0].1), "github.com");
+        assert_eq!(spec_url_host(SPEC_REFERENCES[3].1), "freeink.org");
+        assert_eq!(spec_url_host(SPEC_REFERENCES[4].1), "crosspointreader.com");
+        assert_eq!(spec_url_host(SPEC_REFERENCES[6].1), "inky.crossink.dev");
     }
 }
