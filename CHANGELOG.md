@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.0.3-beta] - Unreleased
 
+### Fixed
+- **Flash tab fit, Repair cleanup, Settings flags & translations (2026-12-30):** compacted the Flash tab in native + Web Preview (tighter card padding/spacing, 1180×800 default native window) so it fits the window without scrolling at the default size; removed the **Upstream Flashing Specification Sources** section from Debug & Repair in both UIs (with `SPEC_REFERENCES`/`labelUpstreamSpecs` data); Settings language picker now shows painted flags natively (`crates/nuflash-app/src/flags.rs`, Nuframe parity) and flag emoji in the Web Preview; previously hardcoded English Settings/Flash strings (language hint, appearance/flashing sections, Apply/Save/Reset/Close, Backup First, local .bin, boot mode/source spec, Flash Output, ready state) are now translated in all 44 locales in Rust (`ExtraUiStrings`) and Web Preview, fixing mixed Polish/English Settings. New translations have no native review yet.
+
 ### Changed
 - Bumped version from `0.0.2-beta` to `0.0.3-beta` across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview; regenerated `assets/dmg_background.png` for v0.0.3-beta (1320×880 Retina). Latest published prerelease is v0.0.2-beta (2026-12-30).
 

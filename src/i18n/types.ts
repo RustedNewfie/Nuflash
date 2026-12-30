@@ -111,10 +111,19 @@ export interface UiStrings {
   labelBackupCancelled: string;
   labelBackupRecorded: string;
   labelNoBackups: string;
-  labelUpstreamSpecs: string;
   labelReadyConsole: string;
   labelScopeFull: string;
   labelScopePartitions: string;
   labelScopeApp0: string;
   labelRecommended: string;
+  settingsLanguageHint: string;
+  appLanguage: string;
+  appearanceTheme: string;
+  appearanceHint: string;
+  flashingBehavior: string;
+  actionApply: string;
+  actionSaveDefault: string;
+  actionResetDefaults: string;
+  actionClose: string;
+  mandatoryOnHardware: string;
 }

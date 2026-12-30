@@ -63,7 +63,6 @@ Before any backup or flashing:
 ## 4. Debug & Partition Repair
 
 - **Validate Repair Plan & Reference Map:** click **Validate Repair Plan** to verify the 16 MB reference layout (`bootloader`, `partitions`, `nvs`, `otadata`, `app0`, `app1 / ota`, and `storage`) for 4 KB sector alignment, non-overlapping ranges, and flash bounds (hardware partition repair writes remain disabled in this beta).
-- **Upstream Flashing Specification Sources:** direct links to the reference tooling, offset maps, recovery guides, and installation notes.
 - **Detected Serial Ports:** refresh detected USB-UART ports (likely ESP32 ports are ranked first and tagged `[ESP]`) and monitor live UART output at `115200` baud.
 
 ---

@@ -272,14 +272,14 @@ export function FlashView({
   const flashSubtitleFallback = isFallbackKey(language, 'flashSubtitle');
 
   const selectClass =
-    'w-full min-h-[42px] appearance-none rounded-lg border border-paper-border-strong bg-paper-subtle py-2 ps-3 pe-9 text-sm text-paper-ink disabled:opacity-60 dark:border-obsidian-border-strong dark:bg-obsidian-input dark:text-obsidian-ink';
+    'w-full min-h-[38px] appearance-none rounded-lg border border-paper-border-strong bg-paper-subtle py-2 ps-3 pe-9 text-sm text-paper-ink disabled:opacity-60 dark:border-obsidian-border-strong dark:bg-obsidian-input dark:text-obsidian-ink';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Safety Warning Banner */}
       <div
         role="alert"
-        className="flex flex-col gap-4 rounded-xl border border-paper-accent-border bg-paper-accent-soft p-5 dark:border-obsidian-accent-border dark:bg-obsidian-accent-soft sm:flex-row sm:items-start sm:justify-between"
+        className="flex flex-col gap-4 rounded-xl border border-paper-accent-border bg-paper-accent-soft p-4 dark:border-obsidian-accent-border dark:bg-obsidian-accent-soft sm:flex-row sm:items-start sm:justify-between"
       >
         <div className="flex gap-3">
           <AlertTriangle
@@ -312,9 +312,9 @@ export function FlashView({
       </div>
 
       {/* Main Split Grid */}
-      <div className="grid gap-6 lg:grid-cols-12 items-start">
+      <div className="grid gap-4 lg:grid-cols-12 items-start">
         {/* Left: Configuration Form */}
-        <section className="lg:col-span-7 rounded-xl border border-paper-border bg-paper-surface p-6 dark:border-obsidian-border dark:bg-obsidian-surface space-y-5">
+        <section className="lg:col-span-7 rounded-xl border border-paper-border bg-paper-surface p-5 dark:border-obsidian-border dark:bg-obsidian-surface space-y-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-paper-ink dark:text-obsidian-ink">
               {t.flashTitle}
@@ -641,7 +641,7 @@ export function FlashView({
               type="button"
               disabled={!acceptedRisk || !compatible || isRunning}
               onClick={startFlashSimulation}
-              className="nf-btn-primary inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-paper-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-paper-accent-hover transition-colors duration-150 whitespace-nowrap dark:bg-obsidian-accent dark:text-obsidian-accent-ink dark:hover:bg-obsidian-accent-hover"
+              className="nf-btn-primary inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-paper-accent px-5 py-2.5 text-sm font-semibold text-white hover:bg-paper-accent-hover transition-colors duration-150 whitespace-nowrap dark:bg-obsidian-accent dark:text-obsidian-accent-ink dark:hover:bg-obsidian-accent-hover"
             >
               {isRunning ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -654,7 +654,7 @@ export function FlashView({
               <button
                 type="button"
                 onClick={cancelSimulation}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-status-err-border bg-status-err-bg px-4 py-2.5 text-sm font-medium text-status-err-ink hover:opacity-90 transition-colors duration-150 whitespace-nowrap dark:border-status-err-dark-border dark:bg-status-err-dark-bg dark:text-status-err-dark-ink"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-status-err-border bg-status-err-bg px-4 py-2.5 text-sm font-medium text-status-err-ink hover:opacity-90 transition-colors duration-150 whitespace-nowrap dark:border-status-err-dark-border dark:bg-status-err-dark-bg dark:text-status-err-dark-ink"
               >
                 <Square className="h-3.5 w-3.5" aria-hidden="true" />
                 {t.actionCancel}
@@ -664,7 +664,7 @@ export function FlashView({
               <button
                 type="button"
                 onClick={resetSimulation}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-paper-border-strong bg-transparent px-4 py-2.5 text-sm font-medium text-paper-ink hover:bg-paper-hover transition-colors duration-150 whitespace-nowrap dark:border-obsidian-border-strong dark:text-obsidian-ink dark:hover:bg-obsidian-hover"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-paper-border-strong bg-transparent px-4 py-2.5 text-sm font-medium text-paper-ink hover:bg-paper-hover transition-colors duration-150 whitespace-nowrap dark:border-obsidian-border-strong dark:text-obsidian-ink dark:hover:bg-obsidian-hover"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 {t.actionReset}

@@ -27,6 +27,8 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+mod flags;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ActiveTab {
     Flash,
@@ -120,45 +122,6 @@ const REFERENCE_PARTITION_MAP: [(&str, &str, &str, &str, &str); 7] = [
         "0xC10000",
         "0x3F0000 (3.9 MB)",
         "LittleFS / fonts / caches on 16 MB chips",
-    ),
-];
-
-/// Upstream flashing & recovery specification references (mirrors `SPEC_REFERENCES`).
-const SPEC_REFERENCES: [(&str, &str, &str); 7] = [
-    (
-        "crosspoint-reader/crosspoint-tools",
-        "https://github.com/crosspoint-reader/crosspoint-tools",
-        "Image layout, partition packing, and recovery tooling spec",
-    ),
-    (
-        "crosspoint-reader/xteink-flasher",
-        "https://github.com/crosspoint-reader/xteink-flasher",
-        "Web Serial flashing workflow, offset map, and reset sequence spec",
-    ),
-    (
-        "uxjulia/inky-self-hosted",
-        "https://github.com/uxjulia/inky-self-hosted",
-        "Self-hosted firmware package manifest and release channel spec",
-    ),
-    (
-        "freeink.org/#software",
-        "https://freeink.org/#software",
-        "Open e-ink software ecosystem conventions and hardware matrix",
-    ),
-    (
-        "crosspointreader.com/debug",
-        "https://crosspointreader.com/debug",
-        "Partition layout repair and boot-region recovery procedure",
-    ),
-    (
-        "crosspointreader.com/install",
-        "https://crosspointreader.com/install",
-        "First-time installation steps and USB-C Linux permission notes",
-    ),
-    (
-        "inky.crossink.dev/#flash-tools",
-        "https://inky.crossink.dev/#flash-tools",
-        "Flash tools selection UI, stable/nightly channels, and verification flow",
     ),
 ];
 
@@ -1000,7 +963,7 @@ impl eframe::App for NuflashApp {
                             (ui.available_width() - outer_pad * 2.0).clamp(320.0, 1080.0);
                         let side_pad = ((ui.available_width() - content_w) * 0.5).max(outer_pad);
 
-                        ui.add_space(12.0);
+                        ui.add_space(8.0);
                         ui.horizontal(|ui| {
                             ui.add_space(side_pad);
                             ui.allocate_ui_with_layout(
@@ -1010,7 +973,7 @@ impl eframe::App for NuflashApp {
                                     ui.set_width(content_w);
 
                                     // 1. Full-width Safety Warning Banner + Backup First action
-                                    eink_card_frame_padded(ui, 14).show(ui, |ui| {
+                                    eink_card_frame_padded(ui, 10).show(ui, |ui| {
                                         ui.set_width(ui.available_width());
                                         ui.horizontal(|ui| {
                                             draw_icon(
@@ -1036,7 +999,7 @@ impl eframe::App for NuflashApp {
                                                     if ui
                                                         .add(secondary_icon_button(
                                                             self.icons.as_ref().map(|i| &i.archive),
-                                                            "Backup First",
+                                                            extra.backup_first,
                                                             ui,
                                                             true,
                                                         ))
@@ -1049,7 +1012,7 @@ impl eframe::App for NuflashApp {
                                         });
                                     });
 
-                                    ui.add_space(16.0);
+                                    ui.add_space(10.0);
 
                                     // 2. Responsive 2-column layout (matches Web Preview Flash tab)
                                     let gap = 16.0_f32;
@@ -1075,6 +1038,7 @@ impl eframe::App for NuflashApp {
                                                     self.render_flash_left_card(
                                                         ui,
                                                         t,
+                                                        extra,
                                                         current_reader,
                                                         busy,
                                                         align,
@@ -1102,6 +1066,7 @@ impl eframe::App for NuflashApp {
                                         self.render_flash_left_card(
                                             ui,
                                             t,
+                                            extra,
                                             current_reader,
                                             busy,
                                             align,
@@ -1796,47 +1761,7 @@ impl eframe::App for NuflashApp {
 
                                     ui.add_space(16.0);
 
-                                    // Card 2: Upstream Flashing Specification Sources
-                                    eink_card_frame_padded(ui, 20).show(ui, |ui| {
-                                        ui.set_width(ui.available_width());
-                                        ui.label(bold_text(
-                                            "Upstream Flashing Specification Sources",
-                                            16.0,
-                                        ));
-                                        ui.add_space(10.0);
-                                        let muted = if self.theme == ThemeMode::ObsidianDark {
-                                            egui::Color32::from_gray(170)
-                                        } else {
-                                            egui::Color32::from_gray(95)
-                                        };
-                                        for (idx, (title, url, role)) in
-                                            SPEC_REFERENCES.iter().enumerate()
-                                        {
-                                            if idx > 0 {
-                                                ui.separator();
-                                            }
-                                            ui.horizontal(|ui| {
-                                                ui.vertical(|ui| {
-                                                    ui.label(bold_text(title, 12.5));
-                                                    ui.label(
-                                                        egui::RichText::new(*role)
-                                                            .small()
-                                                            .color(muted),
-                                                    );
-                                                });
-                                                ui.with_layout(
-                                                    egui::Layout::right_to_left(egui::Align::Center),
-                                                    |ui| {
-                                                        ui.hyperlink_to(spec_url_host(url), *url);
-                                                    },
-                                                );
-                                            });
-                                        }
-                                    });
-
-                                    ui.add_space(16.0);
-
-                                    // Card 3: Detected Serial Ports (native hardware utility)
+                                    // Card 2: Detected Serial Ports (native hardware utility)
                                     eink_card_frame_padded(ui, 20).show(ui, |ui| {
                                         ui.set_width(ui.available_width());
                                         ui.horizontal(|ui| {
@@ -1928,10 +1853,12 @@ struct BackupUiActions {
 }
 
 impl NuflashApp {
+    #[allow(clippy::too_many_arguments)]
     fn render_flash_left_card(
         &mut self,
         ui: &mut egui::Ui,
         t: &UiStrings,
+        extra: &nuflash_i18n::ExtraUiStrings,
         current_reader: &'static ReaderProfile,
         busy: bool,
         align: egui::Align,
@@ -1941,14 +1868,12 @@ impl NuflashApp {
         let enabled = self.can_initiate_flash();
         let cancel_handle = self.active_cancel.clone();
 
-        eink_card_frame_padded(ui, 20).show(ui, |ui| {
+        eink_card_frame_padded(ui, 14).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(bold_text("Flash E-Ink Firmware", 22.0));
+            ui.label(bold_text(extra.flash_title, 20.0));
             ui.add_space(2.0);
-            ui.small(
-                "Select your ESP32 reader, verify memory offsets, and write a firmware image safely.",
-            );
-            ui.add_space(14.0);
+            ui.small(extra.flash_subtitle);
+            ui.add_space(8.0);
 
             ui.add_enabled_ui(!busy, |ui| {
                 // Target Reader (full-width)
@@ -1969,7 +1894,12 @@ impl NuflashApp {
                             ui.selectable_value(
                                 &mut self.selected_device_idx,
                                 idx,
-                                format!("{} ({} · {} MB)", r.name, r.chip.as_str(), r.flash_size_mb),
+                                format!(
+                                    "{} ({} · {} MB)",
+                                    r.name,
+                                    r.chip.as_str(),
+                                    r.flash_size_mb
+                                ),
                             );
                         }
                     })
@@ -1981,7 +1911,7 @@ impl NuflashApp {
                         "Target reader changed; please re-acknowledge bricking risk.".to_string();
                 }
 
-                ui.add_space(12.0);
+                ui.add_space(8.0);
 
                 // Serial Port + Baud Rate (2-column row)
                 let row_gap = 12.0_f32;
@@ -2000,7 +1930,7 @@ impl NuflashApp {
                                     .ports
                                     .get(self.selected_port_idx)
                                     .map(|p| format!("{} ({})", p.name, p.product))
-                                    .unwrap_or_else(|| "— No port —".to_string());
+                                    .unwrap_or_else(|| extra.no_port.to_string());
                                 egui::ComboBox::from_id_salt("flash_serial_port")
                                     .width(combo_w)
                                     .selected_text(port_label)
@@ -2057,7 +1987,7 @@ impl NuflashApp {
                     );
                 });
 
-                ui.add_space(14.0);
+                ui.add_space(8.0);
 
                 // Local merged .bin picker box
                 eink_subtle_box_frame(ui).show(ui, |ui| {
@@ -2069,34 +1999,31 @@ impl NuflashApp {
                             egui::Layout::top_down(align),
                             |ui| {
                                 ui.set_width(info_w);
-                                ui.label(bold_text("Local merged .bin firmware file", 12.5));
+                                ui.label(bold_text(extra.local_bin_title, 12.5));
                                 if let Some(path) = &self.selected_bin_path {
                                     ui.small(path.display().to_string());
                                 } else {
-                                    ui.small("Single full images write at 0x000000.");
+                                    ui.small(extra.local_bin_hint);
                                 }
                             },
                         );
-                        ui.with_layout(
-                            egui::Layout::right_to_left(egui::Align::Center),
-                            |ui| {
-                                if ui
-                                    .add(secondary_icon_button(
-                                        self.icons.as_ref().map(|i| &i.folder),
-                                        t.action_choose_file,
-                                        ui,
-                                        true,
-                                    ))
-                                    .clicked()
-                                {
-                                    actions.choose_bin = true;
-                                }
-                            },
-                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add(secondary_icon_button(
+                                    self.icons.as_ref().map(|i| &i.folder),
+                                    t.action_choose_file,
+                                    ui,
+                                    true,
+                                ))
+                                .clicked()
+                            {
+                                actions.choose_bin = true;
+                            }
+                        });
                     });
                 });
 
-                ui.add_space(10.0);
+                ui.add_space(6.0);
 
                 // Verified Backup Proof box (native hardware guardrail)
                 eink_subtle_box_frame(ui).show(ui, |ui| {
@@ -2109,7 +2036,7 @@ impl NuflashApp {
                             |ui| {
                                 ui.set_width(info_w);
                                 if let Some(proof) = &self.backup_proof {
-                                    ui.label(bold_text("Verified full backup attached", 12.5));
+                                    ui.label(bold_text(extra.verified_backup_attached, 12.5));
                                     ui.small(format!(
                                         "{} (SHA-256 {}…)",
                                         proof
@@ -2125,26 +2052,23 @@ impl NuflashApp {
                                 }
                             },
                         );
-                        ui.with_layout(
-                            egui::Layout::right_to_left(egui::Align::Center),
-                            |ui| {
-                                if ui
-                                    .add(secondary_icon_button(
-                                        self.icons.as_ref().map(|i| &i.shield),
-                                        t.action_select_backup,
-                                        ui,
-                                        true,
-                                    ))
-                                    .clicked()
-                                {
-                                    actions.choose_backup = true;
-                                }
-                            },
-                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .add(secondary_icon_button(
+                                    self.icons.as_ref().map(|i| &i.shield),
+                                    t.action_select_backup,
+                                    ui,
+                                    true,
+                                ))
+                                .clicked()
+                            {
+                                actions.choose_backup = true;
+                            }
+                        });
                     });
                 });
 
-                ui.add_space(12.0);
+                ui.add_space(8.0);
 
                 // Horizontal option checkboxes (matching preview order)
                 self.erase_before_write = false;
@@ -2161,10 +2085,7 @@ impl NuflashApp {
                     );
                     ui.add_enabled(
                         false,
-                        egui::Checkbox::new(
-                            &mut self.repair_partitions,
-                            t.label_repair_partitions,
-                        ),
+                        egui::Checkbox::new(&mut self.repair_partitions, t.label_repair_partitions),
                     );
                     ui.add_enabled(
                         false,
@@ -2180,7 +2101,7 @@ impl NuflashApp {
                     }
                 });
 
-                ui.add_space(12.0);
+                ui.add_space(8.0);
 
                 // Boxed Risk Acknowledgement
                 eink_card_frame_padded(ui, 10).show(ui, |ui| {
@@ -2190,7 +2111,7 @@ impl NuflashApp {
                 });
             });
 
-            ui.add_space(14.0);
+            ui.add_space(8.0);
 
             // Flash Firmware primary button + inline note
             ui.horizontal_wrapped(|ui| {
@@ -2259,7 +2180,7 @@ impl NuflashApp {
             .unwrap_or("/dev/ttyACM0");
 
         // Top Right Card: Device & Memory Map
-        eink_card_frame_padded(ui, 16).show(ui, |ui| {
+        eink_card_frame_padded(ui, 12).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
@@ -2277,14 +2198,14 @@ impl NuflashApp {
             ui.add_space(6.0);
             ui.separator();
             ui.add_space(6.0);
-            ui.label(egui::RichText::new(format!("Boot mode: {boot_hint}")).small());
+            ui.label(egui::RichText::new(format!("{} {boot_hint}", extra.boot_mode)).small());
             ui.add_space(3.0);
             let source_spec = if self.selected_bin_path.is_some() {
-                "Local binary (0x000000 merged)"
+                extra.source_spec_local
             } else {
-                "Merged 0x000000 image"
+                extra.source_spec_merged
             };
-            ui.label(egui::RichText::new(format!("Source spec: {source_spec}")).small());
+            ui.label(egui::RichText::new(format!("{} {source_spec}", extra.source_spec)).small());
             ui.add_space(8.0);
             ui.separator();
             ui.add_space(6.0);
@@ -2305,7 +2226,7 @@ impl NuflashApp {
                 });
         });
 
-        ui.add_space(16.0);
+        ui.add_space(10.0);
 
         // Bottom Right Card: Inverted Black/White Flash Output Console
         let console_fg = egui::Color32::WHITE;
@@ -2328,14 +2249,14 @@ impl NuflashApp {
         } else if let Some(hint) = self.flash_prerequisite_hint() {
             hint.to_string()
         } else {
-            "Ready to confirm flash".to_string()
+            extra.ready_to_confirm.to_string()
         };
 
         flash_console_frame(self.theme).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new(">_  Flash Output")
+                    egui::RichText::new(format!(">_  {}", extra.flash_output))
                         .color(console_fg)
                         .size(12.5),
                 );
@@ -2426,21 +2347,51 @@ impl NuflashApp {
                     ui.label(egui::RichText::new(t.label_language).size(17.0));
                 });
                 ui.add_space(2.0);
-                ui.small("Choose the interface language (Reset restores English).");
+                ui.small(extra.settings_language_hint);
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.label("App language:");
+                    ui.label(extra.app_language);
+                    flags::paint_flag_icon_static(ui, draft.language_code)
+                        .on_hover_text(language_native_name(draft.language_code));
                     egui::ComboBox::from_id_salt("settings_language")
-                        .width(200.0)
+                        .width(210.0)
+                        .height(300.0)
                         .selected_text(language_native_name(draft.language_code))
                         .show_ui(ui, |ui| {
-                            for code in SUPPORTED_LANGUAGES {
-                                ui.selectable_value(
-                                    &mut draft.language_code,
-                                    code,
-                                    language_native_name(code),
-                                );
-                            }
+                            let row_width = ui.available_width();
+                            ui.set_min_width(row_width);
+                            ui.with_layout(
+                                egui::Layout::top_down_justified(egui::Align::LEFT),
+                                |ui| {
+                                    for code in SUPPORTED_LANGUAGES {
+                                        let selected = draft.language_code == code;
+                                        let clicked = ui
+                                            .horizontal(|ui| {
+                                                ui.set_min_width(row_width);
+                                                let flag_clicked =
+                                                    flags::paint_flag_icon(ui, code).clicked();
+                                                let label_width = (row_width
+                                                    - 18.0
+                                                    - ui.spacing().item_spacing.x)
+                                                    .max(0.0);
+                                                let label_clicked = ui
+                                                    .add_sized(
+                                                        [label_width, ui.spacing().interact_size.y],
+                                                        egui::Button::selectable(
+                                                            selected,
+                                                            language_native_name(code),
+                                                        ),
+                                                    )
+                                                    .clicked();
+                                                flag_clicked || label_clicked
+                                            })
+                                            .inner;
+                                        if clicked {
+                                            draft.language_code = code;
+                                        }
+                                    }
+                                },
+                            );
                         });
                 });
                 if requires_extended_font_fallback(draft.language_code)
@@ -2457,10 +2408,10 @@ impl NuflashApp {
                 // Section 2: Appearance & Theme
                 ui.horizontal(|ui| {
                     draw_icon(ui, icons.map(|i| &i.sun), 16.0);
-                    ui.label(egui::RichText::new("Appearance & Theme").size(17.0));
+                    ui.label(egui::RichText::new(extra.appearance_theme).size(17.0));
                 });
                 ui.add_space(2.0);
-                ui.small("Choose your high-contrast E-Ink display mode.");
+                ui.small(extra.appearance_hint);
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let light_active = draft.theme == ThemeMode::PaperLight;
@@ -2490,7 +2441,7 @@ impl NuflashApp {
                 // Section 3: Flashing & Behavior
                 ui.horizontal(|ui| {
                     draw_icon(ui, icons.map(|i| &i.wrench), 16.0);
-                    ui.label(egui::RichText::new("Flashing & Behavior").size(17.0));
+                    ui.label(egui::RichText::new(extra.flashing_behavior).size(17.0));
                 });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
@@ -2515,7 +2466,10 @@ impl NuflashApp {
                         false,
                         egui::Checkbox::new(
                             &mut forced_verify,
-                            format!("{} (mandatory on hardware)", t.label_verify_after_write),
+                            format!(
+                                "{} ({})",
+                                t.label_verify_after_write, extra.mandatory_on_hardware
+                            ),
                         ),
                     );
                 } else {
@@ -2525,25 +2479,35 @@ impl NuflashApp {
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
                     if ui
-                        .add(secondary_icon_button(None, "Apply", ui, true))
+                        .add(secondary_icon_button(None, extra.action_apply, ui, true))
                         .clicked()
                     {
                         action = Some(SettingsAction::Apply);
                     }
                     if ui
-                        .add(primary_icon_button(None, "Save as default", ui, true))
+                        .add(primary_icon_button(
+                            None,
+                            extra.action_save_default,
+                            ui,
+                            true,
+                        ))
                         .clicked()
                     {
                         action = Some(SettingsAction::SaveDefault);
                     }
                     if ui
-                        .add(secondary_icon_button(None, "Reset defaults", ui, true))
+                        .add(secondary_icon_button(
+                            None,
+                            extra.action_reset_defaults,
+                            ui,
+                            true,
+                        ))
                         .clicked()
                     {
                         action = Some(SettingsAction::Reset);
                     }
                     if ui
-                        .add(secondary_icon_button(None, "Close", ui, true))
+                        .add(secondary_icon_button(None, extra.action_close, ui, true))
                         .clicked()
                     {
                         action = Some(SettingsAction::Close);
@@ -3211,14 +3175,6 @@ fn backup_preview_command(
     )
 }
 
-fn spec_url_host(url: &str) -> &str {
-    let without_scheme = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))
-        .unwrap_or(url);
-    without_scheme.split('/').next().unwrap_or(without_scheme)
-}
-
 fn validate_reference_partition_layout() -> Result<String, String> {
     const FLASH_SIZE_16MB: u32 = 0x100_0000;
     const SECTOR_SIZE: u32 = 0x1000;
@@ -3452,7 +3408,7 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_app_id("io.github.rustednewfie.nuflash")
-            .with_inner_size([1180.0, 760.0])
+            .with_inner_size([1180.0, 800.0])
             .with_min_inner_size([920.0, 620.0])
             .with_icon(load_app_icon_data()),
         ..Default::default()
@@ -3690,10 +3646,5 @@ mod tests {
             .expect("16 MB reference partition map should be valid");
         assert!(msg.contains("7 entries"));
         assert!(msg.contains("16 MB"));
-        assert_eq!(SPEC_REFERENCES.len(), 7);
-        assert_eq!(spec_url_host(SPEC_REFERENCES[0].1), "github.com");
-        assert_eq!(spec_url_host(SPEC_REFERENCES[3].1), "freeink.org");
-        assert_eq!(spec_url_host(SPEC_REFERENCES[4].1), "crosspointreader.com");
-        assert_eq!(spec_url_host(SPEC_REFERENCES[6].1), "inky.crossink.dev");
     }
 }

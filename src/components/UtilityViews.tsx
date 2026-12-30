@@ -200,12 +200,15 @@ export function SettingsView({
           </h3>
         </div>
         <p className="text-xs text-paper-ink-secondary dark:text-obsidian-ink-secondary">
-          Choose the interface language (Reset restores English).
+          {t.settingsLanguageHint}
         </p>
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <label htmlFor="settings-language" className="text-sm text-paper-ink dark:text-obsidian-ink">
-            App language:
+            {t.appLanguage}
           </label>
+          <span aria-hidden="true" className="text-base leading-none">
+            {LANGUAGES.find((l) => l.code === draft.language)?.flag}
+          </span>
           <select
             id="settings-language"
             value={draft.language}
@@ -214,7 +217,7 @@ export function SettingsView({
           >
             {LANGUAGES.map((lang) => (
               <option key={lang.code} value={lang.code}>
-                {lang.nativeName} — {lang.name} ({lang.code}){lang.rtl ? ' · RTL' : ''}
+                {lang.flag} {lang.nativeName} — {lang.name} ({lang.code}){lang.rtl ? ' · RTL' : ''}
               </option>
             ))}
           </select>
@@ -229,11 +232,11 @@ export function SettingsView({
         <div className="flex items-center gap-2">
           <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
           <h3 className="text-[17px] font-normal text-paper-ink dark:text-obsidian-ink">
-            Appearance &amp; Theme
+            {t.appearanceTheme}
           </h3>
         </div>
         <p className="text-xs text-paper-ink-secondary dark:text-obsidian-ink-secondary">
-          Choose your high-contrast E-Ink display mode.
+          {t.appearanceHint}
         </p>
         <div className="flex flex-wrap items-center gap-2.5 pt-1" role="group" aria-label={t.labelTheme}>
           <button
@@ -317,17 +320,17 @@ export function SettingsView({
 
       <div className="flex flex-wrap items-center gap-2 pt-2">
         <button type="button" onClick={() => onApply(draft)} className={secondaryBtn}>
-          Apply
+          {t.actionApply}
         </button>
         <button type="button" onClick={() => onSaveDefault(draft)} className={primaryBtn}>
-          Save as default
+          {t.actionSaveDefault}
         </button>
         <button type="button" onClick={() => setDraft(DEFAULT_SETTINGS)} className={secondaryBtn}>
-          Reset defaults
+          {t.actionResetDefaults}
         </button>
         {onClose && (
           <button type="button" onClick={onClose} className={secondaryBtn}>
-            Close
+            {t.actionClose}
           </button>
         )}
       </div>

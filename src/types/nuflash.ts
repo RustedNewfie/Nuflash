@@ -116,8 +116,3 @@ export interface CorpusCase {
   expected_error?: ValidationErrorCode;
 }
 
-export interface SpecReference {
-  title: string;
-  url: string;
-  role: string;
-}
