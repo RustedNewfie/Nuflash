@@ -1,9 +1,34 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Sibling E-Ink typography (Nuflow/Nufolio/Nuframe parity): Bitter Pro
+   Regular + Bold with DejaVu Sans as the 44-language glyph fallback.
+   Font files in public/fonts/ (licenses: assets/FONT-LICENSE.txt). */
+@font-face {
+  font-family: "BitterPro";
+  src: url("/fonts/BitterPro-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "BitterPro";
+  src: url("/fonts/BitterPro-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DejaVu Sans";
+  src: url("/fonts/DejaVuSans.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
   /* Typography */
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "BitterPro", "DejaVu Sans", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Motion (microinteractions.dev) */
@@ -13,55 +38,57 @@
   --duration-tooltip: 160ms;
   --duration-drawer: 220ms;
 
-  /* Semantic Palette — Paper Light (WCAG AA >= 4.5:1 verified) */
-  --color-paper-canvas: #F6F5F1;
-  --color-paper-sidebar: #FCFBF8;
+  /* Paper Light: exact sibling monochrome tokens (white bg, black ink,
+     gray-232 hover, black hairlines) — companions src/app/theme.rs */
+  --color-paper-canvas: #FFFFFF;
+  --color-paper-sidebar: #FFFFFF;
   --color-paper-surface: #FFFFFF;
-  --color-paper-subtle: #FAF9F5;
-  --color-paper-selected: #EFECE4;
-  --color-paper-hover: #F3F1EB;
-  --color-paper-border: #E4E2DA;
-  --color-paper-border-soft: #ECEAE3;
-  --color-paper-border-strong: #D6D3C9;
-  --color-paper-ink: #171B21;
-  --color-paper-ink-secondary: #575F6B;
-  --color-paper-ink-muted: #5E6877;
-  --color-paper-accent: #B45309;
-  --color-paper-accent-hover: #92400E;
-  --color-paper-accent-soft: #FDF5EC;
-  --color-paper-accent-border: #E5B887;
-  --color-paper-accent-ink: #78350F;
-  --color-paper-accent-body: #7C4718;
+  --color-paper-subtle: #FAFAFA;
+  --color-paper-selected: #E8E8E8;
+  --color-paper-hover: #E8E8E8;
+  --color-paper-border: #000000;
+  --color-paper-border-soft: #D9D9D9;
+  --color-paper-border-strong: #000000;
+  --color-paper-ink: #000000;
+  --color-paper-ink-secondary: #262626;
+  --color-paper-ink-muted: #404040;
+  --color-paper-accent: #000000;
+  --color-paper-accent-hover: #262626;
+  --color-paper-accent-soft: #F5F5F5;
+  --color-paper-accent-border: #000000;
+  --color-paper-accent-ink: #000000;
+  --color-paper-accent-body: #000000;
 
-  /* Semantic Palette — Obsidian Dark (WCAG AA >= 4.5:1 verified) */
-  --color-obsidian-canvas: #0D1016;
-  --color-obsidian-sidebar: #11151D;
-  --color-obsidian-surface: #151A23;
-  --color-obsidian-subtle: #10141C;
-  --color-obsidian-input: #0F131A;
-  --color-obsidian-selected: #1F2735;
-  --color-obsidian-hover: #19202C;
-  --color-obsidian-border: #262D3B;
-  --color-obsidian-border-soft: #202633;
-  --color-obsidian-border-strong: #323A4B;
-  --color-obsidian-ink: #EDF0F5;
-  --color-obsidian-ink-secondary: #A3B0C2;
-  --color-obsidian-ink-muted: #8E98A8;
-  --color-obsidian-accent: #E28430;
-  --color-obsidian-accent-hover: #F09A49;
-  --color-obsidian-accent-ink: #11151D;
-  --color-obsidian-accent-soft: #231911;
-  --color-obsidian-accent-border: #6B4523;
-  --color-obsidian-accent-text: #FCD34D;
-  --color-obsidian-accent-body: #E5C9A8;
+  /* Obsidian Dark: exact sibling monochrome tokens (black bg, white ink,
+     gray-38 hover) */
+  --color-obsidian-canvas: #000000;
+  --color-obsidian-sidebar: #000000;
+  --color-obsidian-surface: #000000;
+  --color-obsidian-subtle: #0A0A0A;
+  --color-obsidian-input: #000000;
+  --color-obsidian-selected: #262626;
+  --color-obsidian-hover: #262626;
+  --color-obsidian-border: #FFFFFF;
+  --color-obsidian-border-soft: #404040;
+  --color-obsidian-border-strong: #FFFFFF;
+  --color-obsidian-ink: #FFFFFF;
+  --color-obsidian-ink-secondary: #E5E5E5;
+  --color-obsidian-ink-muted: #D4D4D4;
+  --color-obsidian-accent: #FFFFFF;
+  --color-obsidian-accent-hover: #E5E5E5;
+  --color-obsidian-accent-ink: #000000;
+  --color-obsidian-accent-soft: #171717;
+  --color-obsidian-accent-border: #FFFFFF;
+  --color-obsidian-accent-text: #FFFFFF;
+  --color-obsidian-accent-body: #FFFFFF;
 
   /* Semantic Console & Status Tokens */
-  --color-console-bg: #12161E;
-  --color-console-well: #0B0E13;
-  --color-console-border: #1E2532;
-  --color-console-track: #242C3B;
-  --color-console-text: #CBD5E1;
-  --color-console-log: #9AA8BE;
+  --color-console-bg: #000000;
+  --color-console-well: #000000;
+  --color-console-border: #404040;
+  --color-console-track: #262626;
+  --color-console-text: #FFFFFF;
+  --color-console-log: #D4D4D4;
   --color-status-ok-bg: #F0FDF4;
   --color-status-ok-border: #BBF7D0;
   --color-status-ok-ink: #166534;
@@ -76,6 +103,19 @@
 }
 
 @layer base {
+  /* E-Ink parity: zero corner radius, zero shadows everywhere. */
+  *,
+  *::before,
+  *::after {
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  h1, h2, h3, h4, strong, b {
+    font-family: "BitterPro", "DejaVu Sans", Georgia, serif;
+    font-weight: 700;
+  }
+
   html {
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;

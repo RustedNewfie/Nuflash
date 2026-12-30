@@ -1,7 +1,7 @@
 import {
   Archive,
   FlaskConical,
-  HardDriveUpload,
+  Zap,
   Info,
   Menu,
   Moon,
@@ -160,8 +160,8 @@ export default function App() {
     };
   }, [mobileMenuOpen]);
 
-  const navItems: Array<{ id: AppSection; label: string; icon: typeof HardDriveUpload }> = [
-    { id: 'flash', label: t.navFlash, icon: HardDriveUpload },
+  const navItems: Array<{ id: AppSection; label: string; icon: typeof Zap }> = [
+    { id: 'flash', label: t.navFlash, icon: Zap },
     { id: 'backup', label: t.navBackup, icon: Archive },
     { id: 'debug', label: t.navDebug, icon: Wrench },
     { id: 'corpus', label: t.navCorpus, icon: FlaskConical },
@@ -215,13 +215,13 @@ export default function App() {
                 onClick={() => handleSelectSection(item.id)}
                 className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 min-h-[40px] text-sm font-medium whitespace-nowrap transition-colors duration-150 ${
                   active
-                    ? 'bg-paper-selected text-paper-ink dark:bg-obsidian-selected dark:text-obsidian-ink'
+                    ? 'bg-black text-white dark:bg-white dark:text-black'
                     : 'text-paper-ink-secondary hover:bg-paper-hover hover:text-paper-ink dark:text-obsidian-ink-secondary dark:hover:bg-obsidian-hover dark:hover:text-obsidian-ink'
                 }`}
               >
                 <Icon
                   className={`h-4 w-4 shrink-0 ${
-                    active ? 'text-paper-accent dark:text-obsidian-accent' : ''
+                    active ? 'text-current' : ''
                   }`}
                   aria-hidden="true"
                 />
@@ -284,13 +284,13 @@ export default function App() {
                     onClick={() => handleSelectSection(item.id)}
                     className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 min-h-[44px] text-sm font-medium transition-colors duration-150 ${
                       active
-                        ? 'bg-paper-selected text-paper-ink dark:bg-obsidian-selected dark:text-obsidian-ink'
+                        ? 'bg-black text-white dark:bg-white dark:text-black'
                         : 'text-paper-ink-secondary hover:bg-paper-hover dark:text-obsidian-ink-secondary dark:hover:bg-obsidian-hover'
                     }`}
                   >
                     <Icon
                       className={`h-4 w-4 shrink-0 ${
-                        active ? 'text-paper-accent dark:text-obsidian-accent' : ''
+                        active ? 'text-current' : ''
                       }`}
                       aria-hidden="true"
                     />
