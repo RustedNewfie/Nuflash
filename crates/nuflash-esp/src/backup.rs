@@ -1,8 +1,8 @@
 //! Atomic flash backup streaming, rollback safety, and `.manifest.json` proof handling.
 
 use crate::{
-    check_cancel, EspError, FlashEvent, FlashStage, FlashTransport, ProbeInfo, ProgressTracker,
-    DEFAULT_SERIAL_TIMEOUT, FLASH_STREAM_CHUNK_BYTES,
+    check_cancel, connect_with_baud_fallback, EspError, FlashEvent, FlashStage, FlashTransport,
+    ProbeInfo, ProgressTracker, FLASH_STREAM_CHUNK_BYTES,
 };
 use chrono::Utc;
 use nuflash_core::{
@@ -52,10 +52,30 @@ impl BackupProof {
         })
     }
 
-    /// Validate this proof against the probed device: same chip, full
-    /// flash from offset 0, length equal to the probed flash size, and
-    /// the file on disk still hashes to the manifest SHA-256.
+    /// Validate this proof against the probed device (NL2-04):
+    /// same chip, full flash from offset 0, length and recorded
+    /// flash size equal to the probed flash size, MAC binding
+    /// (a manifest without a MAC no longer authorizes flashing a
+    /// device that reports one — legacy proofs must re-backup),
+    /// sane version/date metadata, and the file on disk still
+    /// hashing to the manifest SHA-256.
+    ///
+    /// Note: the manifest is unauthenticated. A loaded proof proves
+    /// the backup file's integrity and its recorded identity, not
+    /// its provenance; the confirm dialog shows the recorded
+    /// device/date/MAC so the user can sanity-check it.
     pub fn validate_for(&self, probe: &ProbeInfo) -> Result<(), EspError> {
+        self.validate_for_device(probe, None)
+    }
+
+    /// Like [`BackupProof::validate_for`], additionally binding the
+    /// manifest `device_id` to the selected reader profile when
+    /// `expected_device_id` is given.
+    pub fn validate_for_device(
+        &self,
+        probe: &ProbeInfo,
+        expected_device_id: Option<&str>,
+    ) -> Result<(), EspError> {
         let m = &self.manifest;
         if m.chip != probe.chip {
             return Err(EspError::Guardrail(format!(
@@ -72,22 +92,70 @@ impl BackupProof {
                 m.start_offset, m.length_bytes, probe.flash_size_bytes
             )));
         }
-        if let Some(flash_size) = m.flash_size_bytes {
-            if flash_size != probe.flash_size_bytes {
+        match m.flash_size_bytes {
+            Some(flash_size) if flash_size == probe.flash_size_bytes => {}
+            Some(flash_size) => {
                 return Err(EspError::Guardrail(format!(
                     "backup manifest flash size {flash_size} B does not match probed \
                      flash size {} B",
                     probe.flash_size_bytes
                 )));
             }
+            None => {
+                return Err(EspError::Guardrail(
+                    "backup manifest does not record the flash size (legacy backup); \
+                     run a fresh full backup so the proof is bound to this device"
+                        .to_string(),
+                ));
+            }
         }
-        if let (Some(manifest_mac), Some(probed_mac)) = (&m.mac_address, &probe.mac_address) {
-            if !manifest_mac.eq_ignore_ascii_case(probed_mac) {
+        match (&m.mac_address, &probe.mac_address) {
+            (Some(manifest_mac), Some(probed_mac)) => {
+                if !manifest_mac.eq_ignore_ascii_case(probed_mac) {
+                    return Err(EspError::Guardrail(format!(
+                        "backup manifest MAC {manifest_mac} does not match connected device MAC {probed_mac}; \
+                         run a full backup of this device first"
+                    )));
+                }
+            }
+            (None, Some(probed_mac)) => {
                 return Err(EspError::Guardrail(format!(
-                    "backup manifest MAC {manifest_mac} does not match connected device MAC {probed_mac}; \
-                     run a full backup of this device first"
+                    "backup manifest does not record a MAC address (legacy backup), so it \
+                     cannot be bound to the connected device (MAC {probed_mac}); \
+                     run a fresh full backup of this device first"
                 )));
             }
+            _ => {}
+        }
+        if let (Some(manifest_jedec), probed_jedec) = (m.jedec_id, probe.jedec_id) {
+            if manifest_jedec != 0 && probed_jedec != 0 && manifest_jedec != probed_jedec {
+                return Err(EspError::Guardrail(format!(
+                    "backup manifest JEDEC ID {manifest_jedec:#x} does not match probed \
+                     JEDEC ID {probed_jedec:#x}"
+                )));
+            }
+        }
+        if let Some(expected) = expected_device_id {
+            if m.device_id != expected {
+                return Err(EspError::Guardrail(format!(
+                    "backup was recorded for reader profile '{}' but '{}' is selected; \
+                     select the matching profile or run a fresh full backup",
+                    m.device_id, expected
+                )));
+            }
+        }
+        if m.nuflash_version.trim().is_empty() {
+            return Err(EspError::Guardrail(
+                "backup manifest does not record the Nuflash version; run a fresh full backup"
+                    .to_string(),
+            ));
+        }
+        if m.created_at_utc > Utc::now() + chrono::Duration::days(1) {
+            return Err(EspError::Guardrail(format!(
+                "backup manifest creation date {} is in the future; the manifest is \
+                 not trustworthy, run a fresh full backup",
+                m.created_at_utc
+            )));
         }
         match m.verify_file(&self.path) {
             Ok(true) => Ok(()),
@@ -151,6 +219,7 @@ pub fn build_backup_manifest_from_reader<R: Read>(
 }
 
 /// RAII cleanup guard removing an uncommitted temporary backup file on error or drop.
+#[derive(Debug)]
 pub(crate) struct TempFileGuard {
     path: PathBuf,
     active: bool,
@@ -417,15 +486,27 @@ fn backup_readonly_inner<T: FlashTransport>(
             5,
             format!("Opening {port} at {} baud for backup", baud.as_u32()),
         );
-        transport.connect(port, baud, DEFAULT_SERIAL_TIMEOUT)?;
-
-        check_cancel(cancel, FlashStage::Probing)?;
-        tracker.emit(
-            FlashStage::Probing,
-            15,
-            "Probing ESP32 chip & JEDEC flash ID",
-        );
-        let probe = transport.probe()?;
+        let (probe, effective_baud) = connect_with_baud_fallback(transport, port, baud, cancel)?;
+        if effective_baud != baud {
+            tracker.emit(
+                FlashStage::Probing,
+                15,
+                format!(
+                    "Connected at {} baud after fallback from {} baud",
+                    effective_baud.as_u32(),
+                    baud.as_u32()
+                ),
+            );
+        }
+        if let Some(state) = probe.security {
+            if state.flash_encryption_enabled || state.secure_download_mode {
+                return Err(EspError::Guardrail(format!(
+                    "device security features block backup reads (flash_encryption={}, \
+                     secure_download={}); a plain backup would not be restorable",
+                    state.flash_encryption_enabled, state.secure_download_mode
+                )));
+            }
+        }
         if let Some(chip) = expected_chip {
             if probe.chip != chip {
                 return Err(EspError::BackupChipMismatch {

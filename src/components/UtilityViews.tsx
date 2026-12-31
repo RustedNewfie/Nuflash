@@ -163,7 +163,7 @@ const DEFAULT_SETTINGS: SettingsValues = {
   theme: 'paper-light',
   language: 'en',
   tooltipsEnabled: true,
-  defaultBaudRate: 921600,
+  defaultBaudRate: 460800,
   defaultVerify: true,
 };
 
