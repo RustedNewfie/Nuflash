@@ -29,6 +29,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod flags;
 mod helpers;
+mod journal;
 mod theme;
 
 use helpers::*;
@@ -95,6 +96,9 @@ struct NuflashApp {
     icons: Option<AppIcons>,
     app_icon_texture: Option<egui::TextureHandle>,
     repair_check_message: Option<Result<String, String>>,
+    journal_path: Option<PathBuf>,
+    journal_session: Option<&'static str>,
+    interrupted_notice: bool,
 }
 
 impl Default for NuflashApp {
@@ -142,6 +146,11 @@ impl Default for NuflashApp {
             icons: None,
             app_icon_texture: None,
             repair_check_message: None,
+            journal_path: Self::prefs_path().map(|p| journal::journal_path_next_to(&p)),
+            journal_session: None,
+            interrupted_notice: Self::prefs_path()
+                .map(|p| journal::journal_path_next_to(&p))
+                .is_some_and(|j| journal::interrupted_session(&j)),
         }
     }
 }
@@ -160,6 +169,12 @@ impl Drop for NuflashApp {
 }
 
 impl NuflashApp {
+    fn journal(&self, event: &str, detail: &str) {
+        if let Some(path) = &self.journal_path {
+            journal::append(path, event, detail);
+        }
+    }
+
     fn current_reader(&self) -> Option<&'static nuflash_catalog::ReaderProfile> {
         reader_profiles().get(self.selected_device_idx)
     }
@@ -613,6 +628,8 @@ impl NuflashApp {
         self.progress_owner = Some(ProgressOwner::Backup);
         self.progress_percent = 0;
         self.selected_backup_path = Some(out_path.clone());
+        self.journal_session = Some("backup");
+        self.journal("backup-start", &format!("port={port}"));
         self.status_line = format!("Backing up {port} (read-only)...");
         let handle = thread::spawn(move || {
             let mut transport = EspflashTransport::new_readonly();
@@ -740,6 +757,19 @@ impl NuflashApp {
         self.active_cancel = Some(cancel.clone());
         self.progress_owner = Some(ProgressOwner::Flash);
         self.progress_percent = 0;
+        if !verify_only {
+            self.journal_session = Some("flash");
+            self.journal(
+                "flash-start",
+                &format!(
+                    "reader={} port={port} baud={} image={} sha256={}",
+                    reader.id,
+                    baud_rate.as_u32(),
+                    path.display(),
+                    selection.sha256
+                ),
+            );
+        }
         self.status_line = if verify_only {
             format!(
                 "Verifying {} against {} on {port} (read-only)...",
@@ -821,6 +851,17 @@ impl NuflashApp {
         self.active_cancel = Some(cancel.clone());
         self.progress_owner = Some(ProgressOwner::Backup);
         self.progress_percent = 0;
+        self.journal_session = Some("restore");
+        self.journal(
+            "restore-start",
+            &format!(
+                "reader={} port={port} baud={} backup={} sha256={}",
+                reader.id,
+                baud_rate.as_u32(),
+                proof.path.display(),
+                proof.manifest.sha256
+            ),
+        );
         self.status_line = format!(
             "Restoring {} to {} on {port} (guarded, verify-after-write)...",
             proof.path.display(),
@@ -886,6 +927,15 @@ impl NuflashApp {
         }
         if finished {
             self.active_rx = None;
+            if let Some(session) = self.journal_session.take() {
+                let event = if self.progress_stage == FlashStage::Done {
+                    format!("{session}-done")
+                } else {
+                    format!("{session}-failed")
+                };
+                let detail = self.status_line.clone();
+                self.journal(&event, &detail);
+            }
         }
 
         let mut val_done = false;
@@ -957,6 +1007,11 @@ impl NuflashApp {
         }
         if backup_done {
             self.backup_result_rx = None;
+            if self.journal_session == Some("backup") {
+                self.journal_session = None;
+                let detail = self.status_line.clone();
+                self.journal("backup-done", &detail);
+            }
         }
 
         let mut identity_done = false;
@@ -1035,6 +1090,10 @@ impl eframe::App for NuflashApp {
         }
         let t = strings(self.language_code);
         let extra = extra_strings(self.language_code);
+        if self.interrupted_notice && !self.is_busy() {
+            self.interrupted_notice = false;
+            self.status_line = extra.interrupted_session_notice.to_string();
+        }
         let rtl = is_rtl(self.language_code);
 
         // Sibling top header: icon + name + version left, main tabs, and
@@ -2152,6 +2211,15 @@ impl eframe::App for NuflashApp {
                             );
                         });
 
+                        ui.add_space(12.0);
+                        if ui.button(extra.copy_diagnostics).clicked() {
+                            if let Some(path) = &self.journal_path {
+                                ui.ctx().copy_text(journal::diagnostics(path, 50));
+                                self.status_line =
+                                    "Diagnostics copied (review before sharing: may contain paths, hashes, MAC)."
+                                        .to_string();
+                            }
+                        }
                         if do_refresh_ports {
                             self.refresh_ports();
                         }
@@ -3065,6 +3133,7 @@ mod tests {
                 flash_size_bytes: Some(16 * 1024 * 1024),
                 jedec_id: None,
                 mac_address: None,
+                generation: None,
             },
             path: PathBuf::from("backup.bin"),
         });

@@ -2,7 +2,6 @@
 
 pub mod image;
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
@@ -173,6 +172,131 @@ pub struct FlashPlan {
     pub verify_only: bool,
 }
 
+/// RFC 3339 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`), validated on
+/// parse/deserialize. Replaces the direct `chrono` dependency
+/// (NL2-15, unmaintained-warning surface); manifest JSON format is
+/// unchanged, so legacy manifests still deserialize.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CreatedAtUtc(String);
+
+impl CreatedAtUtc {
+    pub fn now() -> Self {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        Self::from_unix_seconds(secs)
+    }
+
+    pub fn from_unix_seconds(secs: i64) -> Self {
+        let days = secs.div_euclid(86_400);
+        let tod = secs.rem_euclid(86_400);
+        // Civil-from-days (Howard Hinnant's algorithm).
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z.rem_euclid(146_097);
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let y = yoe + era * 400;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let year = if m <= 2 { y + 1 } else { y };
+        Self(format!(
+            "{year:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+            tod / 3600,
+            (tod % 3600) / 60,
+            tod % 60
+        ))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Seconds since Unix epoch, or `None` if somehow invalid
+    /// (construction validates, so this is defensive).
+    pub fn unix_seconds(&self) -> Option<i64> {
+        let b = self.0.as_bytes();
+        if b.len() != 20 {
+            return None;
+        }
+        let num = |a: usize, n: usize| -> Option<i64> { self.0.get(a..a + n)?.parse().ok() };
+        let (y, mo, d) = (num(0, 4)?, num(5, 2)?, num(8, 2)?);
+        let (h, mi, sec) = (num(11, 2)?, num(14, 2)?, num(17, 2)?);
+        // Days-from-civil (inverse of from_unix_seconds).
+        let yy = if mo <= 2 { y - 1 } else { y };
+        let era = yy.div_euclid(400);
+        let yoe = yy.rem_euclid(400);
+        let mp = if mo > 2 { mo - 3 } else { mo + 9 };
+        let doy = (153 * mp + 2) / 5 + d - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        let days = era * 146_097 + doe - 719_468;
+        Some(days * 86_400 + h * 3600 + mi * 60 + sec)
+    }
+}
+
+impl std::fmt::Display for CreatedAtUtc {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::str::FromStr for CreatedAtUtc {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let b = s.as_bytes();
+        let digit = |i: usize| b.get(i).is_some_and(|c| c.is_ascii_digit());
+        let shape_ok = b.len() == 20
+            && [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18]
+                .iter()
+                .all(|&i| digit(i))
+            && b[4] == b'-'
+            && b[7] == b'-'
+            && b[10] == b'T'
+            && b[13] == b':'
+            && b[16] == b':'
+            && b[19] == b'Z';
+        if !shape_ok {
+            return Err(format!("invalid RFC3339 UTC timestamp: {s}"));
+        }
+        let num = |a: usize, n: usize| s[a..a + n].parse::<i64>().unwrap_or(-1);
+        let (y, mo, d) = (num(0, 4), num(5, 2), num(8, 2));
+        let (h, mi, sec) = (num(11, 2), num(14, 2), num(17, 2));
+        let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+        let dim = match mo {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => 0,
+        };
+        if !(1970..=9999).contains(&y)
+            || dim == 0
+            || !(1..=dim).contains(&d)
+            || h > 23
+            || mi > 59
+            || sec > 60
+        {
+            return Err(format!("timestamp out of range: {s}"));
+        }
+        Ok(Self(s.to_string()))
+    }
+}
+
+impl Serialize for CreatedAtUtc {
+    fn serialize<S: Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
+        ser.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for CreatedAtUtc {
+    fn deserialize<D: Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(de)?;
+        s.parse().map_err(serde::de::Error::custom)
+    }
+}
+
 /// Backup metadata written beside each `.bin` dump.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BackupManifest {
@@ -181,7 +305,11 @@ pub struct BackupManifest {
     pub start_offset: u32,
     pub length_bytes: u64,
     pub sha256: String,
-    pub created_at_utc: DateTime<Utc>,
+    pub created_at_utc: CreatedAtUtc,
+    /// Commit generation binding `.bin`+manifest pair (NL2-13);
+    /// `None` for legacy manifests.
+    #[serde(default)]
+    pub generation: Option<String>,
     pub nuflash_version: String,
     #[serde(default)]
     pub flash_size_bytes: Option<u32>,
@@ -789,7 +917,8 @@ mod tests {
             start_offset: 0,
             length_bytes: 0,
             sha256: "not-hex".into(),
-            created_at_utc: Utc::now(),
+            created_at_utc: CreatedAtUtc::now(),
+            generation: None,
             nuflash_version: APP_VERSION.into(),
             flash_size_bytes: Some(16 * 1024 * 1024),
             jedec_id: None,
@@ -988,5 +1117,39 @@ mod tests {
         assert!(!validate_segment_filename("\u{FEFF}fw.bin"));
         assert!(!validate_segment_filename("fw\u{0085}.bin"));
         assert!(validate_segment_filename("firmware..v2.bin"));
+    }
+
+    #[test]
+    fn created_at_utc_roundtrip_and_validation_nl2_15() {
+        assert_eq!(
+            CreatedAtUtc::from_unix_seconds(0).as_str(),
+            "1970-01-01T00:00:00Z"
+        );
+        // 2024-02-29 leap day, known epoch 1709164800.
+        assert_eq!(
+            CreatedAtUtc::from_unix_seconds(1_709_164_800).as_str(),
+            "2024-02-29T00:00:00Z"
+        );
+        let parsed: CreatedAtUtc = "2026-12-29T00:00:00Z".parse().unwrap();
+        assert_eq!(parsed.unix_seconds(), Some(1_798_502_400));
+        assert_eq!(
+            CreatedAtUtc::from_unix_seconds(parsed.unix_seconds().unwrap()),
+            parsed
+        );
+        for bad in [
+            "2026-13-01T00:00:00Z",
+            "2023-02-29T00:00:00Z",
+            "2026-12-29 00:00:00Z",
+            "2026-12-29T24:00:00Z",
+            "not-a-date",
+            "2026-12-29T00:00:00+01:00",
+        ] {
+            assert!(bad.parse::<CreatedAtUtc>().is_err(), "{bad}");
+        }
+        // Legacy manifest JSON (no generation) still deserializes.
+        let legacy = r#"{"device_id":"x","chip":"esp32-c3","start_offset":0,"length_bytes":1,"sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","created_at_utc":"2026-12-29T00:00:00Z","nuflash_version":"0.0.3-beta"}"#;
+        let manifest: BackupManifest = serde_json::from_str(legacy).unwrap();
+        assert_eq!(manifest.generation, None);
+        assert_eq!(manifest.created_at_utc, parsed);
     }
 }

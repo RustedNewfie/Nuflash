@@ -26,7 +26,7 @@
 
 use super::{
     identify_device_with_transport_cancellable, DeviceIdentity, EspError, FlashTransport,
-    ProbeInfo, SecurityState, TempFileGuard,
+    ProbeInfo, SecurityState, TempFileGuard, TransportErrorKind,
 };
 use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
 use espflash::flasher::Flasher;
@@ -88,7 +88,33 @@ fn map_espflash_error(err: espflash::Error) -> EspError {
         ),
         _ => err.to_string(),
     };
-    EspError::Transport(message)
+    // Classify by espflash variant, not message text (NL2-12).
+    // Inner connection errors are boxed behind `Connection(..)` by
+    // espflash (private type), so they classify as Sync unless the
+    // boxed source downcasts to a permission-denied io error.
+    let kind = match &err {
+        E::ChipDetectError(_) => TransportErrorKind::Sync,
+        E::Connection(source) => {
+            if source
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|io| io.kind() == std::io::ErrorKind::PermissionDenied)
+            {
+                TransportErrorKind::PermissionDenied
+            } else {
+                TransportErrorKind::Sync
+            }
+        }
+        E::ChipMismatch(_, _) => TransportErrorKind::ChipMismatch,
+        E::FlashConnect | E::UnsupportedFlash(_) => TransportErrorKind::FlashConnect,
+        E::DigestMismatch(_, _) | E::VerifyFailed => TransportErrorKind::DigestMismatch,
+        E::SecureDownloadBootloaderProtection => TransportErrorKind::SecureDownload,
+        E::SerialNotFound(_) | E::NoSerial | E::SerialNotSelected => {
+            TransportErrorKind::Disconnected
+        }
+        E::TimedOutWaitingForEfuseController => TransportErrorKind::Timeout,
+        _ => TransportErrorKind::Other,
+    };
+    EspError::TransportKind { kind, message }
 }
 
 fn usb_port_info(port: &str) -> UsbPortInfo {

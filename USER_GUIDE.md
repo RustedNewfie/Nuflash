@@ -64,7 +64,7 @@ Before any backup or flashing:
 ## 4. Debug & Partition Repair
 
 - **Validate Repair Plan & Reference Map:** click **Validate Repair Plan** to verify the 16 MB reference layout (`bootloader`, `partitions`, `nvs`, `otadata`, `app0`, `app1 / ota`, and `storage`) for 4 KB sector alignment, non-overlapping ranges, and flash bounds (hardware partition repair writes remain disabled in this beta).
-- **Detected Serial Ports:** refresh detected USB-UART ports (likely ESP32 ports are ranked first and tagged `[ESP]`). There is no live UART monitor in this beta.
+- **Detected Serial Ports:** refresh detected USB-UART ports (likely ESP32 ports are ranked first and tagged `[ESP]`). There is no live UART monitor in this beta. **Copy diagnostics** copies recent entries from the local flash/restore/backup journal (`journal.log` next to preferences) — review before sharing, it may contain paths, hashes and MAC addresses. If the previous flash/restore did not finish, Nuflash shows an interrupted-session notice on startup: keep the reader in download mode and restore your verified backup or re-flash.
 
 ---
 
