@@ -110,13 +110,13 @@ impl BackupProof {
             }
         }
         match (&m.mac_address, &probe.mac_address) {
-            (Some(manifest_mac), Some(probed_mac)) => {
-                if !manifest_mac.eq_ignore_ascii_case(probed_mac) {
-                    return Err(EspError::Guardrail(format!(
-                        "backup manifest MAC {manifest_mac} does not match connected device MAC {probed_mac}; \
-                         run a full backup of this device first"
-                    )));
-                }
+            (Some(manifest_mac), Some(probed_mac))
+                if !manifest_mac.eq_ignore_ascii_case(probed_mac) =>
+            {
+                return Err(EspError::Guardrail(format!(
+                    "backup manifest MAC {manifest_mac} does not match connected device MAC {probed_mac}; \
+                     run a full backup of this device first"
+                )));
             }
             (None, Some(probed_mac)) => {
                 return Err(EspError::Guardrail(format!(
