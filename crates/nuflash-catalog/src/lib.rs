@@ -1,4 +1,9 @@
 //! Static zero-allocation registry of supported ESP32 e-ink readers and custom firmware repositories.
+//!
+//! Firmware entries / plan builders are retained for Web Preview and
+//! catalog parity (NL2-16); the native Flash tab flashes a local
+//! merged `.bin` for the selected reader and does not use preset
+//! firmware flashing.
 
 use nuflash_core::{BaudRate, ChipFamily, FlashPlan, FlashSegment};
 use serde::{Deserialize, Serialize};

@@ -1414,4 +1414,49 @@ mod tests {
             })
         ));
     }
+
+    #[test]
+    fn seeded_mutations_never_panic_nl2_14() {
+        // Deterministic seeded mutation smoke coverage for the
+        // untrusted binary parsers (NL2-14). Real libFuzzer targets
+        // need nightly + new deps, both out of scope; this runs in
+        // normal CI and asserts typed errors / valid results only.
+        let flash = 16 * 1024 * 1024;
+        let boot = make_valid_image_with_chip(5);
+        let mut complete = vec![0xFFu8; 0x20000];
+        complete[..boot.len()].copy_from_slice(&boot);
+        let table = make_valid_partition_table();
+        let pt = DEFAULT_PARTITION_TABLE_OFFSET as usize;
+        complete[pt..pt + table.len()].copy_from_slice(&table);
+        complete[0x10000..0x10000 + boot.len()].copy_from_slice(&boot);
+        assert!(verify_merged_flash_image(&complete, ChipFamily::Esp32C3, flash).is_ok());
+
+        let mut state = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for _ in 0..600 {
+            let mut mutated = complete.clone();
+            for _ in 0..(next() % 8 + 1) {
+                let idx = (next() as usize) % mutated.len();
+                mutated[idx] = next() as u8;
+            }
+            // Must return, never panic.
+            let _ = verify_merged_flash_image(&mutated, ChipFamily::Esp32C3, flash);
+            let _ = verify_esp_image_integrity(&mutated[..0x1000]);
+            let _ = parse_partition_entries_for_flash(&mutated[pt..pt + 0xC00], flash);
+            let truncated = &mutated[..(next() as usize) % mutated.len()];
+            let _ = verify_merged_flash_image(truncated, ChipFamily::Esp32C3, flash);
+        }
+        // Random garbage inputs.
+        for _ in 0..200 {
+            let len = (next() as usize) % 0x9000;
+            let garbage: Vec<u8> = (0..len).map(|_| next() as u8).collect();
+            let _ = verify_merged_flash_image(&garbage, ChipFamily::Esp32S3, flash);
+            let _ = parse_partition_entries_for_flash(&garbage, flash);
+        }
+    }
 }

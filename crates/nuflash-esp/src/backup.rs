@@ -4,7 +4,6 @@ use crate::{
     check_cancel, connect_with_baud_fallback, EspError, FlashEvent, FlashStage, FlashTransport,
     ProbeInfo, ProgressTracker, FLASH_STREAM_CHUNK_BYTES,
 };
-use chrono::Utc;
 use nuflash_core::{
     sha256_hex, sha256_reader, BackupManifest, BaudRate, ChipFamily, StreamingSha256, APP_VERSION,
     FLASH_SECTOR_SIZE,
@@ -150,7 +149,13 @@ impl BackupProof {
                     .to_string(),
             ));
         }
-        if m.created_at_utc > Utc::now() + chrono::Duration::days(1) {
+        let future = m.created_at_utc.unix_seconds().is_some_and(|t| {
+            t > nuflash_core::CreatedAtUtc::now()
+                .unix_seconds()
+                .unwrap_or(0)
+                + 86_400
+        });
+        if future {
             return Err(EspError::Guardrail(format!(
                 "backup manifest creation date {} is in the future; the manifest is \
                  not trustworthy, run a fresh full backup",
@@ -173,6 +178,8 @@ impl BackupProof {
 }
 
 /// Generate a backup manifest from an in-memory buffer with checked 32-bit flash range conversion.
+/// Retained library helper (NL2-16); the app backup flow builds its
+/// manifest inline with probe identity + generation.
 pub fn build_backup_manifest(
     device_id: &str,
     chip: ChipFamily,
@@ -187,11 +194,12 @@ pub fn build_backup_manifest(
         start_offset,
         length_bytes: u64::from(length_u32),
         sha256: sha256_hex(dump),
-        created_at_utc: Utc::now(),
+        created_at_utc: nuflash_core::CreatedAtUtc::now(),
         nuflash_version: APP_VERSION.to_string(),
         flash_size_bytes: None,
         jedec_id: None,
         mac_address: None,
+        generation: None,
     })
 }
 
@@ -210,11 +218,12 @@ pub fn build_backup_manifest_from_reader<R: Read>(
         start_offset,
         length_bytes,
         sha256,
-        created_at_utc: Utc::now(),
+        created_at_utc: nuflash_core::CreatedAtUtc::now(),
         nuflash_version: APP_VERSION.to_string(),
         flash_size_bytes: None,
         jedec_id: None,
         mac_address: None,
+        generation: None,
     })
 }
 
@@ -588,17 +597,29 @@ fn backup_readonly_inner<T: FlashTransport>(
             )));
         }
 
+        let sha256 = hasher.finalize_hex();
         let manifest = BackupManifest {
             device_id: device_id.to_string(),
             chip,
             start_offset,
             length_bytes: written_bytes,
-            sha256: hasher.finalize_hex(),
-            created_at_utc: Utc::now(),
+            sha256: sha256.clone(),
+            created_at_utc: nuflash_core::CreatedAtUtc::now(),
             nuflash_version: APP_VERSION.to_string(),
             flash_size_bytes: Some(probe.flash_size_bytes),
             jedec_id: Some(probe.jedec_id),
             mac_address: probe.mac_address.clone(),
+            // NL2-13: generation binds this .bin+manifest pair; a
+            // crash between the two renames leaves a pair whose
+            // hash/length check fails at load (interrupted commit).
+            generation: Some(format!(
+                "{}-{}-{}",
+                std::process::id(),
+                nuflash_core::CreatedAtUtc::now()
+                    .unix_seconds()
+                    .unwrap_or(0),
+                &sha256[..12]
+            )),
         };
         // Stage and sync the sibling manifest before replacing out_path so disk-full/permission
         // failures leave any existing backup file intact.
@@ -624,6 +645,9 @@ fn backup_readonly_inner<T: FlashTransport>(
 
         rename_with_retry(&tmp_path, out_path)?;
         guard.commit();
+        // NL2-13: fsync parent between renames so a crash cannot
+        // persist the manifest rename without the .bin rename.
+        sync_parent_dir(out_path)?;
         tracker.backup_target_replaced = true;
 
         if let Err(err) = rename_with_retry(&manifest_tmp, &manifest_path) {

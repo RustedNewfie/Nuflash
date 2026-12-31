@@ -18,7 +18,6 @@ espflash-backend = ["dep:espflash"]
 [dependencies]
 nuflash-core = { path = "../nuflash-core" }
 log.workspace = true
-chrono.workspace = true
 serialport.workspace = true
 espflash = { workspace = true, optional = true }
 thiserror.workspace = true

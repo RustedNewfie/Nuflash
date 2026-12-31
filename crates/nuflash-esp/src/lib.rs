@@ -50,7 +50,9 @@ pub const DEFAULT_SERIAL_TIMEOUT: Duration = Duration::from_secs(5);
 pub const MAX_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Chunk size used when streaming backups and read-back verification (64 KB).
-pub const FLASH_STREAM_CHUNK_BYTES: u32 = 64 * 1024;
+/// 1 MiB streaming read chunk (NL2-11): a 16 MiB backup/verify is
+/// 16 chunk reads instead of 256, with the session temp file reused.
+pub const FLASH_STREAM_CHUNK_BYTES: u32 = 1024 * 1024;
 
 /// Sector-aligned write chunk (256 KiB): large segments are written
 /// in chunks so cancellation takes effect between chunks instead of
@@ -109,7 +111,11 @@ pub enum FlashStage {
     Idle,
     Connecting,
     Probing,
+    /// Retained for a future erase phase (NL2-16); never emitted —
+    /// full erase is refused in this beta.
     Erasing,
+    /// Retained for a future repair phase (NL2-16); never emitted —
+    /// partition repair is refused in this beta.
     RepairingPartitions,
     Writing,
     Reading,
@@ -200,6 +206,33 @@ pub struct SegmentPayload<'a> {
     pub expected_sha256: Option<&'a str>,
 }
 
+/// Typed transport failure class (NL2-12). Retry/fatal decisions use
+/// this kind, never English substring matching on the message
+/// (substring fallback remains only for legacy `Transport(String)`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransportErrorKind {
+    Sync,
+    ChipMismatch,
+    FlashConnect,
+    DigestMismatch,
+    SecureDownload,
+    PermissionDenied,
+    Disconnected,
+    Timeout,
+    Other,
+}
+
+impl TransportErrorKind {
+    /// Fatal kinds are never retried in-session: the device is gone,
+    /// inaccessible, the wrong chip, or secured.
+    pub fn is_fatal(self) -> bool {
+        matches!(
+            self,
+            Self::ChipMismatch | Self::SecureDownload | Self::PermissionDenied | Self::Disconnected
+        )
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum EspError {
     #[error("Flash plan validation failed: {0}")]
@@ -235,10 +268,49 @@ pub enum EspError {
     PortEnumeration(String),
     #[error("Serial transport error: {0}")]
     Transport(String),
+    #[error("Serial transport error ({kind:?}): {message}")]
+    TransportKind {
+        kind: TransportErrorKind,
+        message: String,
+    },
     #[error("I/O error: {0}")]
     Io(#[from] io::Error),
     #[error("Backup length {actual} exceeds supported u32 flash range")]
     LengthOverflow { actual: usize },
+}
+
+impl EspError {
+    pub fn transport_kind(&self) -> Option<TransportErrorKind> {
+        match self {
+            EspError::TransportKind { kind, .. } => Some(*kind),
+            EspError::Transport(msg) => Some(classify_legacy_transport(msg)),
+            _ => None,
+        }
+    }
+
+    pub fn is_transient_transport(&self) -> bool {
+        self.transport_kind().is_some_and(|k| !k.is_fatal())
+    }
+}
+
+/// Legacy substring classification, only for untyped
+/// `Transport(String)` errors from mocks/older call sites (NL2-12).
+fn classify_legacy_transport(message: &str) -> TransportErrorKind {
+    let lower = message.to_ascii_lowercase();
+    if lower.contains("permission denied") {
+        TransportErrorKind::PermissionDenied
+    } else if lower.contains("no such device")
+        || lower.contains("device not found")
+        || lower.contains("disconnected")
+        || lower.contains("unplugged")
+        || lower.contains("broken pipe")
+    {
+        TransportErrorKind::Disconnected
+    } else if lower.contains("timed out") || lower.contains("timeout") {
+        TransportErrorKind::Timeout
+    } else {
+        TransportErrorKind::Other
+    }
 }
 
 /// Mockable transport abstraction allowing deterministic unit/integration testing
@@ -324,16 +396,6 @@ pub trait FlashTransport: Send {
     }
 }
 
-fn is_fatal_transport_error(message: &str) -> bool {
-    let lower = message.to_ascii_lowercase();
-    lower.contains("permission denied")
-        || lower.contains("no such device")
-        || lower.contains("device not found")
-        || lower.contains("disconnected")
-        || lower.contains("unplugged")
-        || lower.contains("broken pipe")
-}
-
 fn read_region_chunked_inner<T: FlashTransport + ?Sized>(
     transport: &mut T,
     offset: u32,
@@ -363,10 +425,18 @@ fn read_region_chunked_inner<T: FlashTransport + ?Sized>(
             }
             match transport.read_region(cursor, take) {
                 Ok(buf) => break buf,
-                Err(EspError::Transport(ref msg))
-                    if attempt < READ_CHUNK_MAX_RETRIES && !is_fatal_transport_error(msg) =>
+                Err(ref err)
+                    if attempt < READ_CHUNK_MAX_RETRIES && err.is_transient_transport() =>
                 {
                     attempt += 1;
+                    // NL2-12: a desynced session is not reused for
+                    // backup/identify reads — reconnect + re-probe
+                    // (identity-checked) before retrying. Verify
+                    // reads stay in-session: reconnecting could reset
+                    // into a possibly bad image.
+                    if stage != FlashStage::Verifying {
+                        transport.reconnect()?;
+                    }
                     let delay_ms = 10 * u64::from(attempt);
                     if let Some(flag) = cancel {
                         check_cancel(flag, stage)?;
@@ -1506,7 +1576,9 @@ pub fn spawn_flash_worker<T: FlashTransport + 'static>(
     })
 }
 
-/// Bounded ring buffer capturing live UART crash logs (115200 baud) without unbounded RAM growth.
+/// Bounded ring buffer for a future UART crash-log monitor.
+/// Retained library API (NL2-16): no UART monitor exists in the app
+/// yet and docs must not claim one.
 #[derive(Debug, Clone)]
 pub struct UartRingBuffer {
     capacity: usize,
@@ -1549,7 +1621,6 @@ impl UartRingBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Utc;
     use nuflash_core::image::{
         esp_rom_crc32_le, ESP_IMAGE_HEADER_LEN, ESP_IMAGE_MAGIC, ESP_PARTITION_MAGIC,
     };
@@ -1705,24 +1776,28 @@ mod tests {
                     }
                 }
             }
-            if let Some((base, bytes)) = self
-                .written
-                .iter()
-                .find(|(o, b)| offset >= *o && (offset - *o) as usize + length as usize <= b.len())
-            {
-                let start = (offset - *base) as usize;
-                let mut out = bytes[start..start + length as usize].to_vec();
-                if self.corrupt_readback && !out.is_empty() {
-                    out[0] ^= 0xFF;
-                }
-                return Ok(out);
-            }
+            // Assemble across written chunks (verify reads 1 MiB,
+            // writes are 256 KiB chunks) over the base flash image.
             let start = offset as usize;
             let len = length as usize;
-            if start + len <= self.flash_bytes.len() {
-                return Ok(self.flash_bytes[start..start + len].to_vec());
+            let mut out = if start + len <= self.flash_bytes.len() {
+                self.flash_bytes[start..start + len].to_vec()
+            } else {
+                vec![0xAA; len]
+            };
+            for (base, bytes) in &self.written {
+                let base = *base as usize;
+                let overlap_start = start.max(base);
+                let overlap_end = (start + len).min(base + bytes.len());
+                if overlap_start < overlap_end {
+                    out[overlap_start - start..overlap_end - start]
+                        .copy_from_slice(&bytes[overlap_start - base..overlap_end - base]);
+                }
             }
-            Ok(vec![0xAA; len])
+            if self.corrupt_readback && !out.is_empty() {
+                out[0] ^= 0xFF;
+            }
+            Ok(out)
         }
         fn hard_reset(&mut self) -> Result<(), EspError> {
             if self.failures.reset {
@@ -1777,11 +1852,12 @@ mod tests {
             start_offset: 0,
             length_bytes: 16 * 1024 * 1024,
             sha256: sha256_reader(File::open(&path).unwrap()).unwrap(),
-            created_at_utc: Utc::now(),
+            created_at_utc: nuflash_core::CreatedAtUtc::now(),
             nuflash_version: APP_VERSION.to_string(),
             flash_size_bytes: Some(16 * 1024 * 1024),
             jedec_id: None,
             mac_address: Some("02:00:00:00:00:01".to_string()),
+            generation: None,
         };
         fs::write(
             dir_guard.path.join("full.manifest.json"),
@@ -2559,11 +2635,12 @@ mod tests {
                 start_offset: 0,
                 length_bytes: 4096,
                 sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into(),
-                created_at_utc: Utc::now(),
+                created_at_utc: nuflash_core::CreatedAtUtc::now(),
                 nuflash_version: APP_VERSION.into(),
                 flash_size_bytes: Some(16 * 1024 * 1024),
                 jedec_id: Some(0xEF4018),
                 mac_address: Some("AA:BB:CC:DD:EE:FF".into()),
+                generation: None,
             };
             let json = manifest_to_json(&manifest).unwrap();
             let parsed: BackupManifest = serde_json::from_str(&json).unwrap();
@@ -2573,6 +2650,7 @@ mod tests {
                 flash_size_bytes: None,
                 jedec_id: None,
                 mac_address: None,
+                generation: None,
                 ..manifest
             };
             let parsed_none: BackupManifest =
@@ -3014,11 +3092,12 @@ mod tests {
                 start_offset: 0,
                 length_bytes: 16 * 1024 * 1024,
                 sha256: sha256_reader(File::open(&path).unwrap()).unwrap(),
-                created_at_utc: Utc::now(),
+                created_at_utc: nuflash_core::CreatedAtUtc::now(),
                 nuflash_version: APP_VERSION.into(),
                 flash_size_bytes: Some(16 * 1024 * 1024),
                 jedec_id: None,
                 mac_address: Some("11:22:33:44:55:66".into()),
+                generation: None,
             },
             path,
         };
@@ -3507,5 +3586,121 @@ mod tests {
             mock.written.len()
         );
         assert_eq!(mock.written.len(), 1);
+    }
+
+    #[test]
+    fn typed_transport_retry_policy_nl2_12() {
+        struct Faulty {
+            inner: MockTransport,
+            failures: Vec<EspError>,
+            reconnects: usize,
+            reads: usize,
+        }
+        impl FlashTransport for Faulty {
+            fn connect(&mut self, p: &str, b: BaudRate, t: Duration) -> Result<(), EspError> {
+                self.inner.connect(p, b, t)
+            }
+            fn probe(&mut self) -> Result<ProbeInfo, EspError> {
+                self.inner.probe()
+            }
+            fn erase_full(&mut self) -> Result<(), EspError> {
+                self.inner.erase_full()
+            }
+            fn repair_partitions(&mut self) -> Result<(), EspError> {
+                self.inner.repair_partitions()
+            }
+            fn write_segment(&mut self, s: &FlashSegment, d: &[u8]) -> Result<(), EspError> {
+                self.inner.write_segment(s, d)
+            }
+            fn read_region(&mut self, offset: u32, length: u32) -> Result<Vec<u8>, EspError> {
+                self.reads += 1;
+                if !self.failures.is_empty() {
+                    return Err(self.failures.remove(0));
+                }
+                self.inner.read_region(offset, length)
+            }
+            fn hard_reset(&mut self) -> Result<(), EspError> {
+                self.inner.hard_reset()
+            }
+            fn reconnect(&mut self) -> Result<(), EspError> {
+                self.reconnects += 1;
+                Ok(())
+            }
+        }
+        let cancel = AtomicBool::new(false);
+        let sync_err = || EspError::TransportKind {
+            kind: TransportErrorKind::Sync,
+            message: "desync".into(),
+        };
+
+        // Backup/identify read: transient failure reconnects+re-probes.
+        let mut faulty = Faulty {
+            inner: MockTransport::new(ChipFamily::Esp32C3),
+            failures: vec![sync_err()],
+            reconnects: 0,
+            reads: 0,
+        };
+        let mut got = 0usize;
+        faulty
+            .read_region_chunked_with_cancel(
+                0,
+                4096,
+                4096,
+                &cancel,
+                FlashStage::Reading,
+                &mut |c| {
+                    got += c.len();
+                    Ok(())
+                },
+            )
+            .unwrap();
+        assert_eq!(got, 4096);
+        assert_eq!(faulty.reconnects, 1);
+
+        // Verify read: same-session retry, never reconnect/reset.
+        let mut faulty = Faulty {
+            inner: MockTransport::new(ChipFamily::Esp32C3),
+            failures: vec![sync_err()],
+            reconnects: 0,
+            reads: 0,
+        };
+        faulty
+            .read_region_chunked_with_cancel(
+                0,
+                4096,
+                4096,
+                &cancel,
+                FlashStage::Verifying,
+                &mut |_| Ok(()),
+            )
+            .unwrap();
+        assert_eq!(faulty.reconnects, 0);
+        assert!(!faulty.inner.reset);
+
+        // Fatal kind: no retry at all.
+        let mut faulty = Faulty {
+            inner: MockTransport::new(ChipFamily::Esp32C3),
+            failures: vec![EspError::TransportKind {
+                kind: TransportErrorKind::Disconnected,
+                message: "gone".into(),
+            }],
+            reconnects: 0,
+            reads: 0,
+        };
+        assert!(faulty
+            .read_region_chunked_with_cancel(
+                0,
+                4096,
+                4096,
+                &cancel,
+                FlashStage::Reading,
+                &mut |_| Ok(())
+            )
+            .is_err());
+        assert_eq!(faulty.reads, 1);
+        assert_eq!(faulty.reconnects, 0);
+
+        // 1 MiB stream chunk (NL2-11).
+        assert_eq!(FLASH_STREAM_CHUNK_BYTES, 1024 * 1024);
     }
 }
