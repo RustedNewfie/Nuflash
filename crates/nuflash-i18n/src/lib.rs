@@ -124,7 +124,7 @@ const EN: UiStrings = UiStrings {
     theme_dark: "Obsidian Dark",
     tip_device: "Select the exact ESP32 e-ink hardware model.",
     tip_firmware: "Select a compatible firmware preset or a local .bin image.",
-    tip_baud_rate: "Use 921600 for fast USB-C transfers or 115200 for recovery.",
+    tip_baud_rate: "Default 460800 until hardware is verified; 115200 for recovery, 921600 only if stable.",
     tip_risk: "Required before enabling any flash action.",
     backup_desc: "Create a full 0x0..flash_size backup with SHA-256 manifest before flashing.",
     debug_desc: "Partition repair & 115200 baud UART crash-log monitor.",
@@ -2122,6 +2122,13 @@ pub struct ExtraUiStrings {
     pub source_spec_merged: &'static str,
     pub flash_output: &'static str,
     pub ready_to_confirm: &'static str,
+    pub action_restore_backup: &'static str,
+    pub restore_warning: &'static str,
+    pub do_not_unplug_writing: &'static str,
+    pub backup_secrets_warning: &'static str,
+    pub copy_diagnostics: &'static str,
+    pub interrupted_session_notice: &'static str,
+    pub coverage_untouched_note: &'static str,
 }
 
 const EXTRA_EN: ExtraUiStrings = ExtraUiStrings {
@@ -2159,6 +2166,13 @@ const EXTRA_EN: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Merged 0x000000 image",
     flash_output: "Flash Output",
     ready_to_confirm: "Ready to confirm flash",
+    action_restore_backup: "Restore backup",
+    restore_warning: "Restoring overwrites the whole flash with the backup image. Do not unplug or close Nuflash while writing.",
+    do_not_unplug_writing: "Writing — do not unplug, close Nuflash, or power off the reader. Cancel takes effect between write chunks.",
+    backup_secrets_warning: "A full backup contains device secrets (Wi-Fi/NVS data and MAC address). Store it privately.",
+    copy_diagnostics: "Copy diagnostics",
+    interrupted_session_notice: "The previous flash/restore session did not finish. Keep the reader in download mode and restore your verified backup or re-flash.",
+    coverage_untouched_note: "Bytes beyond the image end keep their previous flash content.",
 };
 
 /// Resolve localized supplemental native UI labels for a language tag.
@@ -2260,6 +2274,13 @@ const EXTRA_ES: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Imagen fusionada 0x000000",
     flash_output: "Salida del flasheo",
     ready_to_confirm: "Listo para confirmar",
+    action_restore_backup: "Restaurar copia",
+    restore_warning: "Restaurar sobrescribe toda la flash con la copia. No desconectes ni cierres Nuflash mientras escribe.",
+    do_not_unplug_writing: "Escribiendo: no desconectes, no cierres Nuflash ni apagues el lector. Cancelar actúa entre bloques.",
+    backup_secrets_warning: "Una copia completa contiene secretos del dispositivo (Wi-Fi/NVS y MAC). Guárdala en privado.",
+    copy_diagnostics: "Copiar diagnóstico",
+    interrupted_session_notice: "La sesión anterior de flasheo/restauración no terminó. Mantén el lector en modo descarga y restaura tu copia verificada o reflashea.",
+    coverage_untouched_note: "Los bytes tras el final de la imagen conservan su contenido anterior.",
 };
 const EXTRA_FR: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -2297,6 +2318,13 @@ const EXTRA_FR: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Image fusionnée 0x000000",
     flash_output: "Sortie du flash",
     ready_to_confirm: "Prêt à confirmer",
+    action_restore_backup: "Restaurer la sauvegarde",
+    restore_warning: "La restauration écrase toute la flash avec la sauvegarde. Ne débranchez pas et ne fermez pas Nuflash pendant l'écriture.",
+    do_not_unplug_writing: "Écriture en cours : ne débranchez pas, ne fermez pas Nuflash et n'éteignez pas la liseuse. L'annulation agit entre les blocs.",
+    backup_secrets_warning: "Une sauvegarde complète contient des secrets de l'appareil (Wi-Fi/NVS et MAC). Conservez-la en privé.",
+    copy_diagnostics: "Copier le diagnostic",
+    interrupted_session_notice: "La session précédente n'est pas terminée. Gardez la liseuse en mode téléchargement et restaurez la sauvegarde vérifiée ou reflashez.",
+    coverage_untouched_note: "Les octets après la fin de l'image gardent leur ancien contenu.",
 };
 const EXTRA_DE: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -2334,6 +2362,13 @@ const EXTRA_DE: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Zusammengeführtes 0x000000-Image",
     flash_output: "Flash-Ausgabe",
     ready_to_confirm: "Bereit zur Bestätigung",
+    action_restore_backup: "Backup wiederherstellen",
+    restore_warning: "Das Wiederherstellen überschreibt den gesamten Flash mit dem Backup. Während des Schreibens nicht abziehen oder Nuflash schließen.",
+    do_not_unplug_writing: "Schreiben läuft — nicht abziehen, Nuflash nicht schließen, Reader nicht ausschalten. Abbrechen wirkt zwischen Schreibblöcken.",
+    backup_secrets_warning: "Ein vollständiges Backup enthält Gerätegeheimnisse (Wi-Fi/NVS und MAC). Privat aufbewahren.",
+    copy_diagnostics: "Diagnose kopieren",
+    interrupted_session_notice: "Die letzte Flash-/Restore-Sitzung wurde nicht beendet. Reader im Download-Modus lassen und verifiziertes Backup wiederherstellen oder erneut flashen.",
+    coverage_untouched_note: "Bytes hinter dem Image-Ende behalten ihren bisherigen Flash-Inhalt.",
 };
 const EXTRA_IT: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segmento",
@@ -2370,6 +2405,13 @@ const EXTRA_IT: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Immagine unita 0x000000",
     flash_output: "Output flash",
     ready_to_confirm: "Pronto per la conferma",
+    action_restore_backup: "Ripristina backup",
+    restore_warning: "Il ripristino sovrascrive tutta la flash con il backup. Non scollegare né chiudere Nuflash durante la scrittura.",
+    do_not_unplug_writing: "Scrittura in corso: non scollegare, non chiudere Nuflash e non spegnere il lettore. Annulla agisce tra i blocchi.",
+    backup_secrets_warning: "Un backup completo contiene segreti del dispositivo (Wi-Fi/NVS e MAC). Conservalo in privato.",
+    copy_diagnostics: "Copia diagnostica",
+    interrupted_session_notice: "La sessione precedente non è terminata. Tieni il lettore in modalità download e ripristina il backup verificato o riflasha.",
+    coverage_untouched_note: "I byte oltre la fine dell'immagine conservano il contenuto precedente.",
 };
 const EXTRA_PT: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segmento",
@@ -2406,6 +2448,13 @@ const EXTRA_PT: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Imagem mesclada 0x000000",
     flash_output: "Saída da gravação",
     ready_to_confirm: "Pronto para confirmar",
+    action_restore_backup: "Restaurar backup",
+    restore_warning: "Restaurar sobrescreve toda a flash com o backup. Não desligue nem feche o Nuflash durante a escrita.",
+    do_not_unplug_writing: "A escrever — não desligue, não feche o Nuflash nem desligue o leitor. Cancelar atua entre blocos.",
+    backup_secrets_warning: "Um backup completo contém segredos do dispositivo (Wi-Fi/NVS e MAC). Guarde-o em privado.",
+    copy_diagnostics: "Copiar diagnóstico",
+    interrupted_session_notice: "A sessão anterior não terminou. Mantenha o leitor em modo de download e restaure o backup verificado ou volte a flashar.",
+    coverage_untouched_note: "Os bytes após o fim da imagem mantêm o conteúdo anterior.",
 };
 const EXTRA_NL: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -2441,6 +2490,13 @@ const EXTRA_NL: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Samengevoegd 0x000000-image",
     flash_output: "Flash-uitvoer",
     ready_to_confirm: "Klaar om te bevestigen",
+    action_restore_backup: "Back-up herstellen",
+    restore_warning: "Herstellen overschrijft de hele flash met de back-up. Niet loskoppelen of Nuflash sluiten tijdens het schrijven.",
+    do_not_unplug_writing: "Bezig met schrijven — niet loskoppelen, Nuflash niet sluiten en de reader niet uitzetten. Annuleren werkt tussen schrijfblokken.",
+    backup_secrets_warning: "Een volledige back-up bevat apparaat geheimen (Wi-Fi/NVS en MAC). Bewaar hem privé.",
+    copy_diagnostics: "Diagnostiek kopiëren",
+    interrupted_session_notice: "De vorige flash-/herstelsessie is niet voltooid. Houd de reader in downloadmodus en herstel je geverifieerde back-up of flash opnieuw.",
+    coverage_untouched_note: "Bytes na het einde van het image behouden hun oude flashinhoud.",
 };
 const EXTRA_PL: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -2477,6 +2533,13 @@ const EXTRA_PL: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Scalony obraz 0x000000",
     flash_output: "Wyjście wgrywania",
     ready_to_confirm: "Gotowe do potwierdzenia",
+    action_restore_backup: "Przywróć kopię zapasową",
+    restore_warning: "Przywracanie nadpisuje całą pamięć flash kopią zapasową. Podczas zapisu nie odłączaj urządzenia ani nie zamykaj Nuflash.",
+    do_not_unplug_writing: "Trwa zapis — nie odłączaj, nie zamykaj Nuflash ani nie wyłączaj czytnika. Anulowanie działa między blokami zapisu.",
+    backup_secrets_warning: "Pełna kopia zawiera sekrety urządzenia (Wi-Fi/NVS i adres MAC). Przechowuj ją prywatnie.",
+    copy_diagnostics: "Kopiuj diagnostykę",
+    interrupted_session_notice: "Poprzednia sesja flashowania/przywracania nie zakończyła się. Zostaw czytnik w trybie pobierania i przywróć zweryfikowaną kopię albo flashuj ponownie.",
+    coverage_untouched_note: "Bajty za końcem obrazu zachowują poprzednią zawartość flash.",
 };
 const EXTRA_CS: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -2512,6 +2575,13 @@ const EXTRA_CS: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Sloučený obraz 0x000000",
     flash_output: "Výstup flashování",
     ready_to_confirm: "Připraveno k potvrzení",
+    action_restore_backup: "Obnovit zálohu",
+    restore_warning: "Obnovení přepíše celou flash zálohou. Během zápisu neodpojujte ani nezavírejte Nuflash.",
+    do_not_unplug_writing: "Zápis probíhá — neodpojujte, nezavírejte Nuflash ani nevypínejte čtečku. Zrušení působí mezi bloky zápisu.",
+    backup_secrets_warning: "Úplná záloha obsahuje tajemství zařízení (Wi-Fi/NVS a MAC). Ukládejte ji soukromě.",
+    copy_diagnostics: "Kopírovat diagnostiku",
+    interrupted_session_notice: "Předchozí relace nebyla dokončena. Nechte čtečku v režimu stahování a obnovte ověřenou zálohu nebo flashujte znovu.",
+    coverage_untouched_note: "Bajty za koncem obrazu si ponechají předchozí obsah flash.",
 };
 const EXTRA_SK: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -2547,6 +2617,13 @@ const EXTRA_SK: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Zlúčený obraz 0x000000",
     flash_output: "Výstup flashovania",
     ready_to_confirm: "Pripravené na potvrdenie",
+    action_restore_backup: "Obnoviť zálohu",
+    restore_warning: "Obnovenie prepíše celú flash zálohou. Počas zápisu neodpájajte ani nezatvárajte Nuflash.",
+    do_not_unplug_writing: "Zápis prebieha — neodpájajte, nezatvárajte Nuflash ani nevypínajte čítačku. Zrušenie pôsobí medzi blokmi zápisu.",
+    backup_secrets_warning: "Úplná záloha obsahuje tajomstvá zariadenia (Wi-Fi/NVS a MAC). Ukladajte ju súkromne.",
+    copy_diagnostics: "Kopírovať diagnostiku",
+    interrupted_session_notice: "Predchádzajúca relácia sa nedokončila. Nechajte čítačku v režime sťahovania a obnovte overenú zálohu alebo flashujte znova.",
+    coverage_untouched_note: "Bajty za koncom obrazu si ponechajú predchádzajúci obsah flash.",
 };
 const EXTRA_HU: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Szegmens",
@@ -2582,6 +2659,13 @@ const EXTRA_HU: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Egyesített 0x000000 kép",
     flash_output: "Flashelési kimenet",
     ready_to_confirm: "Megerősítésre kész",
+    action_restore_backup: "Biztonsági mentés visszaállítása",
+    restore_warning: "A visszaállítás a teljes flasht felülírja a mentéssel. Írás közben ne húzd ki és ne zárd be a Nuflasht.",
+    do_not_unplug_writing: "Írás folyamatban — ne húzd ki, ne zárd be a Nuflasht és ne kapcsold ki az olvasót. A megszakítás írási blokkok között hat.",
+    backup_secrets_warning: "A teljes mentés eszköz titkokat tartalmaz (Wi-Fi/NVS és MAC). Tárold privát helyen.",
+    copy_diagnostics: "Diagnosztika másolása",
+    interrupted_session_notice: "Az előző flash/visszaállítás nem fejeződött be. Hagyd az olvasót letöltési módban, és állítsd vissza az ellenőrzött mentést vagy flash-eld újra.",
+    coverage_untouched_note: "A kép vége utáni bájtok megtartják korábbi flash tartalmukat.",
 };
 const EXTRA_RO: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -2618,6 +2702,13 @@ const EXTRA_RO: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Imagine îmbinată 0x000000",
     flash_output: "Ieșire scriere",
     ready_to_confirm: "Gata de confirmare",
+    action_restore_backup: "Restaurează copia",
+    restore_warning: "Restaurarea suprascrie întreaga memorie flash cu copia. Nu deconecta și nu închide Nuflash în timpul scrierii.",
+    do_not_unplug_writing: "Scriere în curs — nu deconecta, nu închide Nuflash și nu opri cititorul. Anularea acționează între blocurile de scriere.",
+    backup_secrets_warning: "O copie completă conține secrete ale dispozitivului (Wi-Fi/NVS și MAC). Păstreaz-o privat.",
+    copy_diagnostics: "Copiază diagnosticul",
+    interrupted_session_notice: "Sesiunea anterioară nu s-a încheiat. Ține cititorul în modul de descărcare și restaurează copia verificată sau flash-ează din nou.",
+    coverage_untouched_note: "Octeții de după sfârșitul imaginii își păstrează conținutul anterior.",
 };
 const EXTRA_BG: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Сегмент",
@@ -2653,6 +2744,13 @@ const EXTRA_BG: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Обединен образ 0x000000",
     flash_output: "Изход от флашване",
     ready_to_confirm: "Готово за потвърждение",
+    action_restore_backup: "Възстанови резервно копие",
+    restore_warning: "Възстановяването презаписва цялата flash памет с копието. Не изключвай и не затваряй Nuflash по време на записа.",
+    do_not_unplug_writing: "Записване — не изключвай, не затваряй Nuflash и не изключвай четеца. Отмяната действа между блоковете за запис.",
+    backup_secrets_warning: "Пълното копие съдържа тайни на устройството (Wi-Fi/NVS и MAC). Съхранявай го лично.",
+    copy_diagnostics: "Копирай диагностика",
+    interrupted_session_notice: "Предишната сесия не завърши. Дръж четеца в режим на изтегляне и възстанови провереното копие или флашни отново.",
+    coverage_untouched_note: "Байтовете след края на образа запазват предишното си съдържание.",
 };
 const EXTRA_HR: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -2688,6 +2786,13 @@ const EXTRA_HR: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Spojena slika 0x000000",
     flash_output: "Izlaz flashanja",
     ready_to_confirm: "Spremno za potvrdu",
+    action_restore_backup: "Vrati sigurnosnu kopiju",
+    restore_warning: "Vraćanje prepisuje cijeli flash kopijom. Tijekom pisanja ne isključuj i ne zatvaraj Nuflash.",
+    do_not_unplug_writing: "Pisanje u tijeku — ne isključuj, ne zatvaraj Nuflash i ne gasi čitač. Otkazivanje djeluje između blokova pisanja.",
+    backup_secrets_warning: "Potpuna kopija sadrži tajne uređaja (Wi-Fi/NVS i MAC). Čuvaj je privatno.",
+    copy_diagnostics: "Kopiraj dijagnostiku",
+    interrupted_session_notice: "Prethodna sesija nije završila. Drži čitač u načinu preuzimanja i vrati provjerenu kopiju ili ponovno flashaj.",
+    coverage_untouched_note: "Bajtovi nakon kraja slike zadržavaju prethodni sadržaj flasha.",
 };
 const EXTRA_SR: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -2723,6 +2828,13 @@ const EXTRA_SR: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Спојена слика 0x000000",
     flash_output: "Излаз флешовања",
     ready_to_confirm: "Спремно за потврду",
+    action_restore_backup: "Врати резервну копију",
+    restore_warning: "Враћање преписује цео флеш копијом. Током писања не искључуј и не затварај Nuflash.",
+    do_not_unplug_writing: "Писање у току — не искључуј, не затварај Nuflash и не гаси читач. Отказивање делује између блокова писања.",
+    backup_secrets_warning: "Потпуна копија садржи тајне уређаја (Wi-Fi/NVS и MAC). Чувај је приватно.",
+    copy_diagnostics: "Копирај дијагностику",
+    interrupted_session_notice: "Претходна сесија није завршена. Држи читач у режиму преузимања и врати проверену копију или поново флешуј.",
+    coverage_untouched_note: "Бајтови након краја слике задржавају претходни садржај флеша.",
 };
 const EXTRA_SL: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -2759,6 +2871,13 @@ const EXTRA_SL: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Združena slika 0x000000",
     flash_output: "Izhod flashanja",
     ready_to_confirm: "Pripravljeno za potrditev",
+    action_restore_backup: "Obnovi varnostno kopijo",
+    restore_warning: "Obnovitev prepiše celoten flash s kopijo. Med pisanjem ne odklapljaj in ne zapiraj Nuflasha.",
+    do_not_unplug_writing: "Pisanje poteka — ne odklapljaj, ne zapiraj Nuflasha in ne ugašaj bralnika. Preklic deluje med bloki pisanja.",
+    backup_secrets_warning: "Popolna kopija vsebuje skrivnosti naprave (Wi-Fi/NVS in MAC). Hrani jo zasebno.",
+    copy_diagnostics: "Kopiraj diagnostiko",
+    interrupted_session_notice: "Prejšnja seja se ni končala. Bralnik pusti v načinu prenosa in obnovi preverjeno kopijo ali znova flashaj.",
+    coverage_untouched_note: "Bajti za koncem slike ohranijo prejšnjo vsebino flasha.",
 };
 const EXTRA_UK: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Сегмент",
@@ -2794,6 +2913,13 @@ const EXTRA_UK: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Об’єднаний образ 0x000000",
     flash_output: "Вивід прошивання",
     ready_to_confirm: "Готово до підтвердження",
+    action_restore_backup: "Відновити резервну копію",
+    restore_warning: "Відновлення перезаписує всю flash-пам'ять копією. Під час запису не від'єднуй і не закривай Nuflash.",
+    do_not_unplug_writing: "Триває запис — не від'єднуй, не закривай Nuflash і не вимикай читалку. Скасування діє між блоками запису.",
+    backup_secrets_warning: "Повна копія містить секрети пристрою (Wi-Fi/NVS і MAC). Зберігай її приватно.",
+    copy_diagnostics: "Копіювати діагностику",
+    interrupted_session_notice: "Попередня сесія не завершилася. Залиш читалку в режимі завантаження і віднови перевірену копію або прошивай знову.",
+    coverage_untouched_note: "Байти після кінця образу зберігають попередній вміст flash.",
 };
 const EXTRA_RU: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Сегмент",
@@ -2829,6 +2955,13 @@ const EXTRA_RU: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Объединённый образ 0x000000",
     flash_output: "Вывод прошивки",
     ready_to_confirm: "Готово к подтверждению",
+    action_restore_backup: "Восстановить резервную копию",
+    restore_warning: "Восстановление перезаписывает всю flash-память копией. Во время записи не отключай и не закрывай Nuflash.",
+    do_not_unplug_writing: "Идёт запись — не отключай, не закрывай Nuflash и не выключай читалку. Отмена действует между блоками записи.",
+    backup_secrets_warning: "Полная копия содержит секреты устройства (Wi-Fi/NVS и MAC). Храни её приватно.",
+    copy_diagnostics: "Копировать диагностику",
+    interrupted_session_notice: "Предыдущая сессия не завершилась. Оставь читалку в режиме загрузки и восстанови проверенную копию или прошивай снова.",
+    coverage_untouched_note: "Байты после конца образа сохраняют прежнее содержимое flash.",
 };
 const EXTRA_BE: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Сегмент",
@@ -2864,6 +2997,13 @@ const EXTRA_BE: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Аб’яднаная выява 0x000000",
     flash_output: "Вывад прашыўкі",
     ready_to_confirm: "Гатова да пацвярджэння",
+    action_restore_backup: "Аднавіць рэзервовую копію",
+    restore_warning: "Аднаўленне перазапісвае ўсю flash-памяць копіяй. Падчас запісу не адключай і не закрывай Nuflash.",
+    do_not_unplug_writing: "Ідзе запіс — не адключай, не закрывай Nuflash і не выключай чыталку. Скасаванне дзейнічае паміж блокамі запісу.",
+    backup_secrets_warning: "Поўная копія змяшчае сакрэты прылады (Wi-Fi/NVS і MAC). Захоўвай яе прыватна.",
+    copy_diagnostics: "Капіяваць дыягностыку",
+    interrupted_session_notice: "Папярэдняя сесія не завяршылася. Пакінь чыталку ў рэжыме загрузкі і аднаві правераную копію або прашывай зноў.",
+    coverage_untouched_note: "Байты пасля канца вобраза захоўваюць ранейшы змест flash.",
 };
 const EXTRA_EL: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Τμήμα",
@@ -2900,6 +3040,13 @@ const EXTRA_EL: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Συγχωνευμένη εικόνα 0x000000",
     flash_output: "Έξοδος flash",
     ready_to_confirm: "Έτοιμο για επιβεβαίωση",
+    action_restore_backup: "Επαναφορά αντιγράφου",
+    restore_warning: "Η επαναφορά αντικαθιστά όλη τη flash με το αντίγραφο. Μην αποσυνδέεις και μην κλείνεις το Nuflash κατά την εγγραφή.",
+    do_not_unplug_writing: "Εγγραφή σε εξέλιξη — μην αποσυνδέεις, μην κλείνεις το Nuflash και μην απενεργοποιείς τον αναγνώστη. Η ακύρωση δρα μεταξύ μπλοκ εγγραφής.",
+    backup_secrets_warning: "Ένα πλήρες αντίγραφο περιέχει μυστικά της συσκευής (Wi-Fi/NVS και MAC). Φύλαξέ το ιδιωτικά.",
+    copy_diagnostics: "Αντιγραφή διαγνωστικών",
+    interrupted_session_notice: "Η προηγούμενη συνεδρία δεν ολοκληρώθηκε. Κράτα τον αναγνώστη σε λειτουργία λήψης και επαναφέρε το επαληθευμένο αντίγραφο ή ξαναφλάσαρε.",
+    coverage_untouched_note: "Τα byte μετά το τέλος της εικόνας κρατούν το προηγούμενο περιεχόμενο flash.",
 };
 const EXTRA_TR: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Bölüm",
@@ -2935,6 +3082,13 @@ const EXTRA_TR: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Birleştirilmiş 0x000000 görüntüsü",
     flash_output: "Yazma çıktısı",
     ready_to_confirm: "Onaylamaya hazır",
+    action_restore_backup: "Yedeği geri yükle",
+    restore_warning: "Geri yükleme, tüm flashı yedekle üzerine yazar. Yazma sırasında bağlantıyı kesme ve Nuflash'ı kapatma.",
+    do_not_unplug_writing: "Yazılıyor — bağlantıyı kesme, Nuflash'ı kapatma ve okuyucuyu kapatma. İptal, yazma blokları arasında etkili olur.",
+    backup_secrets_warning: "Tam yedek, cihaz sırlarını içerir (Wi-Fi/NVS ve MAC). Özel olarak sakla.",
+    copy_diagnostics: "Tanılamayı kopyala",
+    interrupted_session_notice: "Önceki oturum tamamlanmadı. Okuyucuyu indirme modunda tut ve doğrulanmış yedeği geri yükle veya yeniden flashla.",
+    coverage_untouched_note: "Görüntü sonundan sonraki baytlar önceki flash içeriğini korur.",
 };
 const EXTRA_AR: ExtraUiStrings = ExtraUiStrings {
     col_segment: "المقطع",
@@ -2970,6 +3124,13 @@ const EXTRA_AR: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "صورة مدمجة 0x000000",
     flash_output: "إخراج الكتابة",
     ready_to_confirm: "جاهز للتأكيد",
+    action_restore_backup: "استعادة النسخة الاحتياطية",
+    restore_warning: "الاستعادة تكتب فوق ذاكرة الفلاش بالكامل بالنسخة الاحتياطية. لا تفصل ولا تغلق Nuflash أثناء الكتابة.",
+    do_not_unplug_writing: "جارٍ الكتابة — لا تفصل، ولا تغلق Nuflash، ولا تطفئ القارئ. الإلغاء يعمل بين كتل الكتابة.",
+    backup_secrets_warning: "النسخة الكاملة تحتوي على أسرار الجهاز (Wi-Fi/NVS وMAC). احفظها بشكل خاص.",
+    copy_diagnostics: "نسخ التشخيص",
+    interrupted_session_notice: "لم تنتهِ الجلسة السابقة. أبقِ القارئ في وضع التنزيل واستعد النسخة الموثقة أو أعد التفليش.",
+    coverage_untouched_note: "البايتات بعد نهاية الصورة تحتفظ بمحتوى الفلاش السابق.",
 };
 const EXTRA_HE: ExtraUiStrings = ExtraUiStrings {
     col_segment: "מקטע",
@@ -3005,6 +3166,13 @@ const EXTRA_HE: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "תמונה ממוזגת 0x000000",
     flash_output: "פלט צריבה",
     ready_to_confirm: "מוכן לאישור",
+    action_restore_backup: "שחזר גיבוי",
+    restore_warning: "השחזור דורס את כל הזיכרון עם הגיבוי. אל תנתק ואל תסגור את Nuflash במהלך הכתיבה.",
+    do_not_unplug_writing: "כתיבה מתבצעת — אל תנתק, אל תסגור את Nuflash ואל תכבה את הקורא. הביטול פועל בין בלוקי כתיבה.",
+    backup_secrets_warning: "גיבוי מלא מכיל סודות של המכשיר (Wi-Fi/NVS ו-MAC). שמור אותו בפרטיות.",
+    copy_diagnostics: "העתק אבחון",
+    interrupted_session_notice: "ההפעלה הקודמת לא הסתיימה. השאר את הקורא במצב הורדה ושחזר את הגיבוי המאומת או צרוב שוב.",
+    coverage_untouched_note: "הבתים אחרי סוף התמונה שומרים את תוכן הפלאש הקודם.",
 };
 const EXTRA_FA: ExtraUiStrings = ExtraUiStrings {
     col_segment: "بخش",
@@ -3040,6 +3208,13 @@ const EXTRA_FA: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "تصویر ادغام‌شده 0x000000",
     flash_output: "خروجی فلش",
     ready_to_confirm: "آماده تأیید",
+    action_restore_backup: "بازیابی نسخه پشتیبان",
+    restore_warning: "بازیابی تمام فلش را با نسخه پشتیبان بازنویسی می‌کند. هنگام نوشتن جدا نکن و Nuflash را نبند.",
+    do_not_unplug_writing: "در حال نوشتن — جدا نکن، Nuflash را نبند و کتاب‌خوان را خاموش نکن. لغو بین بلوک‌های نوشتن اعمال می‌شود.",
+    backup_secrets_warning: "نسخه کامل حاوی اسرار دستگاه است (Wi-Fi/NVS و MAC). آن را خصوصی نگه دار.",
+    copy_diagnostics: "کپی تشخیص",
+    interrupted_session_notice: "جلسه قبلی تمام نشد. کتاب‌خوان را در حالت دانلود نگه دار و نسخه تأییدشده را بازیابی کن یا دوباره فلش کن.",
+    coverage_untouched_note: "بایت‌های پس از پایان تصویر محتوای قبلی فلش را حفظ می‌کنند.",
 };
 const EXTRA_HI: ExtraUiStrings = ExtraUiStrings {
     col_segment: "सेगमेंट",
@@ -3075,6 +3250,13 @@ const EXTRA_HI: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "मर्ज 0x000000 इमेज",
     flash_output: "फ़्लैश आउटपुट",
     ready_to_confirm: "पुष्टि के लिए तैयार",
+    action_restore_backup: "बैकअप पुनर्स्थापित करें",
+    restore_warning: "पुनर्स्थापना पूरे फ़्लैश को बैकअप से अधिलेखित करती है। लिखते समय अनप्लग न करें और Nuflash बंद न करें।",
+    do_not_unplug_writing: "लिखा जा रहा है — अनप्लग न करें, Nuflash बंद न करें और रीडर बंद न करें। रद्द करना राइट ब्लॉकों के बीच प्रभावी होता है।",
+    backup_secrets_warning: "पूर्ण बैकअप में डिवाइस के रहस्य होते हैं (Wi-Fi/NVS और MAC)। इसे निजी रखें।",
+    copy_diagnostics: "डायग्नोस्टिक्स कॉपी करें",
+    interrupted_session_notice: "पिछला सत्र पूरा नहीं हुआ। रीडर को डाउनलोड मोड में रखें और सत्यापित बैकअप पुनर्स्थापित करें या फिर से फ़्लैश करें।",
+    coverage_untouched_note: "छवि के अंत के बाद के बाइट पिछली फ़्लैश सामग्री बनाए रखते हैं।",
 };
 const EXTRA_BN: ExtraUiStrings = ExtraUiStrings {
     col_segment: "সেগমেন্ট",
@@ -3110,6 +3292,13 @@ const EXTRA_BN: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "মার্জ করা 0x000000 ইমেজ",
     flash_output: "ফ্ল্যাশ আউটপুট",
     ready_to_confirm: "নিশ্চিত করতে প্রস্তুত",
+    action_restore_backup: "ব্যাকআপ পুনরুদ্ধার করুন",
+    restore_warning: "পুনরুদ্ধার পুরো ফ্ল্যাশকে ব্যাকআপ দিয়ে ওভাররাইট করে। লেখার সময় আনপ্লাগ করবেন না এবং Nuflash বন্ধ করবেন না।",
+    do_not_unplug_writing: "লেখা হচ্ছে — আনপ্লাগ করবেন না, Nuflash বন্ধ করবেন না এবং রিডার বন্ধ করবেন না। বাতিল লেখার ব্লকগুলির মধ্যে কার্যকর হয়।",
+    backup_secrets_warning: "সম্পূর্ণ ব্যাকআপে ডিভাইসের গোপনীয়তা থাকে (Wi-Fi/NVS ও MAC)। এটি ব্যক্তিগতভাবে রাখুন।",
+    copy_diagnostics: "ডায়াগনস্টিক কপি করুন",
+    interrupted_session_notice: "আগের সেশন শেষ হয়নি। রিডারকে ডাউনলোড মোডে রাখুন এবং যাচাই করা ব্যাকআপ পুনরুদ্ধার করুন বা আবার ফ্ল্যাশ করুন।",
+    coverage_untouched_note: "ছবির শেষের পরের বাইটগুলি আগের ফ্ল্যাশ বিষয়বস্তু ধরে রাখে।",
 };
 const EXTRA_TH: ExtraUiStrings = ExtraUiStrings {
     col_segment: "เซกเมนต์",
@@ -3145,6 +3334,15 @@ const EXTRA_TH: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "อิมเมจรวม 0x000000",
     flash_output: "เอาต์พุตแฟลช",
     ready_to_confirm: "พร้อมยืนยัน",
+    action_restore_backup: "กู้คืนข้อมูลสำรอง",
+    restore_warning: "การกู้คืนจะเขียนทับแฟลชทั้งหมดด้วยข้อมูลสำรอง อย่าถอดสายและอย่าปิด Nuflash ขณะเขียน",
+    do_not_unplug_writing:
+        "กำลังเขียน — อย่าถอดสาย อย่าปิด Nuflash และอย่าปิดเครื่องอ่าน การยกเลิกมีผลระหว่างบล็อกการเขียน",
+    backup_secrets_warning: "ข้อมูลสำรองแบบเต็มมีความลับของอุปกรณ์ (Wi-Fi/NVS และ MAC) เก็บไว้เป็นส่วนตัว",
+    copy_diagnostics: "คัดลอกข้อมูลวินิจฉัย",
+    interrupted_session_notice:
+        "เซสชันก่อนหน้าไม่เสร็จสิ้น เก็บเครื่องอ่านไว้ในโหมดดาวน์โหลดและกู้คืนข้อมูลสำรองที่ตรวจสอบแล้วหรือแฟลชอีกครั้ง",
+    coverage_untouched_note: "ไบต์หลังจุดสิ้นสุดของอิมเมจจะคงเนื้อหาแฟลชเดิมไว้",
 };
 const EXTRA_VI: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Phân đoạn",
@@ -3180,6 +3378,13 @@ const EXTRA_VI: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Ảnh hợp nhất 0x000000",
     flash_output: "Đầu ra nạp",
     ready_to_confirm: "Sẵn sàng xác nhận",
+    action_restore_backup: "Khôi phục bản sao lưu",
+    restore_warning: "Khôi phục ghi đè toàn bộ flash bằng bản sao lưu. Không rút cáp và không đóng Nuflash khi đang ghi.",
+    do_not_unplug_writing: "Đang ghi — không rút cáp, không đóng Nuflash và không tắt máy đọc. Hủy có hiệu lực giữa các khối ghi.",
+    backup_secrets_warning: "Bản sao lưu đầy đủ chứa bí mật thiết bị (Wi-Fi/NVS và MAC). Hãy giữ riêng tư.",
+    copy_diagnostics: "Sao chép chẩn đoán",
+    interrupted_session_notice: "Phiên trước chưa hoàn tất. Giữ máy đọc ở chế độ tải xuống và khôi phục bản sao lưu đã xác minh hoặc flash lại.",
+    coverage_untouched_note: "Các byte sau cuối ảnh giữ nguyên nội dung flash trước đó.",
 };
 const EXTRA_ID: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segmen",
@@ -3215,6 +3420,13 @@ const EXTRA_ID: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Image gabungan 0x000000",
     flash_output: "Output flash",
     ready_to_confirm: "Siap konfirmasi",
+    action_restore_backup: "Pulihkan cadangan",
+    restore_warning: "Pemulihan menimpa seluruh flash dengan cadangan. Jangan cabut dan jangan tutup Nuflash saat menulis.",
+    do_not_unplug_writing: "Menulis — jangan cabut, jangan tutup Nuflash, dan jangan matikan pembaca. Batal berlaku di antara blok penulisan.",
+    backup_secrets_warning: "Cadangan penuh berisi rahasia perangkat (Wi-Fi/NVS dan MAC). Simpan secara pribadi.",
+    copy_diagnostics: "Salin diagnostik",
+    interrupted_session_notice: "Sesi sebelumnya tidak selesai. Biarkan pembaca dalam mode unduh dan pulihkan cadangan terverifikasi atau flash lagi.",
+    coverage_untouched_note: "Byte setelah akhir gambar mempertahankan isi flash sebelumnya.",
 };
 const EXTRA_MS: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segmen",
@@ -3250,6 +3462,13 @@ const EXTRA_MS: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Imej gabungan 0x000000",
     flash_output: "Output flash",
     ready_to_confirm: "Sedia sahkan",
+    action_restore_backup: "Pulihkan sandaran",
+    restore_warning: "Pemulihan menulis ganti seluruh flash dengan sandaran. Jangan cabut dan jangan tutup Nuflash semasa menulis.",
+    do_not_unplug_writing: "Menulis — jangan cabut, jangan tutup Nuflash, dan jangan matikan pembaca. Batal berkuat kuasa antara blok penulisan.",
+    backup_secrets_warning: "Sandaran penuh mengandungi rahsia peranti (Wi-Fi/NVS dan MAC). Simpan secara peribadi.",
+    copy_diagnostics: "Salin diagnostik",
+    interrupted_session_notice: "Sesi sebelumnya tidak selesai. Biarkan pembaca dalam mod muat turun dan pulihkan sandaran yang disahkan atau flash semula.",
+    coverage_untouched_note: "Bait selepas akhir imej mengekalkan kandungan flash sebelumnya.",
 };
 const EXTRA_FIL: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -3286,6 +3505,13 @@ const EXTRA_FIL: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Pinagsamang 0x000000 image",
     flash_output: "Flash output",
     ready_to_confirm: "Handa nang kumpirmahin",
+    action_restore_backup: "Ibalik ang backup",
+    restore_warning: "Ang pag-restore ay nag-o-overwrite sa buong flash gamit ang backup. Huwag tanggalin at huwag isara ang Nuflash habang nagsusulat.",
+    do_not_unplug_writing: "Nagsusulat — huwag tanggalin, huwag isara ang Nuflash, at huwag patayin ang reader. Ang kanselahin ay gumagana sa pagitan ng mga write block.",
+    backup_secrets_warning: "Ang buong backup ay may mga sikreto ng device (Wi-Fi/NVS at MAC). Itago ito nang pribado.",
+    copy_diagnostics: "Kopyahin ang diagnostics",
+    interrupted_session_notice: "Hindi natapos ang nakaraang session. Panatilihin ang reader sa download mode at i-restore ang na-verify na backup o mag-flash muli.",
+    coverage_untouched_note: "Ang mga byte pagkatapos ng dulo ng image ay nananatili ang dating flash content.",
 };
 const EXTRA_ZH_CN: ExtraUiStrings = ExtraUiStrings {
     col_segment: "分区段",
@@ -3321,6 +3547,14 @@ const EXTRA_ZH_CN: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "合并 0x000000 镜像",
     flash_output: "刷写输出",
     ready_to_confirm: "准备确认",
+    action_restore_backup: "恢复备份",
+    restore_warning: "恢复会用备份覆盖整个闪存。写入时请勿拔线，也不要关闭 Nuflash。",
+    do_not_unplug_writing: "正在写入 — 请勿拔线、关闭 Nuflash 或关闭阅读器。取消在写入块之间生效。",
+    backup_secrets_warning: "完整备份包含设备秘密（Wi-Fi/NVS 和 MAC 地址）。请私密保存。",
+    copy_diagnostics: "复制诊断信息",
+    interrupted_session_notice:
+        "上一次刷写/恢复会话未完成。请让阅读器保持下载模式，并恢复已验证的备份或重新刷写。",
+    coverage_untouched_note: "镜像末尾之后的字节保留之前的闪存内容。",
 };
 const EXTRA_ZH_TW: ExtraUiStrings = ExtraUiStrings {
     col_segment: "區段",
@@ -3356,6 +3590,15 @@ const EXTRA_ZH_TW: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "合併 0x000000 映像",
     flash_output: "刷寫輸出",
     ready_to_confirm: "準備確認",
+    action_restore_backup: "還原備份",
+    restore_warning: "還原會用備份覆寫整個快閃記憶體。寫入時請勿拔線，也不要關閉 Nuflash。",
+    do_not_unplug_writing:
+        "正在寫入 — 請勿拔線、關閉 Nuflash 或關閉閱讀器。取消在寫入區塊之間生效。",
+    backup_secrets_warning: "完整備份包含裝置秘密（Wi-Fi/NVS 和 MAC 位址）。請私密保存。",
+    copy_diagnostics: "複製診斷資訊",
+    interrupted_session_notice:
+        "上一次刷寫/還原工作階段未完成。請讓閱讀器保持下載模式，並還原已驗證的備份或重新刷寫。",
+    coverage_untouched_note: "映像結尾之後的位元組保留之前的快閃內容。",
 };
 const EXTRA_JA: ExtraUiStrings = ExtraUiStrings {
     col_segment: "セグメント",
@@ -3391,6 +3634,13 @@ const EXTRA_JA: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "結合 0x000000 イメージ",
     flash_output: "書き込み出力",
     ready_to_confirm: "確認の準備完了",
+    action_restore_backup: "バックアップを復元",
+    restore_warning: "復元はフラッシュ全体をバックアップで上書きします。書き込み中はケーブルを抜かず、Nuflashを閉じないでください。",
+    do_not_unplug_writing: "書き込み中 — ケーブルを抜かず、Nuflashを閉じず、リーダーの電源を切らないでください。キャンセルは書き込みブロックの間で有効になります。",
+    backup_secrets_warning: "完全バックアップにはデバイスの秘密情報（Wi-Fi/NVSとMAC）が含まれます。非公開で保管してください。",
+    copy_diagnostics: "診断情報をコピー",
+    interrupted_session_notice: "前回のセッションが完了していません。リーダーをダウンロードモードのままにし、検証済みバックアップを復元するか再フラッシュしてください。",
+    coverage_untouched_note: "イメージ末尾より後のバイトは以前のフラッシュ内容を保持します。",
 };
 const EXTRA_KO: ExtraUiStrings = ExtraUiStrings {
     col_segment: "세그먼트",
@@ -3426,6 +3676,13 @@ const EXTRA_KO: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "병합 0x000000 이미지",
     flash_output: "플래싱 출력",
     ready_to_confirm: "확인 준비 완료",
+    action_restore_backup: "백업 복원",
+    restore_warning: "복원은 전체 플래시를 백업으로 덮어씁니다. 쓰는 동안 케이블을 뽑거나 Nuflash를 닫지 마세요.",
+    do_not_unplug_writing: "쓰는 중 — 케이블을 뽑지 말고, Nuflash를 닫지 말고, 리더 전원을 끄지 마세요. 취소는 쓰기 블록 사이에서 적용됩니다.",
+    backup_secrets_warning: "전체 백업에는 기기 비밀(Wi-Fi/NVS 및 MAC)이 들어 있습니다. 비공개로 보관하세요.",
+    copy_diagnostics: "진단 정보 복사",
+    interrupted_session_notice: "이전 세션이 완료되지 않았습니다. 리더를 다운로드 모드로 유지하고 검증된 백업을 복원하거나 다시 플래시하세요.",
+    coverage_untouched_note: "이미지 끝 이후의 바이트는 이전 플래시 내용을 유지합니다.",
 };
 const EXTRA_SV: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -3461,6 +3718,13 @@ const EXTRA_SV: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Sammanslagen 0x000000-avbild",
     flash_output: "Flashutdata",
     ready_to_confirm: "Redo att bekräfta",
+    action_restore_backup: "Återställ säkerhetskopia",
+    restore_warning: "Återställning skriver över hela flashminnet med kopian. Koppla inte ur och stäng inte Nuflash under skrivning.",
+    do_not_unplug_writing: "Skriver — koppla inte ur, stäng inte Nuflash och stäng inte av läsaren. Avbryt gäller mellan skrivblock.",
+    backup_secrets_warning: "En fullständig kopia innehåller enhetens hemligheter (Wi-Fi/NVS och MAC). Förvara den privat.",
+    copy_diagnostics: "Kopiera diagnostik",
+    interrupted_session_notice: "Den förra sessionen slutfördes inte. Låt läsaren vara i nedladdningsläge och återställ den verifierade kopian eller flasha igen.",
+    coverage_untouched_note: "Byte efter bildens slut behåller tidigare flashinnehåll.",
 };
 const EXTRA_NO: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -3496,6 +3760,13 @@ const EXTRA_NO: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Sammenslått 0x000000-bilde",
     flash_output: "Flashutdata",
     ready_to_confirm: "Klar til bekreftelse",
+    action_restore_backup: "Gjenopprett sikkerhetskopi",
+    restore_warning: "Gjenoppretting overskriver hele flashminnet med kopien. Ikke koble fra eller lukk Nuflash under skriving.",
+    do_not_unplug_writing: "Skriver — ikke koble fra, ikke lukk Nuflash og ikke slå av leseren. Avbryt virker mellom skriveblokker.",
+    backup_secrets_warning: "En fullstendig kopi inneholder enhetens hemmeligheter (Wi-Fi/NVS og MAC). Oppbevar den privat.",
+    copy_diagnostics: "Kopier diagnostikk",
+    interrupted_session_notice: "Forrige økt ble ikke fullført. La leseren være i nedlastingsmodus og gjenopprett den verifiserte kopien eller flash på nytt.",
+    coverage_untouched_note: "Byte etter slutten av bildet beholder tidligere flashinnhold.",
 };
 const EXTRA_DA: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -3531,6 +3802,13 @@ const EXTRA_DA: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Sammenflettet 0x000000-billede",
     flash_output: "Flashoutput",
     ready_to_confirm: "Klar til bekræftelse",
+    action_restore_backup: "Gendan sikkerhedskopi",
+    restore_warning: "Gendannelse overskriver hele flashhukommelsen med kopien. Frakobl ikke og luk ikke Nuflash under skrivning.",
+    do_not_unplug_writing: "Skriver — frakobl ikke, luk ikke Nuflash og sluk ikke læseren. Annuller virker mellem skriveblokke.",
+    backup_secrets_warning: "En fuld kopi indeholder enhedens hemmeligheder (Wi-Fi/NVS og MAC). Opbevar den privat.",
+    copy_diagnostics: "Kopiér diagnostik",
+    interrupted_session_notice: "Den forrige session blev ikke afsluttet. Lad læseren være i downloadtilstand og gendan den verificerede kopi eller flash igen.",
+    coverage_untouched_note: "Byte efter billedets slutning beholder tidligere flashindhold.",
 };
 const EXTRA_FI: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segmentti",
@@ -3567,6 +3845,13 @@ const EXTRA_FI: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Yhdistetty 0x000000-kuva",
     flash_output: "Flashausulostulo",
     ready_to_confirm: "Valmis vahvistamaan",
+    action_restore_backup: "Palauta varmuuskopio",
+    restore_warning: "Palautus korvaa koko flash-muistin varmuuskopiolla. Älä irrota äläkä sulje Nuflashia kirjoituksen aikana.",
+    do_not_unplug_writing: "Kirjoitetaan — älä irrota, älä sulje Nuflashia äläkä sammuta lukijaa. Peruutus vaikuttaa kirjoituslohkojen välillä.",
+    backup_secrets_warning: "Täysi varmuuskopio sisältää laitteen salaisuuksia (Wi-Fi/NVS ja MAC). Säilytä yksityisesti.",
+    copy_diagnostics: "Kopioi diagnostiikka",
+    interrupted_session_notice: "Edellinen istunto ei valmistunut. Pidä lukija lataustilassa ja palauta vahvistettu varmuuskopio tai flashaa uudelleen.",
+    coverage_untouched_note: "Kuvan lopun jälkeiset tavut säilyttävät aiemman flash-sisällön.",
 };
 const EXTRA_IS: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Hluti",
@@ -3602,6 +3887,13 @@ const EXTRA_IS: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Sameinuð 0x000000 mynd",
     flash_output: "Flash úttak",
     ready_to_confirm: "Tilbúið til staðfestingar",
+    action_restore_backup: "Endurheimta öryggisafrit",
+    restore_warning: "Endurheimt skrifar yfir allt flashminnið með afritinu. Ekki taka úr sambandi eða loka Nuflash meðan skrifað er.",
+    do_not_unplug_writing: "Skrifa — ekki taka úr sambandi, ekki loka Nuflash og ekki slökkva á lesaranum. Hætta við virkar milli skrifblokka.",
+    backup_secrets_warning: "Fullt afrit inniheldur leyndarmál tækisins (Wi-Fi/NVS og MAC). Geymdu það í einkaeigu.",
+    copy_diagnostics: "Afrita greiningu",
+    interrupted_session_notice: "Fyrri lota lauk ekki. Haltu lesaranum í niðurhalsstillingu og endurheimtu staðfesta afritið eða flashaðu aftur.",
+    coverage_untouched_note: "Bæti eftir enda myndarinnar halda fyrra flashinnihaldi.",
 };
 const EXTRA_ET: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -3637,6 +3929,13 @@ const EXTRA_ET: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Ühendatud 0x000000 pilt",
     flash_output: "Kirjutamise väljund",
     ready_to_confirm: "Valmis kinnitama",
+    action_restore_backup: "Taasta varukoopia",
+    restore_warning: "Taastamine kirjutab kogu välkmälu varukoopiaga üle. Kirjutamise ajal ära ühenda lahti ega sulge Nuflashi.",
+    do_not_unplug_writing: "Kirjutamine — ära ühenda lahti, ära sulge Nuflashi ega lülita lugejat välja. Tühistamine mõjub kirjutamisplokkide vahel.",
+    backup_secrets_warning: "Täielik varukoopia sisaldab seadme saladusi (Wi-Fi/NVS ja MAC). Hoia seda privaatselt.",
+    copy_diagnostics: "Kopeeri diagnostika",
+    interrupted_session_notice: "Eelmine seanss ei lõppenud. Hoia lugeja allalaadimisrežiimis ja taasta kinnitatud varukoopia või flashi uuesti.",
+    coverage_untouched_note: "Pildi lõpu järel olevad baidid säilitavad varasema välkmälu sisu.",
 };
 const EXTRA_LV: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segments",
@@ -3673,6 +3972,13 @@ const EXTRA_LV: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Apvienots 0x000000 attēls",
     flash_output: "Rakstīšanas izvade",
     ready_to_confirm: "Gatavs apstiprināšanai",
+    action_restore_backup: "Atjaunot rezerves kopiju",
+    restore_warning: "Atjaunošana pārraksta visu zibatmiņu ar kopiju. Rakstīšanas laikā neatvieno un neaizver Nuflash.",
+    do_not_unplug_writing: "Notiek rakstīšana — neatvieno, neaizver Nuflash un neizslēdz lasītāju. Atcelšana darbojas starp rakstīšanas blokiem.",
+    backup_secrets_warning: "Pilna kopija satur ierīces noslēpumus (Wi-Fi/NVS un MAC). Glabā to privāti.",
+    copy_diagnostics: "Kopēt diagnostiku",
+    interrupted_session_notice: "Iepriekšējā sesija netika pabeigta. Paturi lasītāju lejupielādes režīmā un atjauno pārbaudīto kopiju vai zibspuldzē vēlreiz.",
+    coverage_untouched_note: "Baiti pēc attēla beigām saglabā iepriekšējo zibatmiņas saturu.",
 };
 const EXTRA_LT: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segmentas",
@@ -3708,6 +4014,13 @@ const EXTRA_LT: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Sujungtas 0x000000 atvaizdas",
     flash_output: "Įrašymo išvestis",
     ready_to_confirm: "Paruošta patvirtinti",
+    action_restore_backup: "Atkurti atsarginę kopiją",
+    restore_warning: "Atkūrimas perrašo visą „flash“ atmintį kopija. Rašymo metu neatjunk ir neuždaryk Nuflash.",
+    do_not_unplug_writing: "Rašoma — neatjunk, neuždaryk Nuflash ir neišjunk skaitytuvo. Atšaukimas veikia tarp rašymo blokų.",
+    backup_secrets_warning: "Pilnoje kopijoje yra įrenginio paslapčių (Wi-Fi/NVS ir MAC). Laikyk ją privačiai.",
+    copy_diagnostics: "Kopijuoti diagnostiką",
+    interrupted_session_notice: "Ankstesnė sesija nebaigta. Palik skaitytuvą atsisiuntimo režimu ir atkurk patikrintą kopiją arba įrašyk iš naujo.",
+    coverage_untouched_note: "Baitai po vaizdo pabaigos išlaiko ankstesnį „flash“ turinį.",
 };
 const EXTRA_CA: ExtraUiStrings = ExtraUiStrings {
     col_segment: "Segment",
@@ -3744,6 +4057,13 @@ const EXTRA_CA: ExtraUiStrings = ExtraUiStrings {
     source_spec_merged: "Imatge fusionada 0x000000",
     flash_output: "Sortida del flasheig",
     ready_to_confirm: "A punt per confirmar",
+    action_restore_backup: "Restaura la còpia",
+    restore_warning: "La restauració sobreescriu tota la flash amb la còpia. No desconnectis ni tanquis Nuflash mentre escriu.",
+    do_not_unplug_writing: "Escrivint — no desconnectis, no tanquis Nuflash ni apaguis el lector. Cancel·lar actua entre blocs d'escriptura.",
+    backup_secrets_warning: "Una còpia completa conté secrets del dispositiu (Wi-Fi/NVS i MAC). Guarda-la en privat.",
+    copy_diagnostics: "Copia el diagnòstic",
+    interrupted_session_notice: "La sessió anterior no va acabar. Mantén el lector en mode de descàrrega i restaura la còpia verificada o torna a flashejar.",
+    coverage_untouched_note: "Els bytes després del final de la imatge conserven el contingut anterior.",
 };
 
 fn primary_subtag_str(code: &str) -> &str {
@@ -4119,6 +4439,41 @@ mod tests {
                     "ready_to_confirm",
                     extra.ready_to_confirm,
                     EXTRA_EN.ready_to_confirm,
+                ),
+                (
+                    "action_restore_backup",
+                    extra.action_restore_backup,
+                    EXTRA_EN.action_restore_backup,
+                ),
+                (
+                    "restore_warning",
+                    extra.restore_warning,
+                    EXTRA_EN.restore_warning,
+                ),
+                (
+                    "do_not_unplug_writing",
+                    extra.do_not_unplug_writing,
+                    EXTRA_EN.do_not_unplug_writing,
+                ),
+                (
+                    "backup_secrets_warning",
+                    extra.backup_secrets_warning,
+                    EXTRA_EN.backup_secrets_warning,
+                ),
+                (
+                    "copy_diagnostics",
+                    extra.copy_diagnostics,
+                    EXTRA_EN.copy_diagnostics,
+                ),
+                (
+                    "interrupted_session_notice",
+                    extra.interrupted_session_notice,
+                    EXTRA_EN.interrupted_session_notice,
+                ),
+                (
+                    "coverage_untouched_note",
+                    extra.coverage_untouched_note,
+                    EXTRA_EN.coverage_untouched_note,
                 ),
             ];
             for (field, actual, en) in extra_checks {

@@ -138,7 +138,7 @@ impl Default for SettingsDraft {
         Self {
             theme: ThemeMode::PaperLight,
             language_code: "en",
-            baud_rate: BaudRate::B921600,
+            baud_rate: BaudRate::B460800,
             verify_after_write: true,
         }
     }
@@ -205,8 +205,8 @@ pub(crate) fn reader_meta(id: &str) -> (&'static str, &'static str) {
 
 pub(crate) fn baud_option_label(rate: BaudRate) -> &'static str {
     match rate {
-        BaudRate::B921600 => "921600 baud (Fast USB-C)",
-        BaudRate::B460800 => "460800 baud (Balanced)",
+        BaudRate::B921600 => "921600 baud (Fast, unverified)",
+        BaudRate::B460800 => "460800 baud (Default)",
         BaudRate::B115200 => "115200 baud (Recovery)",
     }
 }
@@ -317,6 +317,18 @@ pub(crate) fn format_identity(identity: &DeviceIdentity) -> String {
     }
     if let Some(mac) = &probe.mac_address {
         out.push_str(&format!(" · MAC {mac}"));
+    }
+    match probe.security {
+        Some(state) if state.blocks_plain_flash() => {
+            out.push_str(&format!(
+                "\nSecurity: secure_boot={} flash_encryption={} secure_download={} — plain flashing refused",
+                state.secure_boot_enabled,
+                state.flash_encryption_enabled,
+                state.secure_download_mode
+            ));
+        }
+        Some(_) => out.push_str(" · security: no secure boot/encryption"),
+        None => out.push_str(" · security: unknown"),
     }
     if let Some(err) = &identity.partition_error {
         out.push_str(&format!("\n{err}"));

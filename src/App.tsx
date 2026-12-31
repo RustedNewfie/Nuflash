@@ -64,7 +64,7 @@ export default function App() {
   });
   const [defaultBaudRate, setDefaultBaudRate] = useState<BaudRate>(() => {
     const saved = Number(safeStorageGet(STORAGE_BAUD));
-    return saved === 115200 || saved === 460800 || saved === 921600 ? saved : 921600;
+    return saved === 115200 || saved === 460800 || saved === 921600 ? saved : 460800;
   });
   const [defaultVerify, setDefaultVerify] = useState<boolean>(() => {
     return safeStorageGet(STORAGE_VERIFY) !== 'false';

@@ -26,7 +26,7 @@
 
 use super::{
     identify_device_with_transport_cancellable, DeviceIdentity, EspError, FlashTransport,
-    ProbeInfo, TempFileGuard,
+    ProbeInfo, SecurityState, TempFileGuard,
 };
 use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
 use espflash::flasher::Flasher;
@@ -110,6 +110,23 @@ fn usb_port_info(port: &str) -> UsbPortInfo {
     }
 }
 
+/// Session mode: read-only transports refuse writes by
+/// construction, not by convention (NL2-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TransportMode {
+    ReadOnly,
+    ReadWrite,
+}
+
+/// Explicit session state: `connect` may only run from
+/// `Disconnected`; baud fallback / read retry go through
+/// `disconnect`/`reconnect` first (NL2-07).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SessionState {
+    Disconnected,
+    Connected,
+}
+
 /// Live transport. Holds the connected `Flasher` between `connect` and
 /// the flash/read operations; dropping it closes the serial port.
 #[derive(Debug)]
@@ -117,6 +134,10 @@ pub struct EspflashTransport {
     flasher: Option<Flasher>,
     probe: Option<ProbeInfo>,
     reset_after: ResetAfterOperation,
+    mode: TransportMode,
+    state: SessionState,
+    last_connect: Option<(String, BaudRate, Duration)>,
+    read_temp: Option<(PathBuf, TempFileGuard)>,
 }
 
 impl Default for EspflashTransport {
@@ -132,16 +153,26 @@ impl EspflashTransport {
             flasher: None,
             probe: None,
             reset_after: ResetAfterOperation::HardReset,
+            mode: TransportMode::ReadWrite,
+            state: SessionState::Disconnected,
+            last_connect: None,
+            read_temp: None,
         }
     }
 
     /// Transport configured for read-only identification and backup sessions
-    /// (`ResetAfterOperation::NoReset`, so probing/backing up never resets the board).
+    /// (`ResetAfterOperation::NoReset`, so probing/backing up never resets the
+    /// board; `write_segment`/`erase_full`/`repair_partitions`/`hard_reset`
+    /// refuse with a guardrail error even if a probe is cached).
     pub fn new_readonly() -> Self {
         Self {
             flasher: None,
             probe: None,
             reset_after: ResetAfterOperation::NoReset,
+            mode: TransportMode::ReadOnly,
+            state: SessionState::Disconnected,
+            last_connect: None,
+            read_temp: None,
         }
     }
 
@@ -151,11 +182,22 @@ impl EspflashTransport {
             .ok_or_else(|| EspError::Transport("not connected: call connect first".to_string()))
     }
 
+    fn refuse_if_readonly(&self, operation: &str) -> Result<(), EspError> {
+        if self.mode == TransportMode::ReadOnly {
+            return Err(EspError::Guardrail(format!(
+                "{operation} refused: this is a read-only transport session \
+                 (identify/backup never write or reset the reader)"
+            )));
+        }
+        Ok(())
+    }
+
     fn validate_write_preconditions(
         &self,
         segment: &FlashSegment,
         data: &[u8],
     ) -> Result<(), EspError> {
+        self.refuse_if_readonly("write_segment")?;
         if self.probe.is_none() {
             return Err(EspError::Guardrail(
                 "device not identified in this session; connect and probe before writing"
@@ -172,10 +214,55 @@ impl EspflashTransport {
         }
         Ok(())
     }
+
+    /// Query security state (NL2-09). Failure to answer is reported
+    /// as unknown (`None`) rather than failing identify: chip
+    /// families differ in security-info support, and the executor
+    /// logs the unknown instead of blocking recovery.
+    fn query_security(flasher: &mut Flasher) -> Option<SecurityState> {
+        let secure_download_mode = flasher.secure_download_mode();
+        match flasher.security_info() {
+            Ok(info) => Some(SecurityState {
+                secure_boot_enabled: info.flags & (1 << 0) != 0,
+                flash_encryption_enabled: !info.flash_crypt_cnt.count_ones().is_multiple_of(2),
+                secure_download_mode: secure_download_mode || info.flags & (1 << 2) != 0,
+            }),
+            Err(err) => {
+                log::warn!("security_info query failed ({err}); security state unknown");
+                if secure_download_mode {
+                    Some(SecurityState {
+                        secure_boot_enabled: false,
+                        flash_encryption_enabled: false,
+                        secure_download_mode: true,
+                    })
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
+    fn probe_from_flasher(flasher: &mut Flasher) -> Result<ProbeInfo, EspError> {
+        let info = flasher.device_info().map_err(map_espflash_error)?;
+        let security = Self::query_security(flasher);
+        Ok(ProbeInfo {
+            chip: map_chip(info.chip)?,
+            flash_size_bytes: info.flash_size.size(),
+            jedec_id: 0,
+            mac_address: info.mac_address,
+            chip_revision: info.revision,
+            security,
+        })
+    }
 }
 
 impl FlashTransport for EspflashTransport {
     fn connect(&mut self, port: &str, baud: BaudRate, timeout: Duration) -> Result<(), EspError> {
+        if self.state == SessionState::Connected {
+            return Err(EspError::Guardrail(
+                "already connected; disconnect before reconnecting".to_string(),
+            ));
+        }
         let serial = serialport::new(port, 115_200)
             .flow_control(FlowControl::None)
             .timeout(timeout)
@@ -199,44 +286,74 @@ impl FlashTransport for EspflashTransport {
         // identical segments are rewritten, never silently skipped.
         // Both flags affect writes only, so read-only flows are
         // unchanged.
+        // Note: Flasher::connect applies espflash's own internal
+        // per-command timeouts (3 s sync default) regardless of the
+        // serial timeout above (NL2-06, documented in USER_GUIDE).
         let mut flasher =
             Flasher::connect(connection, true, true, false, None, Some(baud.as_u32()))
                 .map_err(map_espflash_error)?;
-        let info = flasher.device_info().map_err(map_espflash_error)?;
-        let probe = ProbeInfo {
-            chip: map_chip(info.chip)?,
-            flash_size_bytes: info.flash_size.size(),
-            jedec_id: 0,
-            mac_address: info.mac_address,
-            chip_revision: info.revision,
-        };
+        let probe = Self::probe_from_flasher(&mut flasher)?;
         self.probe = Some(probe);
         self.flasher = Some(flasher);
+        self.state = SessionState::Connected;
+        self.last_connect = Some((port.to_string(), baud, timeout));
         Ok(())
     }
 
+    fn disconnect(&mut self) {
+        self.flasher = None;
+        self.probe = None;
+        self.state = SessionState::Disconnected;
+    }
+
+    fn reconnect(&mut self) -> Result<(), EspError> {
+        let Some((port, baud, timeout)) = self.last_connect.clone() else {
+            return Err(EspError::Transport(
+                "cannot reconnect: never connected".to_string(),
+            ));
+        };
+        let previous = self.probe.clone();
+        self.disconnect();
+        self.connect(&port, baud, timeout)?;
+        if let (Some(prev), Some(now)) = (previous, self.probe.clone()) {
+            if prev.chip != now.chip
+                || prev.flash_size_bytes != now.flash_size_bytes
+                || (prev.mac_address.is_some()
+                    && now.mac_address.is_some()
+                    && prev.mac_address != now.mac_address)
+            {
+                self.disconnect();
+                return Err(EspError::Guardrail(
+                    "device identity changed across reconnect; refusing to continue".to_string(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn is_readonly(&self) -> bool {
+        self.mode == TransportMode::ReadOnly
+    }
+
     fn probe(&mut self) -> Result<ProbeInfo, EspError> {
-        if let Some(probe) = &self.probe {
-            return Ok(probe.clone());
+        if self.state == SessionState::Connected {
+            if let Some(probe) = &self.probe {
+                return Ok(probe.clone());
+            }
         }
         let flasher = self.flasher_mut()?;
-        let info = flasher.device_info().map_err(map_espflash_error)?;
-        let probe = ProbeInfo {
-            chip: map_chip(info.chip)?,
-            flash_size_bytes: info.flash_size.size(),
-            jedec_id: 0,
-            mac_address: info.mac_address,
-            chip_revision: info.revision,
-        };
+        let probe = Self::probe_from_flasher(flasher)?;
         self.probe = Some(probe.clone());
         Ok(probe)
     }
 
     fn erase_full(&mut self) -> Result<(), EspError> {
+        self.refuse_if_readonly("erase_full")?;
         Err(EspError::Guardrail(ERASE_REFUSED_MESSAGE.to_string()))
     }
 
     fn repair_partitions(&mut self) -> Result<(), EspError> {
+        self.refuse_if_readonly("repair_partitions")?;
         Err(EspError::Guardrail(REPAIR_REFUSED_MESSAGE.to_string()))
     }
 
@@ -277,7 +394,19 @@ impl FlashTransport for EspflashTransport {
         // the bytes to the chunked backup pipeline (which hashes
         // SHA-256 and writes atomically). Chunked callers pass 64 KiB
         // regions, so this never buffers a full dump.
-        let (tmp, _tmp_guard) = create_private_read_temp_file(offset)?;
+        // One private temp file reused for every chunk read in the
+        // session (espflash truncates it per read_flash call), so a
+        // 16 MiB backup no longer creates hundreds of temp files
+        // (NL2-11). Unix mode is 0o600 from creation; on Windows the
+        // file inherits the temp directory ACL (documented residual).
+        if self.read_temp.is_none() {
+            self.read_temp = Some(create_private_read_temp_file(offset)?);
+        }
+        let tmp = self
+            .read_temp
+            .as_ref()
+            .map(|(path, _)| path.clone())
+            .expect("read temp just created");
         self.flasher_mut()?
             .read_flash(
                 offset,
@@ -298,8 +427,11 @@ impl FlashTransport for EspflashTransport {
     }
 
     fn hard_reset(&mut self) -> Result<(), EspError> {
+        self.refuse_if_readonly("hard_reset")?;
         if self.reset_after == ResetAfterOperation::NoReset {
-            return Ok(());
+            return Err(EspError::Guardrail(
+                "hard_reset refused: transport configured with NoReset".to_string(),
+            ));
         }
         let flasher = self.flasher_mut()?;
         let chip = flasher.chip();
@@ -436,7 +568,31 @@ mod tests {
 
         let mut ro = EspflashTransport::new_readonly();
         assert_eq!(ro.reset_after, ResetAfterOperation::NoReset);
-        assert!(ro.hard_reset().is_ok());
+        assert!(ro.is_readonly());
+        // NL2-07: read-only refuses write/reset even with a cached probe.
+        ro.probe = Some(ProbeInfo {
+            chip: ChipFamily::Esp32C3,
+            flash_size_bytes: 16 * 1024 * 1024,
+            jedec_id: 0,
+            mac_address: None,
+            chip_revision: None,
+            security: Some(SecurityState::default()),
+        });
+        ro.state = SessionState::Connected;
+        assert!(matches!(
+            ro.write_segment(&segment, &[0xE9]),
+            Err(EspError::Guardrail(_))
+        ));
+        assert!(matches!(ro.hard_reset(), Err(EspError::Guardrail(_))));
+        assert!(matches!(ro.erase_full(), Err(EspError::Guardrail(_))));
+        // Double-connect is refused while connected.
+        assert!(matches!(
+            ro.connect("/dev/ttyACM0", BaudRate::B115200, Duration::from_secs(5)),
+            Err(EspError::Guardrail(_))
+        ));
+        ro.disconnect();
+        assert_eq!(ro.state, SessionState::Disconnected);
+        assert!(ro.probe.is_none());
     }
 
     #[test]

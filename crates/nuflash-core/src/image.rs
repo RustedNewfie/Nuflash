@@ -48,6 +48,21 @@ pub struct EspImageHeader {
 }
 
 impl EspImageHeader {
+    /// Flash capacity encoded in the header size nibble
+    /// (0=1 MiB, 1=2 MiB, 2=4 MiB, 3=8 MiB, 4=16 MiB, 5=32 MiB, 6=64 MiB).
+    pub fn flash_size_bytes(&self) -> Option<u32> {
+        match self.flash_size_freq >> 4 {
+            0 => Some(1024 * 1024),
+            1 => Some(2 * 1024 * 1024),
+            2 => Some(4 * 1024 * 1024),
+            3 => Some(8 * 1024 * 1024),
+            4 => Some(16 * 1024 * 1024),
+            5 => Some(32 * 1024 * 1024),
+            6 => Some(64 * 1024 * 1024),
+            _ => None,
+        }
+    }
+
     /// Returns the detected `ChipFamily` if `chip_id` maps to a supported MCU.
     pub fn detected_chip(&self) -> Option<ChipFamily> {
         match self.chip_id {
@@ -134,6 +149,41 @@ pub enum ImageParseError {
     },
     #[error("Duplicate partition label '{label}' in partition table")]
     DuplicatePartitionLabel { label: String },
+    #[error("Incomplete merged image: {reason}")]
+    IncompleteMergedImage { reason: String },
+    #[error("Image header flash size {header_bytes} B does not match device flash size {expected_bytes} B")]
+    FlashSizeMismatch {
+        header_bytes: u32,
+        expected_bytes: u32,
+    },
+}
+
+/// Coverage summary for a complete merged image (NL2-02): how much of
+/// the device flash the image overwrites and how much old content
+/// beyond the image end stays untouched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergedImageInfo {
+    pub header: EspImageHeader,
+    pub image_len_bytes: usize,
+    pub flash_size_bytes: u32,
+    pub app_partition_count: usize,
+    pub partitions: Vec<PartitionEntry>,
+}
+
+impl MergedImageInfo {
+    /// Bytes beyond the image end that keep their previous flash content.
+    pub fn untouched_tail_bytes(&self) -> u64 {
+        u64::from(self.flash_size_bytes).saturating_sub(self.image_len_bytes as u64)
+    }
+
+    /// Whole-percent flash coverage of the image (0..=100).
+    pub fn coverage_percent(&self) -> u32 {
+        if self.flash_size_bytes == 0 {
+            return 0;
+        }
+        ((self.image_len_bytes as u64).saturating_mul(100) / u64::from(self.flash_size_bytes))
+            as u32
+    }
 }
 
 /// Parse an ESP-IDF image header from the leading bytes of a bootloader or app binary.
@@ -374,82 +424,164 @@ fn verify_embedded_otadata(data: &[u8]) -> Result<(), ImageParseError> {
     validate_otadata_sectors(data)
 }
 
-/// Verify a merged/full ESP32 flash image flashed at `0x0000`.
+/// Verify a merged/full ESP32 flash image flashed at `0x0000` and
+/// return its coverage summary.
 ///
-/// Unlike standalone images, merged binaries legitimately contain a partition table at `0x8000`,
-/// optional `otadata` at `0xE000`, and application images at app partition offsets after the
-/// bootloader body. This validates the bootloader chip/checksum/SHA-256 in a single pass,
-/// ensures the bootloader body does not collide with `0x8000`, rejects truncated non-erased
-/// partition tables, validates embedded `otadata` CRCs when present, and validates embedded app
-/// image chip IDs, checksums, SHA-256 footers, and partition slot bounds.
+/// A merged image must be *complete* (NL2-02): a valid bootloader that
+/// ends before `0x8000` with an erased gap, a non-erased partition
+/// table at `0x8000`, at least one app partition, and a valid app
+/// image (chip, checksum, SHA-256 footer, header flash size) inside
+/// at least one app slot; other app slots may be erased (`0xFF`) but
+/// must not contain garbage. Embedded `otadata` is CRC-checked when
+/// the image covers it. Bootloader-only files, erased partition
+/// tables, tables without app partitions, and missing/truncated app
+/// images are refused: flashing them would leave a hybrid of new
+/// prefix + old tail. Bytes beyond the image end keep their previous
+/// flash content; see [`MergedImageInfo::untouched_tail_bytes`].
+/// There is deliberately no partial-image mode in the UI path.
+pub fn verify_merged_flash_image_info(
+    bytes: &[u8],
+    expected_chip: ChipFamily,
+    flash_size_bytes: u32,
+) -> Result<MergedImageInfo, ImageParseError> {
+    let incomplete = |reason: &str| ImageParseError::IncompleteMergedImage {
+        reason: reason.to_string(),
+    };
+    if bytes.len() > flash_size_bytes as usize {
+        return Err(incomplete("image is larger than the device flash"));
+    }
+    let (header, content_end) = verify_esp_image_body(bytes)?;
+    check_chip_id(&header, expected_chip)?;
+    check_header_flash_size(&header, flash_size_bytes)?;
+
+    let pt_start = DEFAULT_PARTITION_TABLE_OFFSET as usize;
+    if content_end > pt_start {
+        return Err(ImageParseError::TrailingBytes { offset: pt_start });
+    }
+    if bytes.len() <= pt_start {
+        return Err(incomplete(
+            "bootloader-only image: no partition table at 0x8000",
+        ));
+    }
+    if let Some(rel) = bytes[content_end..pt_start].iter().position(|&b| b != 0xFF) {
+        return Err(ImageParseError::TrailingBytes {
+            offset: content_end + rel,
+        });
+    }
+    let pt_max_end = pt_start + ESP_PARTITION_TABLE_SIZE;
+    let raw_pt_end = bytes.len().min(pt_max_end);
+    let raw_pt_slice = &bytes[pt_start..raw_pt_end];
+    if raw_pt_slice.iter().all(|&b| b == 0xFF) {
+        return Err(incomplete("partition table at 0x8000 is erased (all 0xFF)"));
+    }
+    if raw_pt_slice.len() < ESP_PARTITION_ENTRY_LEN {
+        return Err(ImageParseError::PartitionTableTooShort {
+            actual: raw_pt_slice.len(),
+            min: ESP_PARTITION_ENTRY_LEN,
+        });
+    }
+    if raw_pt_slice.len() < ESP_PARTITION_TABLE_SIZE
+        && !raw_pt_slice.len().is_multiple_of(ESP_PARTITION_ENTRY_LEN)
+    {
+        return Err(ImageParseError::MisalignedPartitionTable {
+            len: raw_pt_slice.len(),
+            entry_len: ESP_PARTITION_ENTRY_LEN,
+        });
+    }
+    let entries = parse_partition_entries_for_flash(raw_pt_slice, flash_size_bytes)?;
+    let app_entries: Vec<&PartitionEntry> = entries
+        .iter()
+        .filter(|e| e.part_type == ESP_PARTITION_TYPE_APP)
+        .collect();
+    if app_entries.is_empty() {
+        return Err(incomplete("partition table declares no app partition"));
+    }
+    let mut valid_apps = 0usize;
+    for entry in &entries {
+        let start = entry.offset as usize;
+        let size = entry.size as usize;
+        if entry.part_type == ESP_PARTITION_TYPE_APP {
+            let slot = bytes.get(start..start.saturating_add(size).min(bytes.len()));
+            match slot {
+                None => {}
+                Some(slot) if slot.iter().all(|&b| b == 0xFF) => {}
+                Some(slot) => {
+                    if slot.first() != Some(&ESP_IMAGE_MAGIC) {
+                        return Err(incomplete(
+                            "app partition contains data that is not an ESP-IDF app image",
+                        ));
+                    }
+                    let (app_hdr, app_content_end) = verify_esp_image_body(slot)?;
+                    check_chip_id(&app_hdr, expected_chip)?;
+                    check_header_flash_size(&app_hdr, flash_size_bytes)?;
+                    if app_content_end > size {
+                        return Err(ImageParseError::PartitionOverflow {
+                            label: entry.label.clone(),
+                            offset: entry.offset,
+                            size: entry.size,
+                        });
+                    }
+                    // Bytes after the app image inside its slot must be
+                    // erased, not leftover hybrid content.
+                    if let Some(rel) = slot[app_content_end..].iter().position(|&b| b != 0xFF) {
+                        return Err(ImageParseError::TrailingBytes {
+                            offset: start + app_content_end + rel,
+                        });
+                    }
+                    valid_apps += 1;
+                }
+            }
+        } else if entry.part_type == 0x01 && entry.subtype == 0x00 && size == 0x2000 {
+            // ESP-IDF data/ota partition (two 4 KB sectors).
+            if let Some(ota_end) = start.checked_add(size) {
+                if ota_end <= bytes.len() {
+                    verify_embedded_otadata(&bytes[start..ota_end])?;
+                }
+            }
+        }
+    }
+    if valid_apps == 0 {
+        return Err(incomplete(
+            "no valid app image in any app partition (missing or truncated app)",
+        ));
+    }
+    Ok(MergedImageInfo {
+        header,
+        image_len_bytes: bytes.len(),
+        flash_size_bytes,
+        app_partition_count: app_entries.len(),
+        partitions: entries,
+    })
+}
+
+/// Verify a complete merged/full ESP32 flash image flashed at
+/// `0x0000`; see [`verify_merged_flash_image_info`] for the
+/// completeness rules.
 pub fn verify_merged_flash_image(
     bytes: &[u8],
     expected_chip: ChipFamily,
     flash_size_bytes: u32,
 ) -> Result<EspImageHeader, ImageParseError> {
-    let (header, content_end) = verify_esp_image_body(bytes)?;
-    check_chip_id(&header, expected_chip)?;
+    verify_merged_flash_image_info(bytes, expected_chip, flash_size_bytes).map(|info| info.header)
+}
 
-    let pt_start = DEFAULT_PARTITION_TABLE_OFFSET as usize;
-    if bytes.len() > pt_start {
-        if content_end > pt_start {
-            return Err(ImageParseError::TrailingBytes { offset: pt_start });
-        }
-        let pt_max_end = pt_start.checked_add(ESP_PARTITION_TABLE_SIZE).ok_or(
-            ImageParseError::PartitionTableTooShort {
-                actual: bytes.len().saturating_sub(pt_start),
-                min: ESP_PARTITION_ENTRY_LEN,
-            },
-        )?;
-        let raw_pt_end = bytes.len().min(pt_max_end);
-        let raw_pt_slice = &bytes[pt_start..raw_pt_end];
-        if raw_pt_slice.iter().any(|&b| b != 0xFF) {
-            if raw_pt_slice.len() < ESP_PARTITION_ENTRY_LEN {
-                return Err(ImageParseError::PartitionTableTooShort {
-                    actual: raw_pt_slice.len(),
-                    min: ESP_PARTITION_ENTRY_LEN,
-                });
-            }
-            if raw_pt_slice.len() < ESP_PARTITION_TABLE_SIZE
-                && !raw_pt_slice.len().is_multiple_of(ESP_PARTITION_ENTRY_LEN)
-            {
-                return Err(ImageParseError::MisalignedPartitionTable {
-                    len: raw_pt_slice.len(),
-                    entry_len: ESP_PARTITION_ENTRY_LEN,
-                });
-            }
-            let entries = parse_partition_entries_for_flash(raw_pt_slice, flash_size_bytes)?;
-            for entry in entries {
-                let start = entry.offset as usize;
-                let size = entry.size as usize;
-                if entry.part_type == ESP_PARTITION_TYPE_APP {
-                    if let Some(hdr_end) = start.checked_add(ESP_IMAGE_HEADER_LEN) {
-                        if hdr_end <= bytes.len() && bytes[start] == ESP_IMAGE_MAGIC {
-                            let (app_hdr, app_content_end) =
-                                verify_esp_image_body(&bytes[start..])?;
-                            check_chip_id(&app_hdr, expected_chip)?;
-                            if app_content_end > size {
-                                return Err(ImageParseError::PartitionOverflow {
-                                    label: entry.label,
-                                    offset: entry.offset,
-                                    size: entry.size,
-                                });
-                            }
-                        }
-                    }
-                } else if entry.part_type == 0x01 && entry.subtype == 0x00 && size == 0x2000 {
-                    // ESP-IDF data/ota partition (two 4 KB sectors).
-                    if let Some(ota_end) = start.checked_add(size) {
-                        if ota_end <= bytes.len() {
-                            verify_embedded_otadata(&bytes[start..ota_end])?;
-                        }
-                    }
-                }
-            }
-        }
+/// Cross-check the header flash-size code against the probed/planned
+/// flash capacity (NL2-09). A bootloader built for a smaller flash
+/// would misreport capacity to the app even if it fits.
+pub fn check_header_flash_size(
+    header: &EspImageHeader,
+    flash_size_bytes: u32,
+) -> Result<(), ImageParseError> {
+    match header.flash_size_bytes() {
+        Some(header_bytes) if header_bytes == flash_size_bytes => Ok(()),
+        Some(header_bytes) => Err(ImageParseError::FlashSizeMismatch {
+            header_bytes,
+            expected_bytes: flash_size_bytes,
+        }),
+        None => Err(ImageParseError::InvalidFlashSizeFreq {
+            actual: header.flash_size_freq,
+        }),
     }
-
-    Ok(header)
 }
 
 /// Verify that an ESP-IDF image binary's embedded chip ID matches `expected_chip`.
@@ -1214,5 +1346,72 @@ mod tests {
             validate_otadata_sectors(&trailing),
             Err(ImageParseError::TrailingBytes { offset: 40 })
         );
+    }
+    #[test]
+    fn merged_image_must_be_complete_nl2_02() {
+        let flash = 16 * 1024 * 1024;
+        let boot = make_valid_image_with_chip(5);
+        let pt_start = DEFAULT_PARTITION_TABLE_OFFSET as usize;
+
+        // Bootloader-only file (< 0x8000) is refused.
+        assert!(matches!(
+            verify_merged_flash_image(&boot, ChipFamily::Esp32C3, flash),
+            Err(ImageParseError::IncompleteMergedImage { .. })
+        ));
+
+        // Erased partition table is refused.
+        let mut erased_pt = vec![0xFFu8; 0x20000];
+        erased_pt[..boot.len()].copy_from_slice(&boot);
+        assert!(matches!(
+            verify_merged_flash_image(&erased_pt, ChipFamily::Esp32C3, flash),
+            Err(ImageParseError::IncompleteMergedImage { .. })
+        ));
+
+        // Table with no app partition is refused.
+        let mut no_app = vec![0xFFu8; 0x20000];
+        no_app[..boot.len()].copy_from_slice(&boot);
+        no_app[pt_start..pt_start + 32]
+            .copy_from_slice(&make_partition_entry(0x01, 0x02, 0x9000, 0x5000, "nvs"));
+        assert!(matches!(
+            verify_merged_flash_image(&no_app, ChipFamily::Esp32C3, flash),
+            Err(ImageParseError::IncompleteMergedImage { .. })
+        ));
+
+        // Valid table but missing (erased) app image is refused.
+        let mut missing_app = vec![0xFFu8; 0x20000];
+        missing_app[..boot.len()].copy_from_slice(&boot);
+        let table = make_valid_partition_table();
+        missing_app[pt_start..pt_start + table.len()].copy_from_slice(&table);
+        assert!(matches!(
+            verify_merged_flash_image(&missing_app, ChipFamily::Esp32C3, flash),
+            Err(ImageParseError::IncompleteMergedImage { .. })
+        ));
+
+        // Garbage (non-magic, non-erased) app slot is refused.
+        let mut garbage_app = missing_app.clone();
+        garbage_app[0x10000] = 0x42;
+        assert!(matches!(
+            verify_merged_flash_image(&garbage_app, ChipFamily::Esp32C3, flash),
+            Err(ImageParseError::IncompleteMergedImage { .. })
+        ));
+
+        // Complete image reports coverage / untouched tail.
+        let mut complete = missing_app;
+        let app = make_valid_image_with_chip(5);
+        complete[0x10000..0x10000 + app.len()].copy_from_slice(&app);
+        let info = verify_merged_flash_image_info(&complete, ChipFamily::Esp32C3, flash).unwrap();
+        assert_eq!(info.app_partition_count, 1);
+        assert_eq!(info.image_len_bytes, 0x20000);
+        assert_eq!(info.untouched_tail_bytes(), u64::from(flash) - 0x20000);
+        assert_eq!(info.coverage_percent(), 0);
+
+        // Header flash-size code (16 MiB in fixtures) vs 4 MiB device.
+        assert!(matches!(
+            verify_merged_flash_image(&complete, ChipFamily::Esp32C3, 4 * 1024 * 1024),
+            Err(ImageParseError::FlashSizeMismatch {
+                header_bytes: 0x100_0000,
+                expected_bytes: 0x40_0000
+            })
+        ));
     }
 }
