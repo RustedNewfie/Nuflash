@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.0.3-beta] - Unreleased
 
+### Added
+- **Homebrew install for macOS (recommended):** README and USER_GUIDE now lead the macOS install instructions with `brew install --cask rustednewfie/tap/nuflash` from the author's own tap. The cask installs **Nuflash.app** into **Applications** with no Gatekeeper prompt; because builds are ad-hoc signed and not notarized, the docs disclose that the cask strips the macOS quarantine flag (`com.apple.quarantine`) and that Homebrew verifies the download against the cask's pinned SHA-256. The DMG download remains documented as the alternative, with the **Open Anyway** (macOS 15+) / Control-click → Open first-launch steps.
+
 ### Fixed
 - **Flash tab fit, Repair cleanup, Settings flags & translations (2026-12-30):** compacted the Flash tab in native + Web Preview (tighter card padding/spacing, 1180×800 default native window) so it fits the window without scrolling at the default size; removed the **Upstream Flashing Specification Sources** section from Debug & Repair in both UIs (with `SPEC_REFERENCES`/`labelUpstreamSpecs` data); Settings language picker now shows painted flags natively (`crates/nuflash-app/src/flags.rs`, Nuframe parity) and flag emoji in the Web Preview; previously hardcoded English Settings/Flash strings (language hint, appearance/flashing sections, Apply/Save/Reset/Close, Backup First, local .bin, boot mode/source spec, Flash Output, ready state) are now translated in all 44 locales in Rust (`ExtraUiStrings`) and Web Preview, fixing mixed Polish/English Settings. New translations have no native review yet.
 

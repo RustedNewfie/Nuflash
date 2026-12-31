@@ -54,7 +54,15 @@ Latest published prerelease: [**v0.0.2-beta**](https://github.com/RustedNewfie/N
 
 ### macOS
 
-Open the `.dmg` and drag **Nuflash.app** to **Applications**. Builds are ad-hoc signed and **not notarized**, so Gatekeeper blocks the first launch: on macOS 15+, open **System Settings → Privacy & Security**, scroll to the message about `Nuflash.app` being blocked, click **Open Anyway** and confirm. On older macOS, **Control-click** (right-click) `Nuflash.app` in Finder, choose **Open**, and confirm. If the app only bounces in the Dock without any dialog, clear the quarantine flag in Terminal: `xattr -dr com.apple.quarantine /Applications/Nuflash.app`.
+**Recommended — Homebrew:**
+
+```bash
+brew install --cask rustednewfie/tap/nuflash
+```
+
+This installs **Nuflash.app** into **Applications** and launches without a Gatekeeper prompt. Builds are ad-hoc signed and **not notarized**; the cask strips the macOS quarantine flag (`com.apple.quarantine`) from the installed app, which is why no **Open Anyway** step is needed. Only install from this tap if you trust this repository's releases — Homebrew verifies the download against the cask's pinned SHA-256 checksum.
+
+**Alternative — DMG:** open the `.dmg` from the table above and drag **Nuflash.app** to **Applications**. Because the build is ad-hoc signed and **not notarized**, Gatekeeper blocks the first launch: on macOS 15+, open **System Settings → Privacy & Security**, scroll to the message about `Nuflash.app` being blocked, click **Open Anyway** and confirm. On older macOS, **Control-click** (right-click) `Nuflash.app` in Finder, choose **Open**, and confirm. If the app only bounces in the Dock without any dialog, clear the quarantine flag in Terminal: `xattr -dr com.apple.quarantine /Applications/Nuflash.app`.
 
 ### Windows
 
