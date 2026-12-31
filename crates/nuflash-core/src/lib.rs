@@ -279,10 +279,7 @@ pub fn validate_segment_filename(filename: &str) -> bool {
                     | '\u{2066}'..='\u{2069}'
                     | '\u{FEFF}'
             )
-            || matches!(
-                c,
-                '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*'
-            )
+            || matches!(c, '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*')
     }) {
         return false;
     }

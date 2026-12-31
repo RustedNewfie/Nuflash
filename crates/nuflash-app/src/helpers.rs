@@ -49,7 +49,10 @@ impl BackupScope {
     }
 }
 
-pub(crate) fn flash_plan_options_for_run(accepted_risk: bool, verify_only: bool) -> FlashPlanOptions {
+pub(crate) fn flash_plan_options_for_run(
+    accepted_risk: bool,
+    verify_only: bool,
+) -> FlashPlanOptions {
     FlashPlanOptions {
         erase_before_write: false,
         verify_after_write: true,

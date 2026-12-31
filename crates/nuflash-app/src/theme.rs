@@ -96,7 +96,11 @@ impl AppIcons {
             ),
             x: load_icon_texture(ctx, "x", include_bytes!("../../../assets/icons/x.png")),
             sun: load_icon_texture(ctx, "sun", include_bytes!("../../../assets/icons/sun.png")),
-            moon: load_icon_texture(ctx, "moon", include_bytes!("../../../assets/icons/moon.png")),
+            moon: load_icon_texture(
+                ctx,
+                "moon",
+                include_bytes!("../../../assets/icons/moon.png"),
+            ),
         }
     }
 }

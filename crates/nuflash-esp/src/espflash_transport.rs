@@ -36,8 +36,8 @@ use serialport::{available_ports, FlowControl, SerialPortType, UsbPortInfo};
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 static READ_TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -151,7 +151,11 @@ impl EspflashTransport {
             .ok_or_else(|| EspError::Transport("not connected: call connect first".to_string()))
     }
 
-    fn validate_write_preconditions(&self, segment: &FlashSegment, data: &[u8]) -> Result<(), EspError> {
+    fn validate_write_preconditions(
+        &self,
+        segment: &FlashSegment,
+        data: &[u8],
+    ) -> Result<(), EspError> {
         if self.probe.is_none() {
             return Err(EspError::Guardrail(
                 "device not identified in this session; connect and probe before writing"

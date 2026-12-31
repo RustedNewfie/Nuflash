@@ -30,7 +30,7 @@ A native **macOS, Windows 11/10 & Linux** desktop GUI written in Rust (`eframe`/
 - **Guarded hardware flashing (native app, merged images)** — `execute_flash_guarded` enforces, in code rather than only in the UI: device identified this session and matching the plan (chip + flash size), image integrity/chip-ID and expected SHA-256 checks, app segments fitting the partition table read from the device, and proof of a full-flash backup of that device re-hashed immediately before writing (no override). Writes go through espflash `write_bin_to_flash` with its MD5 verify on and skip-identical off; Nuflash then read-back verifies every segment byte-for-byte. Full erase and partition repair plans are refused in this phase. ESP32-S31 is enabled (ROM chip ID 32 per espflash) under the same guardrails. Not yet hardware-verified.
 - **Simulated flash flows** — the Web Preview rehearses the full flow as a labelled simulation; the state machine is exercised end-to-end against `MockTransport` in tests.
 - **44-language UI, RTL & themes** — complete 44-locale registry in the native crate and Web Preview, RTL layout for Arabic/Hebrew/Persian with LTR isolation for technical strings, sibling monochrome E-Ink Paper Light / Obsidian Dark themes (zero rounding, hairline borders, inverted selection), Bitter Pro Regular/Bold + DejaVu Sans fallback typography, Lucide icons, persisted preferences, accessible tooltips.
-- **Tests** — 76 Rust unit/corpus tests plus 16 Web Preview tests, including the shared 28-case flashing corpus (`tests/corpus/firmware_corpus.json`).
+- **Tests** — 94 Rust unit/corpus tests plus 16 Web Preview tests, including the shared 28-case flashing corpus (`tests/corpus/firmware_corpus.json`).
 
 **Pending (not working yet)**
 
@@ -127,7 +127,9 @@ cargo fmt --all -- --check
 cargo check --workspace --all-targets --locked
 cargo check -p nuflash-esp --features espflash-backend --locked
 cargo test --workspace --locked
+cargo test -p nuflash-esp --features espflash-backend --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy -p nuflash-esp --all-targets --features espflash-backend --locked -- -D warnings
 bash scripts/check-version-sync.sh
 ```
 

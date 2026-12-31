@@ -6,8 +6,8 @@ use crate::{
 };
 use chrono::Utc;
 use nuflash_core::{
-    sha256_hex, sha256_reader, BackupManifest, BaudRate, ChipFamily, StreamingSha256,
-    APP_VERSION, FLASH_SECTOR_SIZE,
+    sha256_hex, sha256_reader, BackupManifest, BaudRate, ChipFamily, StreamingSha256, APP_VERSION,
+    FLASH_SECTOR_SIZE,
 };
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Read, Write};
@@ -224,7 +224,9 @@ fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
             match fs::rename(from, to) {
                 Ok(()) => return Ok(()),
                 Err(err) if attempt < 2 && err.kind() == io::ErrorKind::PermissionDenied => {
-                    std::thread::sleep(std::time::Duration::from_millis(25 * u64::from(attempt + 1)));
+                    std::thread::sleep(std::time::Duration::from_millis(
+                        25 * u64::from(attempt + 1),
+                    ));
                 }
                 Err(err) => return Err(err),
             }
@@ -269,7 +271,10 @@ pub(crate) fn manifest_path_for(out_path: &Path) -> PathBuf {
 
 pub(crate) fn manifest_to_json(manifest: &BackupManifest) -> io::Result<String> {
     let mut json = serde_json::to_string_pretty(manifest).map_err(|err| {
-        io::Error::new(io::ErrorKind::InvalidData, format!("serialize manifest: {err}"))
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("serialize manifest: {err}"),
+        )
     })?;
     json.push('\n');
     Ok(json)

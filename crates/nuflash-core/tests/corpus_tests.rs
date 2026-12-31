@@ -189,8 +189,9 @@ fn merged_image_otadata_and_partition_bounds_integration() {
     merged[pt..pt + 32].copy_from_slice(&make_partition_entry(0x01, 0x02, 0x9000, 0x5000, "nvs"));
     merged[pt + 32..pt + 64]
         .copy_from_slice(&make_partition_entry(0x01, 0x00, 0xE000, 0x2000, "otadata"));
-    merged[pt + 64..pt + 96]
-        .copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x30_0000, "app0"));
+    merged[pt + 64..pt + 96].copy_from_slice(&make_partition_entry(
+        0x00, 0x10, 0x10000, 0x30_0000, "app0",
+    ));
 
     // Populate first otadata sector with seq=1, state=0, matching ESP ROM CRC.
     merged[0xE000..0xE004].copy_from_slice(&1u32.to_le_bytes());
@@ -233,14 +234,27 @@ fn merged_image_otadata_and_partition_bounds_integration() {
 
 #[test]
 fn guards_header_errors_and_filename_hardening_integration() {
-    assert_eq!(validate_bootloader_partition_guard(0x0000, 0x8000), Ok(()));
+    let bootloader_fits = FlashSegment {
+        label: "bootloader".to_string(),
+        offset: 0x0000,
+        size_bytes: 0x8000,
+        filename: "bootloader.bin".to_string(),
+    };
+    assert_eq!(
+        validate_bootloader_partition_guard(&bootloader_fits, DEFAULT_PARTITION_TABLE_OFFSET),
+        Ok(())
+    );
+    let bootloader_overlaps = FlashSegment {
+        size_bytes: 0x9000,
+        ..bootloader_fits
+    };
     assert!(matches!(
-        validate_bootloader_partition_guard(0x0000, 0x9000),
+        validate_bootloader_partition_guard(&bootloader_overlaps, DEFAULT_PARTITION_TABLE_OFFSET),
         Err(ValidationError::OverlappingSegments { .. })
     ));
-    assert_eq!(validate_app_slot_fit("app0", 0x10000, 4096, 0x10000, 8192), Ok(()));
+    assert_eq!(validate_app_slot_fit("app0", 4096, 8192), Ok(()));
     assert!(matches!(
-        validate_app_slot_fit("app0", 0x10000, 16384, 0x10000, 8192),
+        validate_app_slot_fit("app0", 16384, 8192),
         Err(ValidationError::OutOfBounds { .. })
     ));
 

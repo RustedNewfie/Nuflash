@@ -97,7 +97,6 @@ pub fn compute_segment_write_timeout(size_bytes: usize, baud: BaudRate) -> Durat
         .min(MAX_SCALED_WRITE_TIMEOUT)
 }
 
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FlashStage {
     Idle,
@@ -140,7 +139,6 @@ pub struct DeviceIdentity {
     pub partitions: Vec<PartitionEntry>,
     pub partition_error: Option<String>,
 }
-
 
 /// One firmware segment payload for a guarded flash, with the expected
 /// SHA-256 of `data` when the source provides one (catalog/release
@@ -416,8 +414,6 @@ pub fn recovery_guidance(stage: FlashStage, mutating_started: bool) -> &'static 
     }
 }
 
-
-
 /// Validate an ESP-IDF `otadata` payload (two 4 KB sectors).
 /// Delegates sector validation to `nuflash_core::image::validate_otadata_sectors`
 /// so standalone and merged-image checks stay strictly consistent.
@@ -580,7 +576,12 @@ impl ProgressTracker {
         }
     }
 
-    pub(crate) fn emit(&mut self, stage: FlashStage, progress_percent: u8, message: impl Into<String>) {
+    pub(crate) fn emit(
+        &mut self,
+        stage: FlashStage,
+        progress_percent: u8,
+        message: impl Into<String>,
+    ) {
         let monotonic_pct = if stage == FlashStage::Idle {
             progress_percent
         } else {
@@ -759,14 +760,13 @@ fn validate_partition_fit<T: FlashTransport>(
                 "cannot read the device partition table to verify segment fit: {err}"
             ))
         })?;
-    let entries = parse_partition_entries_for_flash(&bytes, probe.flash_size_bytes).map_err(
-        |err| {
+    let entries =
+        parse_partition_entries_for_flash(&bytes, probe.flash_size_bytes).map_err(|err| {
             EspError::Guardrail(format!(
                 "device partition table is unreadable ({err}); refusing to write segments \
                  without a verified partition layout"
             ))
-        },
-    )?;
+        })?;
     for payload in check_payloads {
         let seg = payload.segment;
         if seg.offset < 0x9000 {
@@ -2489,10 +2489,7 @@ mod tests {
             static TEST_DIR_SEQ: std::sync::atomic::AtomicU64 =
                 std::sync::atomic::AtomicU64::new(0);
             let seq = TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir().join(format!(
-                "{prefix}-{}-{seq}",
-                std::process::id()
-            ));
+            let path = std::env::temp_dir().join(format!("{prefix}-{}-{seq}", std::process::id()));
             fs::create_dir_all(&path).unwrap();
             Self { path }
         }
@@ -2747,9 +2744,11 @@ mod tests {
             .unwrap()
             .filter_map(|e| e.ok())
             .filter(|e| {
-                e.file_name()
-                    .to_str()
-                    .is_some_and(|n| n.contains("nuflash-tmp") || n.contains("nuflash-rollback") || n.contains("nuflash-manifest-tmp"))
+                e.file_name().to_str().is_some_and(|n| {
+                    n.contains("nuflash-tmp")
+                        || n.contains("nuflash-rollback")
+                        || n.contains("nuflash-manifest-tmp")
+                })
             })
             .collect();
         assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
