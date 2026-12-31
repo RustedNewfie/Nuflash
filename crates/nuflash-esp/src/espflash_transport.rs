@@ -24,15 +24,23 @@
 //! Not yet hardware-verified: the first real flash on each reader
 //! family is a test and must follow a verified full backup.
 
-use super::{identify_device_with_transport, DeviceIdentity, EspError, FlashTransport, ProbeInfo};
+use super::{
+    identify_device_with_transport_cancellable, DeviceIdentity, EspError, FlashTransport,
+    ProbeInfo, TempFileGuard,
+};
 use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
 use espflash::flasher::Flasher;
 use espflash::target::Chip;
 use nuflash_core::{BaudRate, ChipFamily, FlashSegment};
 use serialport::{available_ports, FlowControl, SerialPortType, UsbPortInfo};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+static READ_TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Packet size for stub flash reads (espflash CLI default).
 const READ_BLOCK_BYTES: u32 = 0x1000;
@@ -103,22 +111,62 @@ fn usb_port_info(port: &str) -> UsbPortInfo {
 }
 
 /// Live transport. Holds the connected `Flasher` between `connect` and
-/// the read operations; dropping it closes the serial port.
-#[derive(Debug, Default)]
+/// the flash/read operations; dropping it closes the serial port.
+#[derive(Debug)]
 pub struct EspflashTransport {
     flasher: Option<Flasher>,
     probe: Option<ProbeInfo>,
+    reset_after: ResetAfterOperation,
+}
+
+impl Default for EspflashTransport {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl EspflashTransport {
+    /// Transport configured for mutating flashes (allows `hard_reset` after completion).
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            flasher: None,
+            probe: None,
+            reset_after: ResetAfterOperation::HardReset,
+        }
+    }
+
+    /// Transport configured for read-only identification and backup sessions
+    /// (`ResetAfterOperation::NoReset`, so probing/backing up never resets the board).
+    pub fn new_readonly() -> Self {
+        Self {
+            flasher: None,
+            probe: None,
+            reset_after: ResetAfterOperation::NoReset,
+        }
     }
 
     fn flasher_mut(&mut self) -> Result<&mut Flasher, EspError> {
         self.flasher
             .as_mut()
             .ok_or_else(|| EspError::Transport("not connected: call connect first".to_string()))
+    }
+
+    fn validate_write_preconditions(&self, segment: &FlashSegment, data: &[u8]) -> Result<(), EspError> {
+        if self.probe.is_none() {
+            return Err(EspError::Guardrail(
+                "device not identified in this session; connect and probe before writing"
+                    .to_string(),
+            ));
+        }
+        if data.len() != segment.size_bytes as usize {
+            return Err(EspError::Guardrail(format!(
+                "segment '{}' payload {} B does not match planned size {} B",
+                segment.label,
+                data.len(),
+                segment.size_bytes
+            )));
+        }
+        Ok(())
     }
 }
 
@@ -138,7 +186,7 @@ impl FlashTransport for EspflashTransport {
         let connection = Connection::new(
             serial,
             usb_port_info(port),
-            ResetAfterOperation::HardReset,
+            self.reset_after,
             ResetBeforeOperation::DefaultReset,
             baud.as_u32(),
         );
@@ -189,24 +237,31 @@ impl FlashTransport for EspflashTransport {
     }
 
     fn write_segment(&mut self, segment: &FlashSegment, data: &[u8]) -> Result<(), EspError> {
-        if self.probe.is_none() {
-            return Err(EspError::Guardrail(
-                "device not identified in this session; connect and probe before writing"
-                    .to_string(),
-            ));
-        }
-        if data.len() != segment.size_bytes as usize {
-            return Err(EspError::Guardrail(format!(
-                "segment '{}' payload {} B does not match planned size {} B",
-                segment.label,
-                data.len(),
-                segment.size_bytes
-            )));
-        }
+        self.validate_write_preconditions(segment, data)?;
         let mut progress = WriteProgress::default();
         self.flasher_mut()?
             .write_bin_to_flash(segment.offset, data, &mut progress)
             .map_err(map_espflash_error)
+    }
+
+    /// Delegate to `write_bin_to_flash` while logging the scaled per-segment
+    /// timeout budget (`espflash 4.7`'s `Flasher`/`Connection` API does not expose
+    /// a runtime timeout setter after `Flasher::connect`).
+    fn write_segment_with_timeout(
+        &mut self,
+        segment: &FlashSegment,
+        data: &[u8],
+        timeout: Duration,
+    ) -> Result<(), EspError> {
+        self.validate_write_preconditions(segment, data)?;
+        log::debug!(
+            "writing segment '{}' @ {:#x} ({} B, computed budget {}s)",
+            segment.label,
+            segment.offset,
+            data.len(),
+            timeout.as_secs()
+        );
+        self.write_segment(segment, data)
     }
 
     fn read_region(&mut self, offset: u32, length: u32) -> Result<Vec<u8>, EspError> {
@@ -218,38 +273,30 @@ impl FlashTransport for EspflashTransport {
         // the bytes to the chunked backup pipeline (which hashes
         // SHA-256 and writes atomically). Chunked callers pass 64 KiB
         // regions, so this never buffers a full dump.
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let tmp: PathBuf = std::env::temp_dir().join(format!(
-            ".nuflash-read-{}-{nanos}-{offset:x}.bin",
-            std::process::id()
-        ));
-        let result = (|| -> Result<Vec<u8>, EspError> {
-            self.flasher_mut()?
-                .read_flash(
-                    offset,
-                    length,
-                    READ_BLOCK_BYTES,
-                    READ_MAX_IN_FLIGHT,
-                    tmp.clone(),
-                )
-                .map_err(map_espflash_error)?;
-            let bytes = fs::read(&tmp)?;
-            if bytes.len() != length as usize {
-                return Err(EspError::Transport(format!(
-                    "short flash read at {offset:#x}: expected {length} B, got {} B",
-                    bytes.len()
-                )));
-            }
-            Ok(bytes)
-        })();
-        let _ = fs::remove_file(&tmp);
-        result
+        let (tmp, _tmp_guard) = create_private_read_temp_file(offset)?;
+        self.flasher_mut()?
+            .read_flash(
+                offset,
+                length,
+                READ_BLOCK_BYTES,
+                READ_MAX_IN_FLIGHT,
+                tmp.clone(),
+            )
+            .map_err(map_espflash_error)?;
+        let bytes = fs::read(&tmp)?;
+        if bytes.len() != length as usize {
+            return Err(EspError::Transport(format!(
+                "short flash read at {offset:#x}: expected {length} B, got {} B",
+                bytes.len()
+            )));
+        }
+        Ok(bytes)
     }
 
     fn hard_reset(&mut self) -> Result<(), EspError> {
+        if self.reset_after == ResetAfterOperation::NoReset {
+            return Ok(());
+        }
         let flasher = self.flasher_mut()?;
         let chip = flasher.chip();
         flasher
@@ -290,8 +337,47 @@ impl espflash::target::ProgressCallbacks for WriteProgress {
 /// Identify the reader on `port` (read-only): chip, flash size, MAC,
 /// revision and partition table.
 pub fn identify_device(port: &str, baud: BaudRate) -> Result<DeviceIdentity, EspError> {
-    let mut transport = EspflashTransport::new();
-    identify_device_with_transport(&mut transport, port, baud)
+    let cancel = AtomicBool::new(false);
+    identify_device_with_cancel(port, baud, &cancel)
+}
+
+/// Identify the reader on `port` (read-only) while polling `cancel` between stages.
+pub fn identify_device_with_cancel(
+    port: &str,
+    baud: BaudRate,
+    cancel: &AtomicBool,
+) -> Result<DeviceIdentity, EspError> {
+    let mut transport = EspflashTransport::new_readonly();
+    identify_device_with_transport_cancellable(&mut transport, port, baud, cancel)
+}
+
+fn create_private_read_temp_file(offset: u32) -> io::Result<(PathBuf, TempFileGuard)> {
+    let dir = std::env::temp_dir();
+    let pid = std::process::id();
+    for _ in 0u32..16 {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let seq = READ_TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let candidate = dir.join(format!(".nuflash-read-{pid}-{nanos}-{seq}-{offset:x}.bin"));
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        match opts.open(&candidate) {
+            Ok(_file) => return Ok((candidate.clone(), TempFileGuard::new(candidate))),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "could not allocate unique temp file for flash read",
+    ))
 }
 
 #[cfg(test)]
@@ -316,6 +402,7 @@ mod tests {
     #[test]
     fn erase_and_repair_stay_refused_and_write_needs_identified_device() {
         let mut transport = EspflashTransport::new();
+        assert_eq!(transport.reset_after, ResetAfterOperation::HardReset);
         assert!(matches!(
             transport.erase_full(),
             Err(EspError::Guardrail(_))
@@ -336,8 +423,16 @@ mod tests {
             transport.write_segment(&segment, &[0xE9]),
             Err(EspError::Guardrail(_))
         ));
+        assert!(matches!(
+            transport.write_segment_with_timeout(&segment, &[0xE9], Duration::from_secs(30)),
+            Err(EspError::Guardrail(_))
+        ));
         assert!(transport.probe().is_err());
         assert!(transport.read_region(0, 0).unwrap().is_empty());
+
+        let mut ro = EspflashTransport::new_readonly();
+        assert_eq!(ro.reset_after, ResetAfterOperation::NoReset);
+        assert!(ro.hard_reset().is_ok());
     }
 
     #[test]
@@ -349,5 +444,26 @@ mod tests {
             "esp32s3".into(),
         ));
         assert!(err.to_string().contains("esp32s3"), "{err}");
+    }
+
+    #[test]
+    fn create_private_read_temp_file_is_unique_restricted_and_raii_cleaned() {
+        let (path1, guard1) = create_private_read_temp_file(0x1000).unwrap();
+        let (path2, guard2) = create_private_read_temp_file(0x1000).unwrap();
+        assert_ne!(path1, path2);
+        assert!(path1.exists());
+        assert!(path2.exists());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&path1).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+
+        drop(guard1);
+        drop(guard2);
+        assert!(!path1.exists());
+        assert!(!path2.exists());
     }
 }

@@ -11,7 +11,8 @@ use nuflash_core::ChipFamily;
 use nuflash_core::{validate_flash_plan, BaudRate, FlashPlan, FlashSegment, APP_VERSION};
 #[cfg(feature = "espflash-backend")]
 use nuflash_esp::{
-    backup_device_readonly, identify_device, spawn_flash_worker, DeviceIdentity, EspflashTransport,
+    backup_device_readonly, execute_flash_guarded, identify_device_with_cancel, EspflashTransport,
+    SegmentPayload,
 };
 use nuflash_esp::{list_serial_ports, BackupProof, DetectedPort, FlashEvent, FlashStage};
 use nuflash_i18n::{
@@ -28,137 +29,11 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod flags;
+mod helpers;
+mod theme;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ActiveTab {
-    Flash,
-    Backup,
-    Debug,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ThemeMode {
-    PaperLight,
-    ObsidianDark,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum BackupScope {
-    Full,
-    Partitions,
-    App0,
-}
-
-impl BackupScope {
-    fn label(self, t: &UiStrings) -> &str {
-        match self {
-            BackupScope::Full => t.backup_scope_full,
-            BackupScope::Partitions => t.backup_scope_partitions,
-            BackupScope::App0 => t.backup_scope_app0,
-        }
-    }
-
-    fn range(self, flash_size_mb: u32) -> (u32, u32) {
-        let total = flash_size_mb.saturating_mul(1024 * 1024);
-        match self {
-            BackupScope::Full => (0, total),
-            BackupScope::Partitions => (0, total.min(0x10000)),
-            BackupScope::App0 => {
-                let start = 0x10000u32;
-                let max_len = total.saturating_sub(start);
-                (start, max_len.min(0x60_0000))
-            }
-        }
-    }
-}
-
-/// Standard 16 MB ESP-IDF reference partition layout shown in Debug & Repair.
-const REFERENCE_PARTITION_MAP: [(&str, &str, &str, &str, &str); 7] = [
-    (
-        "bootloader",
-        "boot",
-        "0x000000",
-        "0x007000 (28 KB)",
-        "ESP32-C3 / S3 / S31 2nd-stage loader",
-    ),
-    (
-        "partitions",
-        "data",
-        "0x008000",
-        "0x001000 (4 KB)",
-        "Primary partition table header",
-    ),
-    (
-        "nvs",
-        "data",
-        "0x009000",
-        "0x005000 (20 KB)",
-        "Wi-Fi, font, and device preferences",
-    ),
-    (
-        "otadata",
-        "data",
-        "0x00E000",
-        "0x002000 (8 KB)",
-        "Active boot slot selector (app0 / app1)",
-    ),
-    (
-        "app0",
-        "app",
-        "0x010000",
-        "0x600000 (6 MB)",
-        "Primary reader firmware slot",
-    ),
-    (
-        "app1 / ota",
-        "app",
-        "0x610000",
-        "0x600000 (6 MB)",
-        "Secondary slot for rollback / OTA",
-    ),
-    (
-        "storage",
-        "fs",
-        "0xC10000",
-        "0x3F0000 (3.9 MB)",
-        "LittleFS / fonts / caches on 16 MB chips",
-    ),
-];
-
-type IdentityResult = Result<(String, Option<BackupProof>), String>;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ProgressOwner {
-    Flash,
-    Backup,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct SettingsDraft {
-    theme: ThemeMode,
-    language_code: &'static str,
-    baud_rate: BaudRate,
-    verify_after_write: bool,
-}
-
-impl Default for SettingsDraft {
-    fn default() -> Self {
-        Self {
-            theme: ThemeMode::PaperLight,
-            language_code: "en",
-            baud_rate: BaudRate::B921600,
-            verify_after_write: true,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SettingsAction {
-    Apply,
-    SaveDefault,
-    Reset,
-    Close,
-}
+use helpers::*;
+use theme::*;
 
 struct NuflashApp {
     tab: ActiveTab,
@@ -182,6 +57,7 @@ struct NuflashApp {
     status_line: String,
     active_rx: Option<Receiver<FlashEvent>>,
     active_validation_rx: Option<Receiver<Result<String, String>>>,
+    backup_result_rx: Option<Receiver<IdentityResult>>,
     identity_rx: Option<Receiver<IdentityResult>>,
     identity_text: Option<String>,
     backup_proof: Option<BackupProof>,
@@ -190,6 +66,7 @@ struct NuflashApp {
     settings_draft: SettingsDraft,
     show_about: bool,
     active_cancel: Option<Arc<AtomicBool>>,
+    worker_handles: Vec<thread::JoinHandle<()>>,
     progress_owner: Option<ProgressOwner>,
     progress_percent: u8,
     progress_stage: FlashStage,
@@ -224,6 +101,7 @@ impl Default for NuflashApp {
             ),
             active_rx: None,
             active_validation_rx: None,
+            backup_result_rx: None,
             identity_rx: None,
             identity_text: None,
             backup_proof: None,
@@ -232,6 +110,7 @@ impl Default for NuflashApp {
             settings_draft: SettingsDraft::default(),
             show_about: false,
             active_cancel: None,
+            worker_handles: Vec::new(),
             progress_owner: None,
             progress_percent: 0,
             progress_stage: FlashStage::Idle,
@@ -247,6 +126,9 @@ impl Drop for NuflashApp {
         if let Some(cancel) = &self.active_cancel {
             cancel.store(true, Ordering::Release);
         }
+        for handle in self.worker_handles.drain(..) {
+            let _ = handle.join();
+        }
     }
 }
 
@@ -258,6 +140,7 @@ impl NuflashApp {
     fn is_busy(&self) -> bool {
         self.active_rx.is_some()
             || self.active_validation_rx.is_some()
+            || self.backup_result_rx.is_some()
             || self.identity_rx.is_some()
     }
 
@@ -266,7 +149,7 @@ impl NuflashApp {
             && self.accepted_risk
             && !self.is_busy()
             && self.selected_bin_path.is_some()
-            && self.backup_proof.is_some()
+            && (self.verify_only || self.backup_proof.is_some())
             && self.ports.get(self.selected_port_idx).is_some()
     }
 
@@ -274,7 +157,7 @@ impl NuflashApp {
         if self.current_reader().is_none() {
             return Some("Select a valid reader profile.");
         }
-        if self.backup_proof.is_none() {
+        if !self.verify_only && self.backup_proof.is_none() {
             return Some("A verified full backup is required before flashing.");
         }
         if self.selected_bin_path.is_none() {
@@ -496,43 +379,62 @@ impl NuflashApp {
         }
     }
 
+    fn read_and_validate_file_single_pass(
+        path: &std::path::Path,
+        reader: &ReaderProfile,
+        baud_rate: BaudRate,
+        opts: FlashPlanOptions,
+    ) -> Result<(Vec<u8>, FlashPlan, String), String> {
+        let file = File::open(path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
+        let flash_ceiling = reader.flash_size_mb.saturating_mul(1024 * 1024);
+        let limit = u64::from(flash_ceiling);
+        let meta_len = file
+            .metadata()
+            .map_err(|e| format!("Cannot stat {}: {e}", path.display()))?
+            .len();
+        if meta_len > limit {
+            return Err(format!(
+                "Image size ({meta_len} B) exceeds {} flash capacity ({flash_ceiling} B).",
+                reader.name
+            ));
+        }
+
+        // Bound the read strictly to flash_ceiling + 1 so a growing file cannot cause unbounded allocation.
+        let mut bytes = Vec::with_capacity(meta_len as usize);
+        file.take(limit.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+        let actual_len = u32::try_from(bytes.len())
+            .map_err(|_| format!("File size {} bytes exceeds u32 flash range", bytes.len()))?;
+        if actual_len > flash_ceiling {
+            return Err(format!(
+                "Image size ({actual_len} B) exceeds {} flash capacity ({flash_ceiling} B).",
+                reader.name
+            ));
+        }
+
+        verify_merged_flash_image(&bytes, reader.chip, flash_ceiling)
+            .map_err(|e| format!("Merged image verification failed: {e}"))?;
+
+        let plan = Self::build_merged_flash_plan(reader, baud_rate, actual_len, opts)?;
+        validate_flash_plan(&plan).map_err(|e| e.to_string())?;
+        let summary = format!(
+            "Validated merged {} ({actual_len} B) -> {} @ {} baud.",
+            path.display(),
+            reader.name,
+            baud_rate.as_u32()
+        );
+        Ok((bytes, plan, summary))
+    }
+
     fn validate_file_full(
         path: &std::path::Path,
         reader: &ReaderProfile,
         baud_rate: BaudRate,
         opts: FlashPlanOptions,
     ) -> Result<String, String> {
-        let mut file =
-            File::open(path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
-        let file_len = file
-            .metadata()
-            .map_err(|e| format!("Cannot stat {}: {e}", path.display()))?
-            .len();
-        let file_len_u32 = u32::try_from(file_len)
-            .map_err(|_| format!("File size {file_len} bytes exceeds u32 flash range"))?;
-        let flash_ceiling = reader.flash_size_mb.saturating_mul(1024 * 1024);
-        if file_len_u32 > flash_ceiling {
-            return Err(format!(
-                "Image size ({file_len_u32} B) exceeds {} flash capacity ({flash_ceiling} B).",
-                reader.name
-            ));
-        }
-
-        let mut bytes = Vec::with_capacity(file_len_u32 as usize);
-        file.read_to_end(&mut bytes)
-            .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
-
-        verify_merged_flash_image(&bytes, reader.chip, flash_ceiling)
-            .map_err(|e| format!("Merged image verification failed: {e}"))?;
-
-        let plan = Self::build_merged_flash_plan(reader, baud_rate, file_len_u32, opts)?;
-        validate_flash_plan(&plan).map_err(|e| e.to_string())?;
-        Ok(format!(
-            "Validated merged {} ({file_len_u32} B) -> {} @ {} baud.",
-            path.display(),
-            reader.name,
-            baud_rate.as_u32()
-        ))
+        Self::read_and_validate_file_single_pass(path, reader, baud_rate, opts)
+            .map(|(_, _, summary)| summary)
     }
 
     #[cfg(test)]
@@ -544,15 +446,7 @@ impl NuflashApp {
             path,
             reader,
             self.baud_rate,
-            FlashPlanOptions {
-                erase_before_write: self.erase_before_write,
-                verify_after_write: self.verify_after_write,
-                repair_partitions: self.repair_partitions,
-                user_accepted_risk: self.accepted_risk,
-                verify_only: self.verify_only,
-                flash_mode: None,
-                flash_freq: None,
-            },
+            flash_plan_options_for_run(self.accepted_risk, self.verify_only),
         )
     }
 
@@ -564,23 +458,16 @@ impl NuflashApp {
             return;
         };
         let baud_rate = self.baud_rate;
-        let opts = FlashPlanOptions {
-            erase_before_write: self.erase_before_write,
-            verify_after_write: self.verify_after_write,
-            repair_partitions: self.repair_partitions,
-            user_accepted_risk: self.accepted_risk,
-            verify_only: self.verify_only,
-            flash_mode: None,
-            flash_freq: None,
-        };
+        let opts = flash_plan_options_for_run(self.accepted_risk, self.verify_only);
         let (tx, rx) = mpsc::channel();
         self.active_validation_rx = Some(rx);
         self.progress_owner = Some(ProgressOwner::Flash);
         self.status_line = format!("Validating {}...", path.display());
-        thread::spawn(move || {
+        let handle = thread::spawn(move || {
             let res = Self::validate_file_full(&path, reader, baud_rate, opts);
             let _ = tx.send(res);
         });
+        self.worker_handles.push(handle);
     }
 
     #[cfg_attr(not(feature = "espflash-backend"), allow(dead_code))]
@@ -598,14 +485,17 @@ impl NuflashApp {
         };
         let baud = self.baud_rate;
         let (tx, rx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
         self.identity_rx = Some(rx);
+        self.active_cancel = Some(cancel.clone());
         self.status_line = format!("Identifying device on {port} (read-only)...");
-        thread::spawn(move || {
-            let res = identify_device(&port, baud)
+        let handle = thread::spawn(move || {
+            let res = identify_device_with_cancel(&port, baud, &cancel)
                 .map(|identity| (format_identity(&identity), None))
                 .map_err(|err| err.to_string());
             let _ = tx.send(res);
         });
+        self.worker_handles.push(handle);
     }
 
     #[cfg(not(feature = "espflash-backend"))]
@@ -621,11 +511,8 @@ impl NuflashApp {
             self.status_line = "Refresh and select a detected serial port first.".to_string();
             return;
         };
-        let (start_offset, length) = match self.backup_scope {
-            BackupScope::Full => (0, None),
-            BackupScope::Partitions => (0, Some(0x1_0000)),
-            BackupScope::App0 => (0x1_0000, Some(0x60_0000)),
-        };
+        let reader_mb = self.current_reader().map(|r| r.flash_size_mb).unwrap_or(16);
+        let (start_offset, length) = self.backup_scope.request_range(reader_mb);
         let baud = self.baud_rate;
         let device_id = self
             .current_reader()
@@ -635,14 +522,14 @@ impl NuflashApp {
         let (result_tx, result_rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         self.active_rx = Some(progress_rx);
-        self.identity_rx = Some(result_rx);
+        self.backup_result_rx = Some(result_rx);
         self.active_cancel = Some(cancel.clone());
         self.progress_owner = Some(ProgressOwner::Backup);
         self.progress_percent = 0;
         self.selected_backup_path = Some(out_path.clone());
         self.status_line = format!("Backing up {port} (read-only)...");
-        thread::spawn(move || {
-            let mut transport = EspflashTransport::new();
+        let handle = thread::spawn(move || {
+            let mut transport = EspflashTransport::new_readonly();
             let res = backup_device_readonly(
                 &mut transport,
                 &port,
@@ -678,6 +565,7 @@ impl NuflashApp {
             .map_err(|err| err.to_string());
             let _ = result_tx.send(res);
         });
+        self.worker_handles.push(handle);
     }
 
     #[cfg(not(feature = "espflash-backend"))]
@@ -696,7 +584,8 @@ impl NuflashApp {
             match BackupProof::load(&path) {
                 Ok(proof) => {
                     self.status_line = format!(
-                        "Backup proof loaded: {} ({} , {} bytes, SHA-256 {}).                          It is re-verified against the device before flashing.",
+                        "Backup proof loaded: {} ({}, {} bytes, SHA-256 {}). \
+                         It is re-verified against the device before flashing.",
                         path.display(),
                         proof.manifest.chip.as_str(),
                         proof.manifest.length_bytes,
@@ -712,71 +601,82 @@ impl NuflashApp {
 
     #[cfg(feature = "espflash-backend")]
     fn start_flash(&mut self, reader: &'static ReaderProfile) {
-        let (Some(port), Some(path), Some(proof)) = (
-            self.selected_port_name(),
-            self.selected_bin_path.clone(),
-            self.backup_proof.clone(),
-        ) else {
+        let verify_only = self.verify_only;
+        let (Some(port), Some(path)) = (self.selected_port_name(), self.selected_bin_path.clone())
+        else {
+            self.status_line =
+                "Flash requires a serial port and a firmware .bin file.".to_string();
+            return;
+        };
+        let proof = self.backup_proof.clone();
+        if !verify_only && proof.is_none() {
             self.status_line =
                 "Flash requires a port, a firmware .bin and a verified full backup.".to_string();
             return;
-        };
-        let bytes = match fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(err) => {
-                self.status_line = format!("Cannot read {}: {err}", path.display());
-                return;
-            }
-        };
-        let opts = FlashPlanOptions {
-            erase_before_write: false,
-            verify_after_write: true,
-            repair_partitions: false,
-            user_accepted_risk: self.accepted_risk,
-            verify_only: false,
-            flash_mode: None,
-            flash_freq: None,
-        };
-        // Re-validate the exact bytes being flashed (merged image
-        // integrity + chip) before spawning the worker; the guarded
-        // state machine repeats every check against the probed device.
-        if let Err(err) = Self::validate_file_full(&path, reader, self.baud_rate, opts) {
-            self.status_line = format!("Validation blocked flash: {err}");
-            return;
         }
-        let Ok(file_len) = u32::try_from(bytes.len()) else {
-            self.status_line = "Firmware image exceeds u32 flash range.".to_string();
-            return;
-        };
-        let plan = match Self::build_merged_flash_plan(reader, self.baud_rate, file_len, opts) {
-            Ok(plan) => plan,
-            Err(err) => {
-                self.status_line = err;
-                return;
-            }
-        };
-        let expected_sha256 = sha256_hex(&bytes);
+        let baud_rate = self.baud_rate;
+        let opts = flash_plan_options_for_run(self.accepted_risk, verify_only);
         let (progress_tx, progress_rx) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         self.active_rx = Some(progress_rx);
         self.active_cancel = Some(cancel.clone());
         self.progress_owner = Some(ProgressOwner::Flash);
         self.progress_percent = 0;
-        self.status_line = format!(
-            "Flashing {} to {} on {port} (backup-guarded, verify-after-write)...",
-            path.display(),
-            reader.name
-        );
-        let segment = plan.segments[0].clone();
-        spawn_flash_worker(
-            EspflashTransport::new(),
-            port,
-            plan,
-            vec![(segment, bytes, Some(expected_sha256))],
-            Some(proof),
-            progress_tx,
-            cancel,
-        );
+        self.status_line = if verify_only {
+            format!(
+                "Verifying {} against {} on {port} (read-only)...",
+                path.display(),
+                reader.name
+            )
+        } else {
+            format!(
+                "Flashing {} to {} on {port} (backup-guarded, verify-after-write)...",
+                path.display(),
+                reader.name
+            )
+        };
+
+        let handle = thread::spawn(move || {
+            let (bytes, plan, _) = match Self::read_and_validate_file_single_pass(
+                &path, reader, baud_rate, opts,
+            ) {
+                Ok(result) => result,
+                Err(err) => {
+                    let _ = progress_tx.send(FlashEvent {
+                        stage: FlashStage::Failed,
+                        progress_percent: 0,
+                        message: format!("Validation blocked flash: {err}"),
+                    });
+                    return;
+                }
+            };
+            if cancel.load(Ordering::Acquire) {
+                let _ = progress_tx.send(FlashEvent {
+                    stage: FlashStage::Cancelled,
+                    progress_percent: 0,
+                    message: "Cancelled before connecting.".to_string(),
+                });
+                return;
+            }
+            let expected_sha256 = sha256_hex(&bytes);
+            let segment = plan.segments[0].clone();
+            let payload = SegmentPayload {
+                segment: &segment,
+                data: &bytes,
+                expected_sha256: Some(&expected_sha256),
+            };
+            let mut transport = EspflashTransport::new();
+            let _ = execute_flash_guarded(
+                &mut transport,
+                &port,
+                &plan,
+                &[payload],
+                proof.as_ref(),
+                Some(progress_tx),
+                &cancel,
+            );
+        });
+        self.worker_handles.push(handle);
     }
 
     #[cfg(not(feature = "espflash-backend"))]
@@ -803,7 +703,6 @@ impl NuflashApp {
         }
         if finished {
             self.active_rx = None;
-            self.active_cancel = None;
         }
 
         let mut val_done = false;
@@ -818,6 +717,25 @@ impl NuflashApp {
         }
         if val_done {
             self.active_validation_rx = None;
+        }
+
+        let mut backup_done = false;
+        if let Some(brx) = &self.backup_result_rx {
+            while let Ok(res) = brx.try_recv() {
+                match res {
+                    Ok((msg, proof)) => {
+                        self.status_line = msg;
+                        if proof.is_some() {
+                            self.backup_proof = proof;
+                        }
+                    }
+                    Err(msg) => self.status_line = msg,
+                }
+                backup_done = true;
+            }
+        }
+        if backup_done {
+            self.backup_result_rx = None;
         }
 
         let mut identity_done = false;
@@ -838,8 +756,24 @@ impl NuflashApp {
         }
         if identity_done {
             self.identity_rx = None;
+        }
+
+        if self.active_rx.is_none()
+            && self.backup_result_rx.is_none()
+            && self.identity_rx.is_none()
+        {
             self.active_cancel = None;
         }
+
+        let mut remaining = Vec::with_capacity(self.worker_handles.len());
+        for handle in self.worker_handles.drain(..) {
+            if handle.is_finished() {
+                let _ = handle.join();
+            } else {
+                remaining.push(handle);
+            }
+        }
+        self.worker_handles = remaining;
 
         if self.is_busy() {
             // Keep UI repainting while background serial/validation work runs without pointer input.
@@ -935,6 +869,7 @@ impl eframe::App for NuflashApp {
 
         if !self.show_settings
             && !self.show_about
+            && !self.confirm_flash_open
             && ctx.input(|i| i.key_pressed(egui::Key::Escape))
         {
             if let Some(cancel) = &self.active_cancel {
@@ -1028,6 +963,13 @@ impl eframe::App for NuflashApp {
                                         content_w
                                     };
 
+                                    let flash_ctx = FlashRenderCtx {
+                                        t,
+                                        extra,
+                                        current_reader,
+                                        busy,
+                                        align,
+                                    };
                                     if wide {
                                         ui.horizontal_top(|ui| {
                                             ui.allocate_ui_with_layout(
@@ -1037,11 +979,7 @@ impl eframe::App for NuflashApp {
                                                     ui.set_width(left_w);
                                                     self.render_flash_left_card(
                                                         ui,
-                                                        t,
-                                                        extra,
-                                                        current_reader,
-                                                        busy,
-                                                        align,
+                                                        &flash_ctx,
                                                         &mut actions,
                                                     );
                                                 },
@@ -1063,15 +1001,7 @@ impl eframe::App for NuflashApp {
                                             );
                                         });
                                     } else {
-                                        self.render_flash_left_card(
-                                            ui,
-                                            t,
-                                            extra,
-                                            current_reader,
-                                            busy,
-                                            align,
-                                            &mut actions,
-                                        );
+                                        self.render_flash_left_card(ui, &flash_ctx, &mut actions);
                                         ui.add_space(16.0);
                                         self.render_flash_right_column(
                                             ui,
@@ -1132,8 +1062,13 @@ impl eframe::App for NuflashApp {
                                             .map(|p| p.name.as_str())
                                             .unwrap_or("—")
                                     ));
+                                    let mode_label = if self.verify_only {
+                                        "verify-only (read-only)"
+                                    } else {
+                                        "verify-after-write"
+                                    };
                                     ui.monospace(format!(
-                                        "merged @ 0x00000000, {} baud, verify-after-write",
+                                        "merged @ 0x00000000, {} baud, {mode_label}",
                                         self.baud_rate.as_u32()
                                     ));
                                     if let Some(path) = &self.selected_bin_path {
@@ -1147,13 +1082,18 @@ impl eframe::App for NuflashApp {
                                         ));
                                     }
                                     ui.horizontal(|ui| {
+                                        let can_confirm =
+                                            !self.is_busy() && self.can_initiate_flash();
                                         if ui
-                                            .add(primary_icon_button(
-                                                self.icons.as_ref().map(|i| &i.zap),
-                                                t.action_flash,
-                                                ui,
-                                                true,
-                                            ))
+                                            .add_enabled(
+                                                can_confirm,
+                                                primary_icon_button(
+                                                    self.icons.as_ref().map(|i| &i.zap),
+                                                    t.action_flash,
+                                                    ui,
+                                                    can_confirm,
+                                                ),
+                                            )
                                             .clicked()
                                         {
                                             confirmed = true;
@@ -1171,10 +1111,13 @@ impl eframe::App for NuflashApp {
                                         }
                                     });
                                 });
-                            if confirmed {
+                            let esc = ctx.input_mut(|i| {
+                                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+                            });
+                            if confirmed && !self.is_busy() && self.can_initiate_flash() {
                                 self.confirm_flash_open = false;
                                 self.start_flash(current_reader);
-                            } else if !open || cancelled {
+                            } else if !open || cancelled || esc {
                                 self.confirm_flash_open = false;
                             }
                         }
@@ -1832,8 +1775,17 @@ impl eframe::App for NuflashApp {
             });
         });
         self.render_settings_window(ctx, t, extra);
-        self.render_about_window(ctx, t);
+        self.render_about_window(ctx, t, extra);
     }
+}
+
+#[derive(Clone, Copy)]
+struct FlashRenderCtx<'a> {
+    t: &'a UiStrings,
+    extra: &'a nuflash_i18n::ExtraUiStrings,
+    current_reader: &'static ReaderProfile,
+    busy: bool,
+    align: egui::Align,
 }
 
 #[derive(Default)]
@@ -1853,17 +1805,19 @@ struct BackupUiActions {
 }
 
 impl NuflashApp {
-    #[allow(clippy::too_many_arguments)]
     fn render_flash_left_card(
         &mut self,
         ui: &mut egui::Ui,
-        t: &UiStrings,
-        extra: &nuflash_i18n::ExtraUiStrings,
-        current_reader: &'static ReaderProfile,
-        busy: bool,
-        align: egui::Align,
+        rcx: &FlashRenderCtx<'_>,
         actions: &mut FlashUiActions,
     ) {
+        let FlashRenderCtx {
+            t,
+            extra,
+            current_reader,
+            busy,
+            align,
+        } = *rcx;
         let readers = reader_profiles();
         let enabled = self.can_initiate_flash();
         let cancel_handle = self.active_cancel.clone();
@@ -1979,7 +1933,9 @@ impl NuflashApp {
                                             baud_option_label(rate),
                                         );
                                     }
-                                });
+                                })
+                                .response
+                                .on_hover_text(t.tip_baud_rate);
                             if self.baud_rate != prev_baud {
                                 actions.save_prefs = true;
                             }
@@ -2538,7 +2494,12 @@ impl NuflashApp {
     }
 
     /// Sibling-style About window (Nufolio parity: centered, non-resizable, Esc/X/Close).
-    fn render_about_window(&mut self, ctx: &egui::Context, t: &UiStrings) {
+    fn render_about_window(
+        &mut self,
+        ctx: &egui::Context,
+        t: &UiStrings,
+        extra: &nuflash_i18n::ExtraUiStrings,
+    ) {
         if !self.show_about {
             return;
         }
@@ -2645,7 +2606,7 @@ impl NuflashApp {
                 });
                 ui.add_space(4.0);
                 if ui
-                    .add(secondary_icon_button(None, "Close", ui, true))
+                    .add(secondary_icon_button(None, extra.action_close, ui, true))
                     .clicked()
                 {
                     close_requested = true;
@@ -2655,753 +2616,7 @@ impl NuflashApp {
         self.show_about = open && !close_requested && !esc;
     }
 }
-// ---------------------------------------------------------------------------
-// Sibling E-Ink theme (Nuflow/Nufolio/Nuframe parity).
-// Exact monochrome tokens from the companions' src/app/theme.rs: Paper Light
-// is pure white/black, Obsidian Dark is pure black/white, zero corner radius,
-// zero shadows, 1px hairline borders, inverted selection. Status colors match
-// the companions' console palette. Typography: Bitter Pro Regular (UI) +
-// Bitter Pro Bold (headings/primary actions) with DejaVu Sans as the
-// 44-language glyph fallback, embedded exactly like the siblings
-// (assets/BitterPro-*.ttf, assets/DejaVuSans.ttf, assets/FONT-LICENSE.txt).
-// Icons are white-on-transparent Lucide PNGs tinted to the ink color
-// (assets/icons/, assets/LUCIDE-LICENSE.txt), same as the siblings.
-// ---------------------------------------------------------------------------
 
-struct AppIcons {
-    zap: egui::TextureHandle,
-    archive: egui::TextureHandle,
-    wrench: egui::TextureHandle,
-    settings: egui::TextureHandle,
-    about: egui::TextureHandle,
-    refresh: egui::TextureHandle,
-    folder: egui::TextureHandle,
-    shield: egui::TextureHandle,
-    alert: egui::TextureHandle,
-    search: egui::TextureHandle,
-    x: egui::TextureHandle,
-    sun: egui::TextureHandle,
-    moon: egui::TextureHandle,
-}
-
-fn load_icon_texture(ctx: &egui::Context, name: &str, png_bytes: &[u8]) -> egui::TextureHandle {
-    let decoded = image::load_from_memory(png_bytes)
-        .expect("bundled Lucide PNG icon must decode")
-        .to_rgba8();
-    let size = [decoded.width() as usize, decoded.height() as usize];
-    let color_image = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
-    ctx.load_texture(
-        format!("lucide_{name}"),
-        color_image,
-        egui::TextureOptions::LINEAR,
-    )
-}
-
-impl AppIcons {
-    fn load(ctx: &egui::Context) -> Self {
-        Self {
-            zap: load_icon_texture(ctx, "zap", include_bytes!("../../../assets/icons/zap.png")),
-            archive: load_icon_texture(
-                ctx,
-                "archive",
-                include_bytes!("../../../assets/icons/archive.png"),
-            ),
-            wrench: load_icon_texture(
-                ctx,
-                "wrench",
-                include_bytes!("../../../assets/icons/wrench.png"),
-            ),
-            settings: load_icon_texture(
-                ctx,
-                "settings",
-                include_bytes!("../../../assets/icons/settings.png"),
-            ),
-            about: load_icon_texture(
-                ctx,
-                "about",
-                include_bytes!("../../../assets/icons/about.png"),
-            ),
-            refresh: load_icon_texture(
-                ctx,
-                "refresh",
-                include_bytes!("../../../assets/icons/refresh.png"),
-            ),
-            folder: load_icon_texture(
-                ctx,
-                "folder",
-                include_bytes!("../../../assets/icons/folder.png"),
-            ),
-            shield: load_icon_texture(
-                ctx,
-                "shield",
-                include_bytes!("../../../assets/icons/shield.png"),
-            ),
-            alert: load_icon_texture(
-                ctx,
-                "alert",
-                include_bytes!("../../../assets/icons/alert.png"),
-            ),
-            search: load_icon_texture(
-                ctx,
-                "search",
-                include_bytes!("../../../assets/icons/search.png"),
-            ),
-            x: load_icon_texture(ctx, "x", include_bytes!("../../../assets/icons/x.png")),
-            sun: load_icon_texture(ctx, "sun", include_bytes!("../../../assets/icons/sun.png")),
-            moon: load_icon_texture(
-                ctx,
-                "moon",
-                include_bytes!("../../../assets/icons/moon.png"),
-            ),
-        }
-    }
-}
-
-fn load_app_icon_texture(ctx: &egui::Context) -> egui::TextureHandle {
-    let decoded = image::load_from_memory(APP_ICON_BYTES)
-        .expect("bundled app icon PNG must decode")
-        .to_rgba8();
-    let size = [decoded.width() as usize, decoded.height() as usize];
-    let img = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
-    ctx.load_texture("nuflash_app_icon", img, egui::TextureOptions::LINEAR)
-}
-
-/// Bundled sibling fonts: Bitter Pro Regular + Bold, DejaVu Sans fallback.
-fn install_bundled_fonts(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert(
-        "eink_bitter_regular".into(),
-        Arc::new(egui::FontData::from_static(include_bytes!(
-            "../../../assets/BitterPro-Regular.ttf"
-        ))),
-    );
-    fonts.font_data.insert(
-        "eink_bitter_bold".into(),
-        Arc::new(egui::FontData::from_static(include_bytes!(
-            "../../../assets/BitterPro-Bold.ttf"
-        ))),
-    );
-    fonts.font_data.insert(
-        "unicode".into(),
-        Arc::new(egui::FontData::from_static(include_bytes!(
-            "../../../assets/DejaVuSans.ttf"
-        ))),
-    );
-    let prop = fonts
-        .families
-        .entry(egui::FontFamily::Proportional)
-        .or_default();
-    prop.clear();
-    prop.push("eink_bitter_regular".into());
-    prop.push("unicode".into());
-    let bold = fonts
-        .families
-        .entry(egui::FontFamily::Name("BitterBold".into()))
-        .or_default();
-    bold.clear();
-    bold.push("eink_bitter_bold".into());
-    bold.push("unicode".into());
-    let mono = fonts
-        .families
-        .entry(egui::FontFamily::Monospace)
-        .or_default();
-    mono.insert(0, "unicode".into());
-    ctx.set_fonts(fonts);
-    // Sibling text styles (Nuflow): Heading 18, Body/Button 13, Small 9.
-    for theme in [egui::Theme::Light, egui::Theme::Dark] {
-        ctx.style_mut_of(theme, |style| {
-            style.text_styles.insert(
-                egui::TextStyle::Heading,
-                egui::FontId::new(18.0, egui::FontFamily::Name("BitterBold".into())),
-            );
-            style.text_styles.insert(
-                egui::TextStyle::Body,
-                egui::FontId::new(13.0, egui::FontFamily::Proportional),
-            );
-            style.text_styles.insert(
-                egui::TextStyle::Button,
-                egui::FontId::new(13.0, egui::FontFamily::Proportional),
-            );
-            style.text_styles.insert(
-                egui::TextStyle::Small,
-                egui::FontId::new(9.0, egui::FontFamily::Proportional),
-            );
-            style.text_styles.insert(
-                egui::TextStyle::Monospace,
-                egui::FontId::new(13.0, egui::FontFamily::Monospace),
-            );
-            style.spacing.interact_size.y = style.spacing.interact_size.y.max(24.0);
-            style.spacing.scroll.floating = false;
-            style.spacing.scroll.bar_width = 10.0;
-        });
-    }
-}
-
-fn bold_text(text: &str, size: f32) -> egui::RichText {
-    egui::RichText::new(text)
-        .family(egui::FontFamily::Name("BitterBold".into()))
-        .size(size)
-}
-
-fn heading(ui: &mut egui::Ui, text: &str) {
-    ui.label(bold_text(text, 18.0));
-}
-
-fn icon_widget(
-    tex: Option<&egui::TextureHandle>,
-    size: f32,
-    tint: egui::Color32,
-) -> Option<egui::Image<'static>> {
-    tex.map(|handle| {
-        let sized = egui::load::SizedTexture::new(handle.id(), egui::vec2(size, size));
-        egui::Image::from_texture(sized)
-            .fit_to_exact_size(egui::vec2(size, size))
-            .tint(tint)
-    })
-}
-
-fn draw_icon(ui: &mut egui::Ui, tex: Option<&egui::TextureHandle>, size: f32) {
-    if let Some(img) = icon_widget(tex, size, ui.visuals().text_color()) {
-        ui.add(img.alt_text(""));
-    }
-}
-
-/// Top-bar tab button: icon + label, inverted when active
-/// (sibling selection token: ink fill, paper text).
-fn nav_item(
-    ui: &mut egui::Ui,
-    current: &mut ActiveTab,
-    tab: ActiveTab,
-    icon: Option<&egui::TextureHandle>,
-    label: &str,
-) {
-    let active = *current == tab;
-    let dark = ui.visuals().dark_mode;
-    let (fill, fg) = if active {
-        if dark {
-            (egui::Color32::WHITE, egui::Color32::BLACK)
-        } else {
-            (egui::Color32::BLACK, egui::Color32::WHITE)
-        }
-    } else if dark {
-        (egui::Color32::BLACK, egui::Color32::WHITE)
-    } else {
-        (egui::Color32::WHITE, egui::Color32::BLACK)
-    };
-    let text = egui::RichText::new(label).color(fg).size(13.0);
-    let img = icon_widget(icon, 15.0, fg);
-    let btn = egui::Button::opt_image_and_text(img, Some(text.into()))
-        .fill(fill)
-        .stroke(egui::Stroke::new(
-            1.0_f32,
-            if active {
-                fill
-            } else if dark {
-                egui::Color32::WHITE
-            } else {
-                egui::Color32::BLACK
-            },
-        ))
-        .corner_radius(egui::CornerRadius::ZERO)
-        .min_size(egui::vec2(0.0, 26.0));
-    if ui.add(btn).clicked() {
-        *current = tab;
-    }
-}
-
-/// Sibling secondary button (theme.rs): paper fill, ink border/text, square.
-fn secondary_icon_button(
-    tex: Option<&egui::TextureHandle>,
-    label: &str,
-    ui: &egui::Ui,
-    enabled: bool,
-) -> egui::Button<'static> {
-    let is_dark = ui.visuals().dark_mode;
-    let bg = if is_dark {
-        egui::Color32::from_rgb(0, 0, 0)
-    } else {
-        egui::Color32::from_rgb(255, 255, 255)
-    };
-    let fg = if !enabled {
-        if is_dark {
-            egui::Color32::from_gray(166)
-        } else {
-            egui::Color32::from_gray(89)
-        }
-    } else if is_dark {
-        egui::Color32::from_rgb(255, 255, 255)
-    } else {
-        egui::Color32::from_rgb(0, 0, 0)
-    };
-    let border = if !enabled {
-        if is_dark {
-            egui::Color32::from_gray(60)
-        } else {
-            egui::Color32::from_gray(200)
-        }
-    } else if is_dark {
-        egui::Color32::from_rgb(255, 255, 255)
-    } else {
-        egui::Color32::from_rgb(0, 0, 0)
-    };
-    let text = egui::RichText::new(label).color(fg).size(12.0);
-    let img = icon_widget(tex, 14.0, fg);
-    egui::Button::opt_image_and_text(img, Some(text.into()))
-        .fill(bg)
-        .stroke(egui::Stroke::new(1.0_f32, border))
-        .corner_radius(egui::CornerRadius::ZERO)
-        .min_size(egui::vec2(0.0, 26.0))
-}
-
-/// Sibling primary button (theme.rs): inverted ink fill, Bitter Bold label.
-fn primary_icon_button(
-    tex: Option<&egui::TextureHandle>,
-    label: &str,
-    ui: &egui::Ui,
-    enabled: bool,
-) -> egui::Button<'static> {
-    let is_dark = ui.visuals().dark_mode;
-    let (fill, fg) = if !enabled {
-        (
-            if is_dark {
-                egui::Color32::from_gray(30)
-            } else {
-                egui::Color32::from_gray(230)
-            },
-            if is_dark {
-                egui::Color32::from_gray(200)
-            } else {
-                egui::Color32::from_gray(89)
-            },
-        )
-    } else if is_dark {
-        (egui::Color32::WHITE, egui::Color32::BLACK)
-    } else {
-        (egui::Color32::BLACK, egui::Color32::WHITE)
-    };
-    let border = if is_dark {
-        egui::Color32::WHITE
-    } else {
-        egui::Color32::BLACK
-    };
-    let text = egui::RichText::new(label)
-        .color(fg)
-        .family(egui::FontFamily::Name("BitterBold".into()))
-        .size(12.0);
-    let img = icon_widget(tex, 14.0, fg);
-    egui::Button::opt_image_and_text(img, Some(text.into()))
-        .fill(fill)
-        .stroke(egui::Stroke::new(1.0_f32, border))
-        .corner_radius(egui::CornerRadius::ZERO)
-        .min_size(egui::vec2(0.0, 26.0))
-}
-
-fn square_icon_button(
-    tex: Option<&egui::TextureHandle>,
-    ui: &egui::Ui,
-    fallback: &str,
-) -> egui::Button<'static> {
-    let is_dark = ui.visuals().dark_mode;
-    let bg = if is_dark {
-        egui::Color32::BLACK
-    } else {
-        egui::Color32::WHITE
-    };
-    let fg = if is_dark {
-        egui::Color32::WHITE
-    } else {
-        egui::Color32::BLACK
-    };
-    let img = icon_widget(tex, 14.0, fg);
-    let label = if img.is_some() {
-        None
-    } else {
-        Some(egui::WidgetText::from(
-            egui::RichText::new(fallback).color(fg).size(12.0),
-        ))
-    };
-    egui::Button::opt_image_and_text(img, label)
-        .fill(bg)
-        .stroke(egui::Stroke::new(1.0_f32, fg))
-        .corner_radius(egui::CornerRadius::ZERO)
-        .min_size(egui::vec2(26.0, 26.0))
-}
-
-fn eink_card_frame(ui: &egui::Ui) -> egui::Frame {
-    eink_card_frame_padded(ui, 12)
-}
-
-fn eink_card_frame_padded(ui: &egui::Ui, pad: i8) -> egui::Frame {
-    let ink = ui.visuals().widgets.noninteractive.fg_stroke.color;
-    let bg = ui.visuals().panel_fill;
-    egui::Frame::NONE
-        .fill(bg)
-        .stroke(egui::Stroke::new(1.0_f32, ink))
-        .inner_margin(egui::Margin::same(pad))
-}
-
-fn eink_subtle_box_frame(ui: &egui::Ui) -> egui::Frame {
-    let dark = ui.visuals().dark_mode;
-    let border = if dark {
-        egui::Color32::from_gray(140)
-    } else {
-        egui::Color32::from_gray(110)
-    };
-    let bg = if dark {
-        egui::Color32::from_gray(16)
-    } else {
-        egui::Color32::from_gray(250)
-    };
-    egui::Frame::NONE
-        .fill(bg)
-        .stroke(egui::Stroke::new(1.0_f32, border))
-        .inner_margin(egui::Margin::same(12))
-}
-
-fn flash_console_frame(theme: ThemeMode) -> egui::Frame {
-    let (bg, border) = match theme {
-        ThemeMode::PaperLight => (egui::Color32::BLACK, egui::Color32::BLACK),
-        ThemeMode::ObsidianDark => (egui::Color32::from_gray(12), egui::Color32::WHITE),
-    };
-    egui::Frame::NONE
-        .fill(bg)
-        .stroke(egui::Stroke::new(1.0_f32, border))
-        .inner_margin(egui::Margin::same(16))
-}
-
-fn flash_console_well_frame(theme: ThemeMode) -> egui::Frame {
-    let bg = match theme {
-        ThemeMode::PaperLight => egui::Color32::from_gray(16),
-        ThemeMode::ObsidianDark => egui::Color32::BLACK,
-    };
-    egui::Frame::NONE
-        .fill(bg)
-        .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_gray(72)))
-        .inner_margin(egui::Margin::same(12))
-}
-
-fn reader_meta(id: &str) -> (&'static str, &'static str) {
-    match id {
-        "xteink-x4" => (
-            "Xteink",
-            "Hold Reset briefly, then hold Home/Power while connecting data USB-C cable.",
-        ),
-        "xteink-x3" => (
-            "Xteink",
-            "Hold Reset + Boot/Menu button while plugging in USB-C data cable.",
-        ),
-        "xteink-x4-pro" => (
-            "Xteink",
-            "Hold Power + side Up/Boot key while connecting USB-C to enter ROM download mode.",
-        ),
-        "xteink-x4-classic" => (
-            "Xteink",
-            "Hold BOOT button and press Reset briefly while USB-C is attached.",
-        ),
-        "reterminal-sticky" => (
-            "Seeed Studio",
-            "Hold the recessed BOOT button while tapping Reset via paperclip.",
-        ),
-        "m5-paper-mono" => (
-            "M5Stack",
-            "Hold side button during power-on via USB-C for download mode.",
-        ),
-        "boox-picco" => (
-            "Onyx / Community",
-            "Hold page-down/boot key during USB-C attach until ROM enumerates.",
-        ),
-        "eego-a4" => ("EEGO", "Enter download mode with BOOT held + Reset tap."),
-        "metalio-eink4" => ("Metalio", "Hold rear boot key while tapping Reset."),
-        "metalio-eink4-plus" => (
-            "Metalio",
-            "Hold BOOT key during USB-C connection until serial enumerates.",
-        ),
-        "murphy-m4" => (
-            "Murphy",
-            "Hold BOOT + tap Reset while connected via USB-C data cable.",
-        ),
-        "generic-esp32c3-4mb" => (
-            "Generic Dev Board",
-            "Hold BOOT and tap Reset while connected via USB-C data cable.",
-        ),
-        _ => (
-            "ESP32",
-            "Hold BOOT while connecting a data-capable USB-C cable.",
-        ),
-    }
-}
-
-fn baud_option_label(rate: BaudRate) -> &'static str {
-    match rate {
-        BaudRate::B921600 => "921600 baud (Fast USB-C)",
-        BaudRate::B460800 => "460800 baud (Balanced)",
-        BaudRate::B115200 => "115200 baud (Recovery)",
-    }
-}
-
-fn flash_preview_command(port: &str, baud: BaudRate, file_name: &str, verify_only: bool) -> String {
-    if verify_only {
-        format!(
-            "$ espflash verify --port {port} --baud {} 0x000000 {file_name}",
-            baud.as_u32()
-        )
-    } else {
-        format!(
-            "$ espflash write-bin --port {port} --baud {} 0x000000 {file_name} # verify=sha256",
-            baud.as_u32()
-        )
-    }
-}
-
-fn backup_filename_slug(reader_id: &str, scope: BackupScope) -> String {
-    let suffix = match scope {
-        BackupScope::Full => "full",
-        BackupScope::Partitions => "partitions",
-        BackupScope::App0 => "app0",
-    };
-    format!("{reader_id}-{suffix}-backup.bin")
-}
-
-fn backup_preview_command(
-    port: &str,
-    baud: BaudRate,
-    start: u32,
-    len: u32,
-    out_file: &str,
-) -> String {
-    format!(
-        "$ espflash read-flash --port {port} --baud {} {start:#08x} {len:#08x} {out_file}",
-        baud.as_u32()
-    )
-}
-
-fn validate_reference_partition_layout() -> Result<String, String> {
-    const FLASH_SIZE_16MB: u32 = 0x100_0000;
-    const SECTOR_SIZE: u32 = 0x1000;
-    let mut prev_end = 0_u32;
-    let mut parsed_count = 0_usize;
-
-    for (name, _kind, offset_str, size_str, _purpose) in REFERENCE_PARTITION_MAP {
-        let offset = u32::from_str_radix(
-            offset_str
-                .strip_prefix("0x")
-                .or_else(|| offset_str.strip_prefix("0X"))
-                .unwrap_or(offset_str),
-            16,
-        )
-        .map_err(|_| format!("Invalid offset for {name}: {offset_str}"))?;
-        let hex_size = size_str.split_whitespace().next().unwrap_or(size_str);
-        let size = u32::from_str_radix(
-            hex_size
-                .strip_prefix("0x")
-                .or_else(|| hex_size.strip_prefix("0X"))
-                .unwrap_or(hex_size),
-            16,
-        )
-        .map_err(|_| format!("Invalid size for {name}: {size_str}"))?;
-
-        if offset % SECTOR_SIZE != 0 || size == 0 || size % SECTOR_SIZE != 0 {
-            return Err(format!(
-                "Partition {name} ({offset:#08x}, {size:#08x}) is not 4 KB sector aligned."
-            ));
-        }
-        let end = offset
-            .checked_add(size)
-            .ok_or_else(|| format!("Partition {name} overflows u32 bounds."))?;
-        if offset < prev_end {
-            return Err(format!(
-                "Partition {name} overlaps previous region (offset {offset:#08x} < {prev_end:#08x})."
-            ));
-        }
-        if end > FLASH_SIZE_16MB {
-            return Err(format!(
-                "Partition {name} exceeds 16 MB flash bounds (end {end:#08x})."
-            ));
-        }
-        prev_end = end;
-        parsed_count += 1;
-    }
-
-    Ok(format!(
-        "Reference layout check passed ({parsed_count} entries, 4 KB aligned, non-overlapping within 16 MB). Hardware partition repair writes remain disabled in this beta."
-    ))
-}
-
-fn ok_color(theme: ThemeMode) -> egui::Color32 {
-    match theme {
-        ThemeMode::PaperLight => egui::Color32::from_rgb(22, 101, 52),
-        ThemeMode::ObsidianDark => egui::Color32::from_rgb(134, 239, 172),
-    }
-}
-
-fn eink_status_ok_frame(theme: ThemeMode) -> egui::Frame {
-    let (bg, border) = match theme {
-        ThemeMode::PaperLight => (
-            egui::Color32::from_rgb(240, 253, 244),
-            egui::Color32::from_rgb(22, 101, 52),
-        ),
-        ThemeMode::ObsidianDark => (
-            egui::Color32::from_rgb(10, 32, 18),
-            egui::Color32::from_rgb(74, 222, 128),
-        ),
-    };
-    egui::Frame::NONE
-        .fill(bg)
-        .stroke(egui::Stroke::new(1.0_f32, border))
-        .corner_radius(egui::CornerRadius::ZERO)
-        .inner_margin(egui::Margin::symmetric(14, 10))
-}
-
-/// Warning status color, matching the companions' console palette.
-fn warning_color(theme: ThemeMode) -> egui::Color32 {
-    match theme {
-        ThemeMode::PaperLight => egui::Color32::from_rgb(146, 64, 14),
-        ThemeMode::ObsidianDark => egui::Color32::from_rgb(252, 211, 77),
-    }
-}
-
-/// Error status color, matching the companions' console palette.
-fn error_color(theme: ThemeMode) -> egui::Color32 {
-    match theme {
-        ThemeMode::PaperLight => egui::Color32::from_rgb(185, 28, 28),
-        ThemeMode::ObsidianDark => egui::Color32::from_rgb(252, 165, 165),
-    }
-}
-
-/// Exact sibling monochrome E-Ink dual-theme visuals (companions'
-/// `eink_visuals`): zero rounding, zero shadows, 1px hairlines.
-fn nuflash_visuals(theme: ThemeMode) -> egui::Visuals {
-    let dark = theme == ThemeMode::ObsidianDark;
-    let mut visuals = if dark {
-        egui::Visuals::dark()
-    } else {
-        egui::Visuals::light()
-    };
-    let (bg, ink, hover_bg, track_bg) = if dark {
-        (
-            egui::Color32::from_rgb(0, 0, 0),
-            egui::Color32::from_rgb(255, 255, 255),
-            egui::Color32::from_gray(38),
-            egui::Color32::from_gray(72),
-        )
-    } else {
-        (
-            egui::Color32::from_rgb(255, 255, 255),
-            egui::Color32::from_rgb(0, 0, 0),
-            egui::Color32::from_gray(232),
-            egui::Color32::from_gray(216),
-        )
-    };
-    visuals.dark_mode = dark;
-    visuals.override_text_color = None;
-    visuals.button_frame = true;
-    visuals.panel_fill = bg;
-    visuals.window_fill = bg;
-    visuals.window_stroke = egui::Stroke::new(1.5_f32, ink);
-    visuals.window_corner_radius = egui::CornerRadius::ZERO;
-    visuals.window_shadow = egui::Shadow::NONE;
-    visuals.popup_shadow = egui::Shadow::NONE;
-    visuals.widgets.noninteractive.bg_fill = bg;
-    visuals.widgets.noninteractive.weak_bg_fill = bg;
-    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, ink);
-    visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, ink);
-    visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::ZERO;
-    visuals.widgets.noninteractive.expansion = 0.0;
-    visuals.widgets.inactive.bg_fill = track_bg;
-    visuals.widgets.inactive.weak_bg_fill = bg;
-    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, ink);
-    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, ink);
-    visuals.widgets.inactive.corner_radius = egui::CornerRadius::ZERO;
-    visuals.widgets.inactive.expansion = 0.0;
-    visuals.widgets.hovered.bg_fill = hover_bg;
-    visuals.widgets.hovered.weak_bg_fill = hover_bg;
-    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.5_f32, ink);
-    visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.5_f32, ink);
-    visuals.widgets.hovered.corner_radius = egui::CornerRadius::ZERO;
-    visuals.widgets.hovered.expansion = 0.0;
-    visuals.widgets.active.bg_fill = hover_bg;
-    visuals.widgets.active.weak_bg_fill = hover_bg;
-    visuals.widgets.active.bg_stroke = egui::Stroke::new(2.5_f32, ink);
-    visuals.widgets.active.fg_stroke = egui::Stroke::new(2.0_f32, ink);
-    visuals.widgets.active.corner_radius = egui::CornerRadius::ZERO;
-    visuals.widgets.active.expansion = 0.0;
-    visuals.widgets.open.bg_fill = bg;
-    visuals.widgets.open.weak_bg_fill = bg;
-    visuals.widgets.open.bg_stroke = egui::Stroke::new(1.5_f32, ink);
-    visuals.widgets.open.fg_stroke = egui::Stroke::new(1.0_f32, ink);
-    visuals.widgets.open.corner_radius = egui::CornerRadius::ZERO;
-    visuals.widgets.open.expansion = 0.0;
-    visuals.selection.bg_fill = ink;
-    visuals.selection.stroke = egui::Stroke::new(1.0_f32, bg);
-    visuals.extreme_bg_color = bg;
-    visuals.faint_bg_color = bg;
-    visuals.hyperlink_color = if dark {
-        egui::Color32::from_rgb(96, 175, 255)
-    } else {
-        egui::Color32::from_rgb(0, 122, 204)
-    };
-    visuals
-}
-
-#[cfg(feature = "espflash-backend")]
-fn format_identity(identity: &DeviceIdentity) -> String {
-    let probe = &identity.probe;
-    let mut out = format!(
-        "{} · {} MB flash",
-        probe.chip.as_str(),
-        probe.flash_size_bytes / (1024 * 1024)
-    );
-    if let Some((major, minor)) = probe.chip_revision {
-        out.push_str(&format!(" · rev v{major}.{minor}"));
-    }
-    if let Some(mac) = &probe.mac_address {
-        out.push_str(&format!(" · MAC {mac}"));
-    }
-    if let Some(err) = &identity.partition_error {
-        out.push_str(&format!("\n{err}"));
-    } else {
-        for part in &identity.partitions {
-            out.push_str(&format!(
-                "\n{} @ {:#08x} ({} KB)",
-                part.label,
-                part.offset,
-                part.size / 1024
-            ));
-        }
-    }
-    out
-}
-
-fn format_stage(stage: FlashStage) -> &'static str {
-    match stage {
-        FlashStage::Idle => "Idle",
-        FlashStage::Connecting => "Connecting",
-        FlashStage::Probing => "Probing flash",
-        FlashStage::Erasing => "Erasing sectors",
-        FlashStage::RepairingPartitions => "Repairing partitions",
-        FlashStage::Writing => "Writing image",
-        FlashStage::Reading => "Reading backup",
-        FlashStage::Verifying => "Verifying digest",
-        FlashStage::Resetting => "Resetting device",
-        FlashStage::Done => "Complete",
-        FlashStage::Cancelled => "Cancelled",
-        FlashStage::Failed => "Failed",
-    }
-}
-
-const APP_ICON_BYTES: &[u8] = include_bytes!("../../../assets/icon.png");
-
-fn load_app_icon_data() -> std::sync::Arc<egui::IconData> {
-    let decoded = image::load_from_memory(APP_ICON_BYTES)
-        .expect("bundled app icon PNG must decode")
-        .to_rgba8();
-    let (width, height) = decoded.dimensions();
-    std::sync::Arc::new(egui::IconData {
-        rgba: decoded.into_raw(),
-        width,
-        height,
-    })
-}
 
 fn main() -> eframe::Result<()> {
     let _ = env_logger::try_init();
@@ -3452,6 +2667,7 @@ mod tests {
                 nuflash_version: APP_VERSION.into(),
                 flash_size_bytes: Some(16 * 1024 * 1024),
                 jedec_id: None,
+                mac_address: None,
             },
             path: PathBuf::from("backup.bin"),
         });
@@ -3646,5 +2862,104 @@ mod tests {
             .expect("16 MB reference partition map should be valid");
         assert!(msg.contains("7 entries"));
         assert!(msg.contains("16 MB"));
+    }
+
+    #[test]
+    fn verify_only_propagates_and_backup_request_range_clamps_4mb() {
+        let run_verify = flash_plan_options_for_run(true, true);
+        assert!(run_verify.verify_only);
+        assert!(run_verify.verify_after_write);
+        assert!(!run_verify.erase_before_write);
+        assert!(!run_verify.repair_partitions);
+
+        let run_write = flash_plan_options_for_run(true, false);
+        assert!(!run_write.verify_only);
+
+        assert_eq!(BackupScope::Full.request_range(4), (0, None));
+        assert_eq!(BackupScope::Partitions.request_range(4), (0, Some(0x10000)));
+        assert_eq!(BackupScope::App0.request_range(4), (0x10000, Some(0x3F_0000)));
+        assert_eq!(BackupScope::App0.request_range(16), (0x10000, Some(0x60_0000)));
+
+        let mut app = NuflashApp::default();
+        app.accepted_risk = true;
+        app.selected_bin_path = Some(PathBuf::from("firmware.bin"));
+        app.ports.push(DetectedPort {
+            name: "/dev/ttyACM0".into(),
+            product: "ESP32-C3".into(),
+            vid_pid: Some((0x303A, 0x1001)),
+            likely_esp: true,
+        });
+        assert!(!app.can_initiate_flash());
+        app.verify_only = true;
+        assert!(app.can_initiate_flash());
+    }
+
+    #[test]
+    fn poll_worker_preserves_identity_and_cancel_until_backup_channels_finish() {
+        let mut app = NuflashApp::default();
+        app.identity_text = Some("ESP32-C3 · 16 MB".into());
+        let (ptx, prx) = mpsc::channel();
+        let (btx, brx) = mpsc::channel();
+        let cancel = Arc::new(AtomicBool::new(false));
+        app.active_rx = Some(prx);
+        app.backup_result_rx = Some(brx);
+        app.active_cancel = Some(cancel);
+        let ctx = egui::Context::default();
+
+        // Progress finishes first; cancel handle must stay alive until backup_result_rx drains.
+        ptx.send(FlashEvent {
+            stage: FlashStage::Done,
+            progress_percent: 100,
+            message: "Backup complete".into(),
+        })
+        .unwrap();
+        app.poll_worker(&ctx);
+        assert!(app.active_rx.is_none());
+        assert!(app.active_cancel.is_some());
+
+        btx.send(Ok(("Backup saved".into(), None))).unwrap();
+        app.poll_worker(&ctx);
+        assert!(app.backup_result_rx.is_none());
+        assert!(app.active_cancel.is_none());
+        assert_eq!(app.status_line, "Backup saved");
+        assert_eq!(app.identity_text.as_deref(), Some("ESP32-C3 · 16 MB"));
+    }
+
+    #[test]
+    fn poll_worker_reaps_finished_handles_and_drop_cancels_and_joins_workers() {
+        let mut app = NuflashApp::default();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let exited = Arc::new(AtomicBool::new(false));
+        let worker_cancel = Arc::clone(&cancel);
+        let worker_exited = Arc::clone(&exited);
+        let (_tx, rx) = mpsc::channel::<IdentityResult>();
+        app.identity_rx = Some(rx);
+        app.active_cancel = Some(Arc::clone(&cancel));
+        app.worker_handles.push(thread::spawn(move || {
+            while !worker_cancel.load(Ordering::Acquire) {
+                thread::sleep(Duration::from_millis(5));
+            }
+            worker_exited.store(true, Ordering::Release);
+        }));
+
+        // Identity channel still open -> active_cancel must remain set during poll_worker.
+        let ctx = egui::Context::default();
+        app.poll_worker(&ctx);
+        assert!(app.active_cancel.is_some());
+
+        // Dropping NuflashApp signals active_cancel and joins worker threads cleanly.
+        drop(app);
+        assert!(cancel.load(Ordering::Acquire));
+        assert!(exited.load(Ordering::Acquire));
+
+        // Finished handles are reaped by poll_worker.
+        let mut app2 = NuflashApp::default();
+        app2.worker_handles.push(thread::spawn(|| {}));
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while !app2.worker_handles.is_empty() && std::time::Instant::now() < deadline {
+            app2.poll_worker(&ctx);
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(app2.worker_handles.is_empty());
     }
 }

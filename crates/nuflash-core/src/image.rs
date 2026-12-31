@@ -78,6 +78,10 @@ pub enum ImageParseError {
     TooShort { actual: usize, min: usize },
     #[error("Invalid ESP-IDF image magic byte: expected {expected:#04x}, got {actual:#04x}")]
     InvalidMagic { expected: u8, actual: u8 },
+    #[error("Invalid ESP-IDF image flash mode {actual} (expected 0..=3)")]
+    InvalidFlashMode { actual: u8 },
+    #[error("Invalid ESP-IDF image flash size/frequency byte {actual:#04x}")]
+    InvalidFlashSizeFreq { actual: u8 },
     #[error("Invalid ESP-IDF image segment count {actual} (expected 1..={max})")]
     InvalidSegmentCount { actual: u8, max: u8 },
     #[error("Image chip ID {actual} ({detected}) does not match target reader {expected}")]
@@ -161,17 +165,13 @@ pub fn parse_esp_image_header(bytes: &[u8]) -> Result<EspImageHeader, ImageParse
     let flash_size_freq = bytes[3];
     // ESP-IDF image header: flash_mode 0..=3 (QIO, QOUT, DIO, DOUT).
     if flash_mode > 3 {
-        return Err(ImageParseError::InvalidMagic {
-            expected: 3,
-            actual: flash_mode,
-        });
+        return Err(ImageParseError::InvalidFlashMode { actual: flash_mode });
     }
     // High nibble encodes flash size (0=1MB .. 6=64MB), low nibble encodes freq (0=40M,1=26M,2=20M,0xF=80M).
     let flash_size_code = flash_size_freq >> 4;
     let flash_freq_code = flash_size_freq & 0x0F;
     if flash_size_code > 6 || !matches!(flash_freq_code, 0 | 1 | 2 | 0x0F) {
-        return Err(ImageParseError::InvalidMagic {
-            expected: 0x0F,
+        return Err(ImageParseError::InvalidFlashSizeFreq {
             actual: flash_size_freq,
         });
     }
@@ -321,7 +321,7 @@ fn check_chip_id(
 /// ESP-IDF `esp_rom_crc32_le(UINT32_MAX, bytes, len)` for the `otadata` CRC
 /// (see `nuflash-esp` for the seed-inversion rationale; not the IEEE CRC-32
 /// check value).
-fn esp_rom_crc32_le(bytes: &[u8]) -> u32 {
+pub fn esp_rom_crc32_le(bytes: &[u8]) -> u32 {
     let mut crc: u32 = 0; // ~u32::MAX
     for &b in bytes {
         crc ^= u32::from(b);
@@ -336,12 +336,21 @@ fn esp_rom_crc32_le(bytes: &[u8]) -> u32 {
     !crc
 }
 
-/// Verify embedded `otadata` partition (two 4 KB sectors) when present in a merged image.
-fn verify_embedded_otadata(data: &[u8]) -> Result<(), ImageParseError> {
+/// Validate ESP-IDF `otadata` sectors (4 KB each): every non-erased sector must
+/// carry a valid `ota_state` (`0..=4` or `u32::MAX`), matching ROM CRC-32, and
+/// erased (`0xFF`) trailing bytes past offset 32.
+pub fn validate_otadata_sectors(data: &[u8]) -> Result<(), ImageParseError> {
     let sector_len = FLASH_SECTOR_SIZE as usize;
     for (idx, sector) in data.chunks_exact(sector_len).enumerate() {
         if sector.iter().all(|&b| b == 0xFF) {
             continue;
+        }
+        let ota_state = u32::from_le_bytes([sector[24], sector[25], sector[26], sector[27]]);
+        if !matches!(ota_state, 0..=4 | u32::MAX) {
+            return Err(ImageParseError::InvalidChecksum {
+                expected: 0,
+                actual: (ota_state & 0xFF) as u8,
+            });
         }
         let expected_crc = esp_rom_crc32_le(&sector[0..4]);
         let stored_crc = u32::from_le_bytes([sector[28], sector[29], sector[30], sector[31]]);
@@ -351,9 +360,18 @@ fn verify_embedded_otadata(data: &[u8]) -> Result<(), ImageParseError> {
                 actual: (stored_crc & 0xFF) as u8,
             });
         }
-        let _ = idx;
+        if let Some(rel) = sector[32..].iter().position(|&b| b != 0xFF) {
+            return Err(ImageParseError::TrailingBytes {
+                offset: idx.saturating_mul(sector_len) + 32 + rel,
+            });
+        }
     }
     Ok(())
+}
+
+/// Verify embedded `otadata` partition (two 4 KB sectors) when present in a merged image.
+fn verify_embedded_otadata(data: &[u8]) -> Result<(), ImageParseError> {
+    validate_otadata_sectors(data)
 }
 
 /// Verify a merged/full ESP32 flash image flashed at `0x0000`.
@@ -1153,6 +1171,48 @@ mod tests {
                 b"12345678901234567890123456789012345678901234567890123456789012345678901234567890"
             )),
             "57edf4a22be3c955ac49da2e2107b67a"
+        );
+    }
+
+    #[test]
+    fn header_reports_dedicated_flash_mode_and_freq_errors() {
+        let mut bad_mode = make_image_header(5);
+        bad_mode[2] = 9;
+        assert_eq!(
+            parse_esp_image_header(&bad_mode),
+            Err(ImageParseError::InvalidFlashMode { actual: 9 })
+        );
+
+        let mut bad_freq = make_image_header(5);
+        bad_freq[3] = 0x25; // valid size nibble 2, invalid freq nibble 5
+        assert_eq!(
+            parse_esp_image_header(&bad_freq),
+            Err(ImageParseError::InvalidFlashSizeFreq { actual: 0x25 })
+        );
+    }
+
+    #[test]
+    fn validate_otadata_sectors_rejects_bad_state_and_trailing_bytes() {
+        let mut data = vec![0xFFu8; 0x2000];
+        // Valid seq=1, state=0, matching CRC.
+        data[0..4].copy_from_slice(&1u32.to_le_bytes());
+        data[24..28].copy_from_slice(&0u32.to_le_bytes());
+        let crc = esp_rom_crc32_le(&data[0..4]);
+        data[28..32].copy_from_slice(&crc.to_le_bytes());
+        assert_eq!(validate_otadata_sectors(&data), Ok(()));
+
+        let mut bad_state = data.clone();
+        bad_state[24..28].copy_from_slice(&99u32.to_le_bytes());
+        assert!(matches!(
+            validate_otadata_sectors(&bad_state),
+            Err(ImageParseError::InvalidChecksum { .. })
+        ));
+
+        let mut trailing = data;
+        trailing[40] = 0x00;
+        assert_eq!(
+            validate_otadata_sectors(&trailing),
+            Err(ImageParseError::TrailingBytes { offset: 40 })
         );
     }
 }

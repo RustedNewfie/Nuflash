@@ -4,34 +4,44 @@
 //! Aligns with `crosspoint-reader/xteink-flasher`, `crosspoint-reader/crosspoint-tools`,
 //! `uxjulia/inky-self-hosted`, and `crosspointreader.com/debug`.
 
-use chrono::Utc;
 use nuflash_core::image::{
-    parse_partition_entries_for_flash, verify_esp_image_integrity, verify_image_chip,
-    verify_merged_flash_image, ImageParseError, PartitionEntry, ESP_IMAGE_MAGIC,
-    ESP_PARTITION_TYPE_APP,
+    parse_partition_entries_for_flash, validate_otadata_sectors, verify_esp_image_integrity,
+    verify_image_chip, verify_merged_flash_image, ImageParseError, PartitionEntry, ESP_IMAGE_MAGIC,
+    ESP_PARTITION_TABLE_SIZE, ESP_PARTITION_TYPE_APP,
 };
 use nuflash_core::{
-    sha256_hex, sha256_reader, validate_app_slot_fit, validate_bootloader_partition_guard,
-    validate_flash_plan, BackupManifest, BaudRate, ChipFamily, FlashPlan, FlashSegment,
-    StreamingSha256, ValidationError, APP_VERSION, DEFAULT_PARTITION_TABLE_OFFSET,
+    sha256_hex, validate_app_slot_fit, validate_bootloader_partition_guard, validate_flash_plan,
+    BaudRate, ChipFamily, FlashPlan, FlashSegment, ValidationError, DEFAULT_PARTITION_TABLE_OFFSET,
     FLASH_SECTOR_SIZE,
 };
-use serialport::{available_ports, SerialPortType};
 use std::collections::{HashSet, VecDeque};
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufWriter, Read, Write};
-use std::path::{Path, PathBuf};
+use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use thiserror::Error;
 
+mod backup;
 #[cfg(feature = "espflash-backend")]
 mod espflash_transport;
+mod port_scan;
+
+pub use backup::{
+    backup_device_readonly, backup_flash_to_file, backup_flash_to_file_with_progress,
+    build_backup_manifest, build_backup_manifest_from_reader, BackupProof,
+};
 #[cfg(feature = "espflash-backend")]
-pub use espflash_transport::{identify_device, EspflashTransport};
+pub use espflash_transport::{identify_device, identify_device_with_cancel, EspflashTransport};
+pub use port_scan::{
+    classify_esp_port, is_likely_esp_port, list_serial_ports, sort_detected_ports, DetectedPort,
+};
+
+#[cfg(any(test, feature = "espflash-backend"))]
+pub(crate) use backup::TempFileGuard;
+#[cfg(test)]
+pub(crate) use backup::{manifest_path_for, manifest_to_json};
 
 /// Default serial read/write timeout for ROM bootloader operations.
 pub const DEFAULT_SERIAL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -87,24 +97,6 @@ pub fn compute_segment_write_timeout(size_bytes: usize, baud: BaudRate) -> Durat
         .min(MAX_SCALED_WRITE_TIMEOUT)
 }
 
-/// Known Espressif & USB-UART bridge VIDs commonly used on ESP32 e-ink readers.
-const KNOWN_ESP_USB_VIDS: [u16; 4] = [
-    0x303A, // Espressif native USB Serial/JTAG (ESP32-C3 / S3)
-    0x10C4, // Silicon Labs CP210x
-    0x1A86, // WCH CH340 / CH343 / CH9102
-    0x0403, // FTDI USB-UART
-];
-
-/// Well-known Espressif native USB Serial/JTAG PIDs for higher-confidence ranking.
-const KNOWN_ESPRESSIF_PIDS: [u16; 3] = [0x1001, 0x0002, 0x4001];
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DetectedPort {
-    pub name: String,
-    pub product: String,
-    pub vid_pid: Option<(u16, u16)>,
-    pub likely_esp: bool,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FlashStage {
@@ -149,80 +141,6 @@ pub struct DeviceIdentity {
     pub partition_error: Option<String>,
 }
 
-/// Proof of a full-flash backup that a guarded flash may rely on:
-/// either completed earlier in this session or loaded from an existing
-/// backup file plus its `.manifest.json` sidecar. The file hash is
-/// re-verified against the manifest immediately before writing, so a
-/// stale, truncated or swapped backup cannot satisfy the guardrail.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BackupProof {
-    pub manifest: BackupManifest,
-    pub path: PathBuf,
-}
-
-impl BackupProof {
-    /// Load proof for an existing backup `.bin`, reading the sibling
-    /// `.manifest.json` written by the backup pipeline. The backup file
-    /// itself is hashed during guarded-flash validation, not here.
-    pub fn load(backup_path: &Path) -> Result<Self, EspError> {
-        let manifest_path = manifest_path_for(backup_path);
-        let text = fs::read_to_string(&manifest_path).map_err(|err| {
-            EspError::Guardrail(format!(
-                "cannot read backup manifest {}: {err}. Flashing requires a full backup                  with its .manifest.json sidecar; run a full backup first.",
-                manifest_path.display()
-            ))
-        })?;
-        let manifest: BackupManifest = serde_json::from_str(&text).map_err(|err| {
-            EspError::Guardrail(format!(
-                "backup manifest {} is not valid: {err}",
-                manifest_path.display()
-            ))
-        })?;
-        Ok(Self {
-            manifest,
-            path: backup_path.to_path_buf(),
-        })
-    }
-
-    /// Validate this proof against the probed device: same chip, full
-    /// flash from offset 0, length equal to the probed flash size, and
-    /// the file on disk still hashes to the manifest SHA-256.
-    pub fn validate_for(&self, probe: &ProbeInfo) -> Result<(), EspError> {
-        let m = &self.manifest;
-        if m.chip != probe.chip {
-            return Err(EspError::Guardrail(format!(
-                "backup is for {} but the connected device is {}; refusing to flash                  without a backup of this device",
-                m.chip.as_str(),
-                probe.chip.as_str()
-            )));
-        }
-        if m.start_offset != 0 || m.length_bytes != u64::from(probe.flash_size_bytes) {
-            return Err(EspError::Guardrail(format!(
-                "backup is not a full-flash backup of this device (offset {:#x}, {} B;                  device flash is {} B); run a full backup first",
-                m.start_offset, m.length_bytes, probe.flash_size_bytes
-            )));
-        }
-        if let Some(flash_size) = m.flash_size_bytes {
-            if flash_size != probe.flash_size_bytes {
-                return Err(EspError::Guardrail(format!(
-                    "backup manifest flash size {flash_size} B does not match probed                      flash size {} B",
-                    probe.flash_size_bytes
-                )));
-            }
-        }
-        match m.verify_file(&self.path) {
-            Ok(true) => Ok(()),
-            Ok(false) => Err(EspError::Guardrail(format!(
-                "backup file {} does not match its manifest SHA-256/length;                  it is corrupt or was replaced. Run a fresh full backup.",
-                self.path.display()
-            ))),
-            Err(err) => Err(EspError::Guardrail(format!(
-                "cannot verify backup file {}: {err}",
-                self.path.display()
-            ))),
-        }
-    }
-}
 
 /// One firmware segment payload for a guarded flash, with the expected
 /// SHA-256 of `data` when the source provides one (catalog/release
@@ -420,99 +338,37 @@ fn read_region_chunked_inner<T: FlashTransport + ?Sized>(
     Ok(())
 }
 
-/// Returns `true` if the USB VID belongs to Espressif or common ESP32 USB-UART bridges.
-pub fn is_likely_esp_port(vid_pid: Option<(u16, u16)>) -> bool {
-    match vid_pid {
-        Some((vid, _)) => KNOWN_ESP_USB_VIDS.contains(&vid),
-        None => false,
-    }
-}
-
-/// Compute a deterministic ranking score for port discovery (higher = stronger ESP32 match).
-pub fn classify_esp_port(vid_pid: Option<(u16, u16)>, product: &str) -> u8 {
-    let lower = product.to_ascii_lowercase();
-    let keyword_bonus: u8 = if lower.contains("espressif")
-        || lower.contains("esp32")
-        || lower.contains("xteink")
-        || lower.contains("jtag/serial")
-    {
-        20
-    } else if lower.contains("cp210") || lower.contains("ch34") || lower.contains("ch9102") {
-        5
-    } else {
-        0
-    };
-
-    let vid_pid_score: u8 = match vid_pid {
-        Some((0x303A, pid)) if KNOWN_ESPRESSIF_PIDS.contains(&pid) => 80,
-        Some((0x303A, _)) => 70,
-        Some((0x10C4, 0xEA60)) | Some((0x1A86, 0x55D4)) | Some((0x1A86, 0x7523)) => 50,
-        Some((vid, _)) if KNOWN_ESP_USB_VIDS.contains(&vid) => 30,
-        _ => 0,
-    };
-
-    vid_pid_score.saturating_add(keyword_bonus)
-}
-
-/// Enumerate serial ports and deterministically sort highest-confidence ESP32 devices first.
-pub fn list_serial_ports() -> Result<Vec<DetectedPort>, EspError> {
-    let ports = available_ports().map_err(|e| EspError::PortEnumeration(e.to_string()))?;
-    let mut results = Vec::with_capacity(ports.len());
-    for p in ports {
-        let (product, vid_pid) = match p.port_type {
-            SerialPortType::UsbPort(info) => (
-                info.product
-                    .unwrap_or_else(|| "USB Serial Device".to_string()),
-                Some((info.vid, info.pid)),
-            ),
-            _ => ("Serial Port".to_string(), None),
-        };
-        let likely_esp = is_likely_esp_port(vid_pid);
-        results.push(DetectedPort {
-            name: p.port_name,
-            product,
-            vid_pid,
-            likely_esp,
-        });
-    }
-    sort_detected_ports(&mut results);
-    Ok(results)
-}
-
-/// Deterministic sort: highest ESP32 match score first, then `likely_esp`, then port name.
-pub fn sort_detected_ports(ports: &mut [DetectedPort]) {
-    ports.sort_by(|a, b| {
-        let sa = classify_esp_port(a.vid_pid, &a.product);
-        let sb = classify_esp_port(b.vid_pid, &b.product);
-        sb.cmp(&sa)
-            .then_with(|| b.likely_esp.cmp(&a.likely_esp))
-            .then_with(|| a.name.cmp(&b.name))
-    });
-}
-
 /// Partition-table sector size read during identification.
 pub const PARTITION_TABLE_READ_BYTES: u32 = 0x1000;
 
 /// Connect, probe and read the partition table without modifying the
-/// device. Partition-table parse/read failures are reported in
-/// `DeviceIdentity::partition_error` instead of failing identification,
-/// so a blank or corrupted table still yields chip/flash/MAC identity.
-pub fn identify_device_with_transport<T: FlashTransport>(
+/// device while polling `cancel` between transport calls. Partition-table
+/// parse/read failures are reported in `DeviceIdentity::partition_error`
+/// instead of failing identification, so a blank or corrupted table still
+/// yields chip/flash/MAC identity.
+pub fn identify_device_with_transport_cancellable<T: FlashTransport>(
     transport: &mut T,
     port: &str,
     baud: BaudRate,
+    cancel: &AtomicBool,
 ) -> Result<DeviceIdentity, EspError> {
+    check_cancel(cancel, FlashStage::Connecting)?;
     transport.connect(port, baud, DEFAULT_SERIAL_TIMEOUT)?;
+    check_cancel(cancel, FlashStage::Probing)?;
     let probe = transport.probe()?;
+    check_cancel(cancel, FlashStage::Reading)?;
     let (partitions, partition_error) =
         match transport.read_region(DEFAULT_PARTITION_TABLE_OFFSET, PARTITION_TABLE_READ_BYTES) {
-            Ok(bytes) => match parse_partition_entries_for_flash(&bytes, probe.flash_size_bytes) {
-                Ok(entries) => (entries, None),
-                Err(err) => (
-                    Vec::new(),
-                    Some(format!("partition table parse failed: {err}")),
-                ),
-            },
+            Ok(bytes) => {
+                check_cancel(cancel, FlashStage::Reading)?;
+                match parse_partition_entries_for_flash(&bytes, probe.flash_size_bytes) {
+                    Ok(entries) => (entries, None),
+                    Err(err) => (
+                        Vec::new(),
+                        Some(format!("partition table parse failed: {err}")),
+                    ),
+                }
+            }
             Err(err) => (
                 Vec::new(),
                 Some(format!("partition table read failed: {err}")),
@@ -523,6 +379,19 @@ pub fn identify_device_with_transport<T: FlashTransport>(
         partitions,
         partition_error,
     })
+}
+
+/// Connect, probe and read the partition table without modifying the
+/// device. Partition-table parse/read failures are reported in
+/// `DeviceIdentity::partition_error` instead of failing identification,
+/// so a blank or corrupted table still yields chip/flash/MAC identity.
+pub fn identify_device_with_transport<T: FlashTransport>(
+    transport: &mut T,
+    port: &str,
+    baud: BaudRate,
+) -> Result<DeviceIdentity, EspError> {
+    let cancel = AtomicBool::new(false);
+    identify_device_with_transport_cancellable(transport, port, baud, &cancel)
 }
 
 /// Provide actionable recovery guidance when a flash attempt aborts or fails.
@@ -547,539 +416,11 @@ pub fn recovery_guidance(stage: FlashStage, mutating_started: bool) -> &'static 
     }
 }
 
-/// Generate a backup manifest from an in-memory buffer with checked 32-bit flash range conversion.
-pub fn build_backup_manifest(
-    device_id: &str,
-    chip: ChipFamily,
-    start_offset: u32,
-    dump: &[u8],
-) -> Result<BackupManifest, EspError> {
-    let length_u32 =
-        u32::try_from(dump.len()).map_err(|_| EspError::LengthOverflow { actual: dump.len() })?;
-    Ok(BackupManifest {
-        device_id: device_id.to_string(),
-        chip,
-        start_offset,
-        length_bytes: u64::from(length_u32),
-        sha256: sha256_hex(dump),
-        created_at_utc: Utc::now(),
-        nuflash_version: APP_VERSION.to_string(),
-        flash_size_bytes: None,
-        jedec_id: None,
-    })
-}
 
-/// Generate a backup manifest from any `Read` stream using a bounded stack buffer.
-pub fn build_backup_manifest_from_reader<R: Read>(
-    device_id: &str,
-    chip: ChipFamily,
-    start_offset: u32,
-    length_bytes: u64,
-    reader: R,
-) -> io::Result<BackupManifest> {
-    let sha256 = sha256_reader(reader)?;
-    Ok(BackupManifest {
-        device_id: device_id.to_string(),
-        chip,
-        start_offset,
-        length_bytes,
-        sha256,
-        created_at_utc: Utc::now(),
-        nuflash_version: APP_VERSION.to_string(),
-        flash_size_bytes: None,
-        jedec_id: None,
-    })
-}
-
-/// RAII cleanup guard removing an uncommitted temporary backup file on error or drop.
-struct TempFileGuard {
-    path: PathBuf,
-    active: bool,
-}
-
-impl TempFileGuard {
-    fn new(path: PathBuf) -> Self {
-        Self { path, active: true }
-    }
-
-    fn commit(&mut self) {
-        self.active = false;
-    }
-}
-
-impl Drop for TempFileGuard {
-    fn drop(&mut self) {
-        if self.active {
-            let _ = fs::remove_file(&self.path);
-        }
-    }
-}
-
-fn parent_dir_or_dot(path: &Path) -> &Path {
-    path.parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."))
-}
-
-fn open_unique_temp_file(out_path: &Path, label: &str) -> io::Result<(PathBuf, File)> {
-    let parent = parent_dir_or_dot(out_path);
-    let stem = out_path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "output path must end with a valid UTF-8 filename",
-            )
-        })?;
-    let pid = std::process::id();
-    for attempt in 0u32..8 {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let candidate = parent.join(format!(".{stem}.{pid}.{nanos}.{attempt}.{label}"));
-        let mut opts = OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(0o600);
-        }
-        match opts.open(&candidate) {
-            Ok(file) => return Ok((candidate, file)),
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(err) => return Err(err),
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "failed to create unique temporary backup file",
-    ))
-}
-
-fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
-    #[cfg(windows)]
-    {
-        for attempt in 0u8..3 {
-            match fs::rename(from, to) {
-                Ok(()) => return Ok(()),
-                Err(err) if attempt < 2 && err.kind() == io::ErrorKind::PermissionDenied => {
-                    thread::sleep(Duration::from_millis(25 * u64::from(attempt + 1)));
-                }
-                Err(err) => return Err(err),
-            }
-        }
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    {
-        fs::rename(from, to)
-    }
-}
-
-fn sync_parent_dir(out_path: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    {
-        let dir = File::open(parent_dir_or_dot(out_path))?;
-        dir.sync_all()?;
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = out_path;
-    }
-    Ok(())
-}
-
-fn manifest_path_for(out_path: &Path) -> PathBuf {
-    let mut name = out_path
-        .file_name()
-        .map(|s| s.to_os_string())
-        .unwrap_or_else(|| std::ffi::OsString::from("backup.bin"));
-    if let Some(utf8) = name.to_str() {
-        let manifest_name = if let Some(base) = utf8.strip_suffix(".bin") {
-            format!("{base}.manifest.json")
-        } else {
-            format!("{utf8}.manifest.json")
-        };
-        return parent_dir_or_dot(out_path).join(manifest_name);
-    }
-    name.push(".manifest.json");
-    parent_dir_or_dot(out_path).join(name)
-}
-
-fn json_escape(value: &str) -> String {
-    let mut out = String::with_capacity(value.len() + 2);
-    out.push('"');
-    for ch in value.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
-fn chip_serde_name(chip: ChipFamily) -> &'static str {
-    match chip {
-        ChipFamily::Esp32C3 => "esp32-c3",
-        ChipFamily::Esp32S3 => "esp32-s3",
-        ChipFamily::Esp32S31 => "esp32-s31",
-    }
-}
-
-fn manifest_to_json(manifest: &BackupManifest) -> String {
-    let flash_size = manifest
-        .flash_size_bytes
-        .map_or_else(|| "null".to_string(), |v| v.to_string());
-    let jedec = manifest
-        .jedec_id
-        .map_or_else(|| "null".to_string(), |v| v.to_string());
-    format!(
-        "{{\n  \"device_id\": {},\n  \"chip\": \"{}\",\n  \"start_offset\": {},\n  \"length_bytes\": {},\n  \"sha256\": {},\n  \"created_at_utc\": {},\n  \"nuflash_version\": {},\n  \"flash_size_bytes\": {},\n  \"jedec_id\": {}\n}}\n",
-        json_escape(&manifest.device_id),
-        chip_serde_name(manifest.chip),
-        manifest.start_offset,
-        manifest.length_bytes,
-        json_escape(&manifest.sha256),
-        json_escape(&manifest.created_at_utc.to_rfc3339()),
-        json_escape(&manifest.nuflash_version),
-        flash_size,
-        jedec
-    )
-}
-
-fn stage_manifest_temp(
-    out_path: &Path,
-    manifest: &BackupManifest,
-) -> io::Result<(PathBuf, PathBuf, TempFileGuard)> {
-    let manifest_path = manifest_path_for(out_path);
-    let (tmp_path, file) = open_unique_temp_file(&manifest_path, "nuflash-manifest-tmp")?;
-    let guard = TempFileGuard::new(tmp_path.clone());
-    let payload = manifest_to_json(manifest);
-    {
-        let mut writer = BufWriter::new(file);
-        writer.write_all(payload.as_bytes())?;
-        writer.flush()?;
-        writer.get_ref().sync_all()?;
-    }
-    Ok((manifest_path, tmp_path, guard))
-}
-
-/// Read a flash region via `transport`, stream it to a unique sibling temp file (`create_new`),
-/// hash inline with SHA-256, sync file and parent directory, atomically rename into `out_path`,
-/// and write a matching `.manifest.json` file alongside it.
-#[allow(clippy::too_many_arguments)]
-pub fn backup_flash_to_file_with_progress<T: FlashTransport>(
-    transport: &mut T,
-    port: &str,
-    baud: BaudRate,
-    device_id: &str,
-    chip: ChipFamily,
-    start_offset: u32,
-    length_bytes: u32,
-    out_path: &Path,
-    progress_tx: Option<Sender<FlashEvent>>,
-    cancel: &AtomicBool,
-) -> Result<BackupManifest, EspError> {
-    backup_readonly_inner(
-        transport,
-        port,
-        baud,
-        device_id,
-        Some(chip),
-        start_offset,
-        Some(length_bytes),
-        out_path,
-        progress_tx,
-        cancel,
-    )
-    .map(|(_, manifest)| manifest)
-}
-
-/// Read-only backup that trusts the probed device instead of a catalog
-/// profile: chip family and flash size come from `probe()`, and
-/// `length_bytes: None` backs up from `start_offset` to the end of the
-/// probed flash. This is the phase-1 hardware path; it never writes to
-/// the device, so every supported chip family (including ESP32-S31,
-/// whose writes are backup-guarded) may be backed up.
-#[allow(clippy::too_many_arguments)]
-pub fn backup_device_readonly<T: FlashTransport>(
-    transport: &mut T,
-    port: &str,
-    baud: BaudRate,
-    device_id: &str,
-    start_offset: u32,
-    length_bytes: Option<u32>,
-    out_path: &Path,
-    progress_tx: Option<Sender<FlashEvent>>,
-    cancel: &AtomicBool,
-) -> Result<(ProbeInfo, BackupManifest), EspError> {
-    backup_readonly_inner(
-        transport,
-        port,
-        baud,
-        device_id,
-        None,
-        start_offset,
-        length_bytes,
-        out_path,
-        progress_tx,
-        cancel,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn backup_readonly_inner<T: FlashTransport>(
-    transport: &mut T,
-    port: &str,
-    baud: BaudRate,
-    device_id: &str,
-    expected_chip: Option<ChipFamily>,
-    start_offset: u32,
-    length_bytes: Option<u32>,
-    out_path: &Path,
-    progress_tx: Option<Sender<FlashEvent>>,
-    cancel: &AtomicBool,
-) -> Result<(ProbeInfo, BackupManifest), EspError> {
-    let mut tracker = ProgressTracker::new_backup(progress_tx);
-    let result = (|| -> Result<(ProbeInfo, BackupManifest), EspError> {
-        if !start_offset.is_multiple_of(FLASH_SECTOR_SIZE) {
-            return Err(EspError::InvalidBackupRequest(format!(
-                "start_offset {start_offset:#x} is not aligned to {FLASH_SECTOR_SIZE:#x} byte sector boundary"
-            )));
-        }
-        if length_bytes == Some(0) {
-            return Err(EspError::InvalidBackupRequest(
-                "backup length must be greater than zero".to_string(),
-            ));
-        }
-        if let Some(length) = length_bytes {
-            start_offset.checked_add(length).ok_or_else(|| {
-                EspError::InvalidBackupRequest(format!(
-                    "backup range overflows u32 address space ({start_offset:#x} + {length:#x})"
-                ))
-            })?;
-        }
-
-        check_cancel(cancel, FlashStage::Connecting)?;
-        tracker.emit(
-            FlashStage::Connecting,
-            5,
-            format!("Opening {port} at {} baud for backup", baud.as_u32()),
-        );
-        transport.connect(port, baud, DEFAULT_SERIAL_TIMEOUT)?;
-
-        check_cancel(cancel, FlashStage::Probing)?;
-        tracker.emit(
-            FlashStage::Probing,
-            15,
-            "Probing ESP32 chip & JEDEC flash ID",
-        );
-        let probe = transport.probe()?;
-        if let Some(chip) = expected_chip {
-            if probe.chip != chip {
-                return Err(EspError::BackupChipMismatch {
-                    probed_chip: probe.chip.as_str().to_string(),
-                    probed_flash: probe.flash_size_bytes,
-                    expected_chip: chip.as_str().to_string(),
-                });
-            }
-        }
-        let chip = probe.chip;
-        let length_bytes = match length_bytes {
-            Some(length) => length,
-            None => probe
-                .flash_size_bytes
-                .checked_sub(start_offset)
-                .ok_or_else(|| {
-                    EspError::InvalidBackupRequest(format!(
-                        "backup start {start_offset:#x} exceeds probed flash size {:#x}",
-                        probe.flash_size_bytes
-                    ))
-                })?,
-        };
-        if length_bytes == 0 {
-            return Err(EspError::InvalidBackupRequest(
-                "backup length must be greater than zero".to_string(),
-            ));
-        }
-        let end = start_offset.checked_add(length_bytes).ok_or_else(|| {
-            EspError::InvalidBackupRequest(format!(
-                "backup range overflows u32 address space ({start_offset:#x} + {length_bytes:#x})"
-            ))
-        })?;
-        if end > probe.flash_size_bytes {
-            return Err(EspError::InvalidBackupRequest(format!(
-                "backup range {start_offset:#x}..{end:#x} exceeds probed flash size {:#x}",
-                probe.flash_size_bytes
-            )));
-        }
-
-        let (tmp_path, file) = open_unique_temp_file(out_path, "nuflash-tmp")?;
-        let mut guard = TempFileGuard::new(tmp_path.clone());
-        let mut hasher = StreamingSha256::new();
-        let mut written_bytes: u64 = 0;
-        let total_u64 = u64::from(length_bytes);
-
-        {
-            let mut writer = BufWriter::new(file);
-            transport.read_region_chunked_with_cancel(
-                start_offset,
-                length_bytes,
-                FLASH_STREAM_CHUNK_BYTES,
-                cancel,
-                FlashStage::Reading,
-                &mut |chunk| {
-                    check_cancel(cancel, FlashStage::Reading)?;
-                    writer.write_all(chunk)?;
-                    hasher.update(chunk);
-                    written_bytes = written_bytes.checked_add(chunk.len() as u64).ok_or(
-                        EspError::LengthOverflow {
-                            actual: chunk.len(),
-                        },
-                    )?;
-                    let pct = 20 + ((written_bytes.saturating_mul(70)) / total_u64) as u8;
-                    tracker.emit(
-                        FlashStage::Reading,
-                        pct.min(90),
-                        format!("Reading backup ({written_bytes} / {total_u64} B)"),
-                    );
-                    Ok(())
-                },
-            )?;
-            writer.flush()?;
-            writer.get_ref().sync_all()?;
-        }
-
-        if written_bytes != total_u64 {
-            return Err(EspError::Transport(format!(
-                "incomplete backup stream: expected {length_bytes} B, wrote {written_bytes} B"
-            )));
-        }
-
-        let manifest = BackupManifest {
-            device_id: device_id.to_string(),
-            chip,
-            start_offset,
-            length_bytes: written_bytes,
-            sha256: hasher.finalize_hex(),
-            created_at_utc: Utc::now(),
-            nuflash_version: APP_VERSION.to_string(),
-            flash_size_bytes: Some(probe.flash_size_bytes),
-            jedec_id: Some(probe.jedec_id),
-        };
-        // Stage and sync the sibling manifest before replacing out_path so disk-full/permission
-        // failures leave any existing backup file intact.
-        check_cancel(cancel, FlashStage::Reading)?;
-        let (manifest_path, manifest_tmp, mut manifest_guard) =
-            stage_manifest_temp(out_path, &manifest)?;
-
-        check_cancel(cancel, FlashStage::Reading)?;
-        // Preserve any pre-existing backup file via a rollback link/copy so a manifest rename
-        // failure can restore the previous .bin cleanly instead of leaving mismatched files.
-        let rollback_guard = if out_path.exists() {
-            let (rb_path, rb_file) = open_unique_temp_file(out_path, "nuflash-rollback")?;
-            drop(rb_file);
-            let _ = fs::remove_file(&rb_path);
-            let linked = fs::hard_link(out_path, &rb_path).is_ok();
-            if !linked {
-                fs::copy(out_path, &rb_path)?;
-            }
-            Some(TempFileGuard::new(rb_path))
-        } else {
-            None
-        };
-
-        rename_with_retry(&tmp_path, out_path)?;
-        guard.commit();
-        tracker.backup_target_replaced = true;
-
-        if let Err(err) = rename_with_retry(&manifest_tmp, &manifest_path) {
-            if let Some(rb) = rollback_guard {
-                if rename_with_retry(&rb.path, out_path).is_ok() {
-                    tracker.backup_target_replaced = false;
-                }
-            }
-            return Err(err.into());
-        }
-        manifest_guard.commit();
-        if let Some(mut rb) = rollback_guard {
-            let _ = fs::remove_file(&rb.path);
-            rb.commit();
-        }
-        sync_parent_dir(out_path)?;
-        tracker.emit(FlashStage::Done, 100, "Backup complete");
-        Ok((probe, manifest))
-    })();
-
-    if let Err(ref err) = result {
-        tracker.emit_error(err);
-    }
-    result
-}
-
-/// Backward-compatible wrapper around `backup_flash_to_file_with_progress`.
-#[allow(clippy::too_many_arguments)]
-pub fn backup_flash_to_file<T: FlashTransport>(
-    transport: &mut T,
-    port: &str,
-    baud: BaudRate,
-    device_id: &str,
-    chip: ChipFamily,
-    start_offset: u32,
-    length_bytes: u32,
-    out_path: &Path,
-) -> Result<BackupManifest, EspError> {
-    let cancel = AtomicBool::new(false);
-    backup_flash_to_file_with_progress(
-        transport,
-        port,
-        baud,
-        device_id,
-        chip,
-        start_offset,
-        length_bytes,
-        out_path,
-        None,
-        &cancel,
-    )
-}
-
-/// Matches ESP-IDF `esp_rom_crc32_le(UINT32_MAX, bytes, len)`, as used by
-/// `bootloader_common_ota_select_crc` for the `otadata` CRC.
-///
-/// The ROM function inverts its input seed and its result (`esp_rom_crc.h`
-/// notes the `~` at the beginning and end), so seeding with `UINT32_MAX`
-/// starts the reflected polynomial from 0 — this is deliberately *not* the
-/// IEEE CRC-32 check value (`0xCBF4_3926` for `b"123456789"`, which would
-/// require seeding the ROM function with 0). ESP-IDF's `otatool.py` computes
-/// the same value as `binascii.crc32(ota_seq_le_bytes, 0xFFFFFFFF)`.
-fn esp_rom_crc32_le(bytes: &[u8]) -> u32 {
-    let mut crc: u32 = 0; // ~u32::MAX
-    for &b in bytes {
-        crc ^= u32::from(b);
-        for _ in 0..8 {
-            if (crc & 1) != 0 {
-                crc = (crc >> 1) ^ 0xEDB8_8320;
-            } else {
-                crc >>= 1;
-            }
-        }
-    }
-    !crc
-}
 
 /// Validate an ESP-IDF `otadata` payload (two 4 KB sectors).
-/// Each sector must be either fully erased (`0xFF`) or start with a valid `ota_select_entry_t`
-/// whose `ota_state` is a defined `esp_ota_img_states_t` value (or `u32::MAX` undefined), whose
-/// CRC matches `esp_rom_crc32_le(UINT32_MAX, &ota_seq.to_le_bytes(), 4)`, and whose tail is erased.
+/// Delegates sector validation to `nuflash_core::image::validate_otadata_sectors`
+/// so standalone and merged-image checks stay strictly consistent.
 pub fn validate_otadata(data: &[u8]) -> Result<(), EspError> {
     if data.len() != ESP_OTADATA_SIZE_BYTES {
         return Err(EspError::InvalidPayload(format!(
@@ -1088,32 +429,8 @@ pub fn validate_otadata(data: &[u8]) -> Result<(), EspError> {
             data.len()
         )));
     }
-    let sector_len = FLASH_SECTOR_SIZE as usize;
-    for (idx, sector) in data.chunks_exact(sector_len).enumerate() {
-        if sector.iter().all(|&b| b == 0xFF) {
-            continue;
-        }
-        let ota_state = u32::from_le_bytes([sector[24], sector[25], sector[26], sector[27]]);
-        // Valid esp_ota_img_states_t values: 0..=4 or 0xFFFF_FFFF (undefined/erased).
-        if !matches!(ota_state, 0..=4 | u32::MAX) {
-            return Err(EspError::InvalidPayload(format!(
-                "otadata sector {idx} has invalid ota_state {ota_state:#010x}"
-            )));
-        }
-        let expected_crc = esp_rom_crc32_le(&sector[0..4]);
-        let stored_crc = u32::from_le_bytes([sector[28], sector[29], sector[30], sector[31]]);
-        if stored_crc != expected_crc {
-            return Err(EspError::InvalidPayload(format!(
-                "otadata sector {idx} CRC mismatch: expected {expected_crc:#010x}, got {stored_crc:#010x}"
-            )));
-        }
-        if !sector[32..].iter().all(|&b| b == 0xFF) {
-            return Err(EspError::InvalidPayload(format!(
-                "otadata sector {idx} contains unexpected non-0xFF trailing bytes"
-            )));
-        }
-    }
-    Ok(())
+    validate_otadata_sectors(data)
+        .map_err(|err| EspError::InvalidPayload(format!("invalid otadata sector: {err}")))
 }
 
 /// Validate that `payloads` exactly cover `plan.segments`, match byte lengths safely,
@@ -1242,17 +559,17 @@ pub fn validate_flash_payloads(
     Ok(())
 }
 
-struct ProgressTracker {
+pub(crate) struct ProgressTracker {
     tx: Option<Sender<FlashEvent>>,
     last_stage: FlashStage,
     last_percent: u8,
     last_emit_at: Option<Instant>,
     mutating_started: bool,
-    backup_target_replaced: bool,
+    pub(crate) backup_target_replaced: bool,
 }
 
 impl ProgressTracker {
-    fn new(tx: Option<Sender<FlashEvent>>) -> Self {
+    pub(crate) fn new(tx: Option<Sender<FlashEvent>>) -> Self {
         Self {
             tx,
             last_stage: FlashStage::Idle,
@@ -1263,11 +580,7 @@ impl ProgressTracker {
         }
     }
 
-    fn new_backup(tx: Option<Sender<FlashEvent>>) -> Self {
-        Self::new(tx)
-    }
-
-    fn emit(&mut self, stage: FlashStage, progress_percent: u8, message: impl Into<String>) {
+    pub(crate) fn emit(&mut self, stage: FlashStage, progress_percent: u8, message: impl Into<String>) {
         let monotonic_pct = if stage == FlashStage::Idle {
             progress_percent
         } else {
@@ -1308,7 +621,7 @@ impl ProgressTracker {
         }
     }
 
-    fn emit_error(&mut self, err: &EspError) {
+    pub(crate) fn emit_error(&mut self, err: &EspError) {
         let stage = match err {
             EspError::Cancelled { .. } => FlashStage::Cancelled,
             _ => FlashStage::Failed,
@@ -1330,7 +643,7 @@ impl ProgressTracker {
     }
 }
 
-fn check_cancel(cancel: &AtomicBool, stage: FlashStage) -> Result<(), EspError> {
+pub(crate) fn check_cancel(cancel: &AtomicBool, stage: FlashStage) -> Result<(), EspError> {
     if cancel.load(Ordering::Acquire) {
         return Err(EspError::Cancelled { stage });
     }
@@ -1399,11 +712,12 @@ fn verify_segment_streaming_with_progress<T: FlashTransport>(
     Ok(())
 }
 
-/// Refuse app-segment writes that do not land inside a partition of
-/// the table currently on the device. Merged (0x0), bootloader,
-/// partition-table and otadata segments use canonical offsets already
-/// bounds-checked by plan/payload validation; when the plan itself
-/// carries a new partition table, payload validation has already
+/// Refuse segment writes at `>= 0x8C00` (between the partition table and `app0`,
+/// excluding standard `0xE000` `otadata`) or `>= 0x10000` that do not match and
+/// fit inside an entry of the partition table currently on the device. Merged (`0x0`),
+/// bootloader, partition-table (`0x8000`) and `otadata` (`0xE000`) segments use
+/// canonical offsets already bounds-checked by plan/payload validation; when the
+/// plan itself carries a new partition table, payload validation has already
 /// checked app segments against that table.
 fn validate_partition_fit<T: FlashTransport>(
     transport: &mut T,
@@ -1411,11 +725,23 @@ fn validate_partition_fit<T: FlashTransport>(
     payloads: &[SegmentPayload<'_>],
     probe: &ProbeInfo,
 ) -> Result<(), EspError> {
-    let app_payloads: Vec<&SegmentPayload<'_>> = payloads
+    let pt_end = DEFAULT_PARTITION_TABLE_OFFSET.saturating_add(ESP_PARTITION_TABLE_SIZE as u32);
+    let check_payloads: Vec<&SegmentPayload<'_>> = payloads
         .iter()
-        .filter(|p| p.segment.offset >= 0x10000)
+        .filter(|p| {
+            let seg = p.segment;
+            if seg.offset >= 0x10000 {
+                return true;
+            }
+            if seg.offset >= pt_end {
+                let is_canonical_otadata =
+                    seg.offset == 0xE000 && seg.size_bytes == ESP_OTADATA_SIZE_BYTES as u32;
+                return !is_canonical_otadata;
+            }
+            false
+        })
         .collect();
-    if app_payloads.is_empty()
+    if check_payloads.is_empty()
         || plan
             .segments
             .iter()
@@ -1424,7 +750,10 @@ fn validate_partition_fit<T: FlashTransport>(
         return Ok(());
     }
     let bytes = transport
-        .read_region(DEFAULT_PARTITION_TABLE_OFFSET, PARTITION_TABLE_READ_BYTES)
+        .read_region(
+            DEFAULT_PARTITION_TABLE_OFFSET,
+            ESP_PARTITION_TABLE_SIZE as u32,
+        )
         .map_err(|err| {
             EspError::Guardrail(format!(
                 "cannot read the device partition table to verify segment fit: {err}"
@@ -1433,15 +762,31 @@ fn validate_partition_fit<T: FlashTransport>(
     let entries = parse_partition_entries_for_flash(&bytes, probe.flash_size_bytes).map_err(
         |err| {
             EspError::Guardrail(format!(
-                "device partition table is unreadable ({err}); refusing to write app                  segments without a verified partition layout"
+                "device partition table is unreadable ({err}); refusing to write segments \
+                 without a verified partition layout"
             ))
         },
     )?;
-    for payload in app_payloads {
+    for payload in check_payloads {
         let seg = payload.segment;
-        let Some(entry) = entries.iter().find(|e| e.offset == seg.offset) else {
+        if seg.offset < 0x9000 {
             return Err(EspError::Guardrail(format!(
-                "segment '{}' @ {:#x} does not match any partition on the device;                  refusing to write outside the partition layout",
+                "segment '{}' @ {:#x} lands in reserved partition-table tail 0x8c00..0x9000; \
+                 refusing to overwrite partition metadata",
+                seg.label, seg.offset
+            )));
+        }
+        let matched = if seg.offset >= 0x10000 {
+            entries
+                .iter()
+                .find(|e| e.part_type == ESP_PARTITION_TYPE_APP && e.offset == seg.offset)
+        } else {
+            entries.iter().find(|e| e.offset == seg.offset)
+        };
+        let Some(entry) = matched else {
+            return Err(EspError::Guardrail(format!(
+                "segment '{}' @ {:#x} does not match any compatible partition on the device; \
+                 refusing to write outside the partition layout",
                 seg.label, seg.offset
             )));
         };
@@ -1473,7 +818,8 @@ fn execute_flash_inner<T: FlashTransport>(
     // re-hashed below, before any write).
     if plan.erase_before_write || plan.repair_partitions {
         return Err(EspError::Guardrail(
-            "full erase and partition repair are not enabled in this phase;              flash writes erase only the sectors they overwrite"
+            "full erase and partition repair are not enabled in this phase; \
+             flash writes erase only the sectors they overwrite"
                 .to_string(),
         ));
     }
@@ -1482,17 +828,7 @@ fn execute_flash_inner<T: FlashTransport>(
             "verify-after-write is mandatory and cannot be disabled".to_string(),
         ));
     }
-    for payload in payloads {
-        if let Some(expected) = payload.expected_sha256 {
-            let actual = sha256_hex(payload.data);
-            if !actual.eq_ignore_ascii_case(expected) {
-                return Err(EspError::Guardrail(format!(
-                    "segment '{}' SHA-256 {actual} does not match expected {expected};                      refusing to flash a corrupt or substituted image",
-                    payload.segment.label
-                )));
-            }
-        }
-    }
+    check_cancel(cancel, FlashStage::Idle)?;
 
     let plain_payloads: Vec<(&FlashSegment, &[u8])> =
         payloads.iter().map(|p| (p.segment, p.data)).collect();
@@ -1500,9 +836,24 @@ fn execute_flash_inner<T: FlashTransport>(
 
     if !plan.verify_only && backup.is_none() {
         return Err(EspError::Guardrail(
-            "no full backup proof supplied; run a full backup of this device first              (or select an existing verified full backup) before flashing"
+            "no full backup proof supplied; run a full backup of this device first \
+             (or select an existing verified full backup) before flashing"
                 .to_string(),
         ));
+    }
+
+    for payload in payloads {
+        check_cancel(cancel, FlashStage::Idle)?;
+        if let Some(expected) = payload.expected_sha256 {
+            let actual = sha256_hex(payload.data);
+            if !actual.eq_ignore_ascii_case(expected) {
+                return Err(EspError::Guardrail(format!(
+                    "segment '{}' SHA-256 {actual} does not match expected {expected}; \
+                     refusing to flash a corrupt or substituted image",
+                    payload.segment.label
+                )));
+            }
+        }
     }
 
     check_cancel(cancel, FlashStage::Connecting)?;
@@ -1536,24 +887,6 @@ fn execute_flash_inner<T: FlashTransport>(
             .expect("backup presence checked before connecting")
             .validate_for(&probe)?;
         validate_partition_fit(transport, plan, payloads, &probe)?;
-    }
-
-    if !plan.verify_only && plan.erase_before_write {
-        check_cancel(cancel, FlashStage::Erasing)?;
-        tracker.emit(FlashStage::Erasing, 25, "Erasing full SPI flash");
-        tracker.mutating_started = true;
-        transport.erase_full()?;
-    }
-
-    if !plan.verify_only && plan.repair_partitions {
-        check_cancel(cancel, FlashStage::RepairingPartitions)?;
-        tracker.emit(
-            FlashStage::RepairingPartitions,
-            35,
-            "Repairing bootloader/partition layout",
-        );
-        tracker.mutating_started = true;
-        transport.repair_partitions()?;
     }
 
     // Sort canonically by ascending flash offset for deterministic write & verify order.
@@ -1766,7 +1099,13 @@ impl UartRingBuffer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nuflash_core::image::{ESP_IMAGE_HEADER_LEN, ESP_IMAGE_MAGIC, ESP_PARTITION_MAGIC};
+    use chrono::Utc;
+    use nuflash_core::image::{
+        esp_rom_crc32_le, ESP_IMAGE_HEADER_LEN, ESP_IMAGE_MAGIC, ESP_PARTITION_MAGIC,
+    };
+    use nuflash_core::{sha256_reader, BackupManifest, APP_VERSION};
+    use std::fs::{self, File};
+    use std::path::PathBuf;
     use std::sync::mpsc;
 
     fn make_valid_esp_image(chip: ChipFamily, total_len: usize) -> Vec<u8> {
@@ -1974,16 +1313,10 @@ mod tests {
         }]
     }
 
-    /// Sparse full-flash backup file + manifest proof for `chip`.
-    fn backup_proof(chip: ChipFamily) -> BackupProof {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let dir =
-            std::env::temp_dir().join(format!("nuflash-proof-{}-{nanos}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("full.bin");
+    /// Sparse full-flash backup file + manifest proof for `chip`, paired with an RAII cleanup guard.
+    fn backup_proof(chip: ChipFamily) -> (BackupProof, TempDirGuard) {
+        let dir_guard = TempDirGuard::new("nuflash-proof");
+        let path = dir_guard.path.join("full.bin");
         let file = File::create(&path).unwrap();
         file.set_len(16 * 1024 * 1024).unwrap();
         drop(file);
@@ -1997,9 +1330,14 @@ mod tests {
             nuflash_version: APP_VERSION.to_string(),
             flash_size_bytes: Some(16 * 1024 * 1024),
             jedec_id: None,
+            mac_address: None,
         };
-        fs::write(dir.join("full.manifest.json"), manifest_to_json(&manifest)).unwrap();
-        BackupProof { manifest, path }
+        fs::write(
+            dir_guard.path.join("full.manifest.json"),
+            manifest_to_json(&manifest).unwrap(),
+        )
+        .unwrap();
+        (BackupProof { manifest, path }, dir_guard)
     }
 
     #[test]
@@ -2009,7 +1347,7 @@ mod tests {
         let mut mock = MockTransport::new(ChipFamily::Esp32C3);
         let (tx, rx) = mpsc::channel();
         let cancel = AtomicBool::new(false);
-        let proof = backup_proof(ChipFamily::Esp32C3);
+        let (proof, _proof_guard) = backup_proof(ChipFamily::Esp32C3);
 
         execute_flash_guarded(
             &mut mock,
@@ -2211,7 +1549,7 @@ mod tests {
         let mut bad_verify = MockTransport::new(ChipFamily::Esp32C3);
         bad_verify.corrupt_readback = true;
         let cancel = AtomicBool::new(false);
-        let proof = backup_proof(ChipFamily::Esp32C3);
+        let (proof, _proof_guard) = backup_proof(ChipFamily::Esp32C3);
         assert!(matches!(
             execute_flash_guarded(
                 &mut bad_verify,
@@ -2248,7 +1586,7 @@ mod tests {
         let payload = make_valid_esp_image(ChipFamily::Esp32S31, 48);
         let mut mock = MockTransport::new(ChipFamily::Esp32S31);
         let cancel = AtomicBool::new(false);
-        let proof = backup_proof(ChipFamily::Esp32S31);
+        let (proof, _s31_guard) = backup_proof(ChipFamily::Esp32S31);
         execute_flash_guarded(
             &mut mock,
             "/dev/ttyACM0",
@@ -2265,7 +1603,7 @@ mod tests {
         cancel.store(true, Ordering::Release);
         let c3_plan = base_plan(ChipFamily::Esp32C3);
         let c3_payload = make_valid_esp_image(ChipFamily::Esp32C3, 48);
-        let c3_proof = backup_proof(ChipFamily::Esp32C3);
+        let (c3_proof, _c3_guard) = backup_proof(ChipFamily::Esp32C3);
         assert!(matches!(
             execute_flash_guarded(
                 &mut mock,
@@ -2303,7 +1641,7 @@ mod tests {
         assert!(mock.written.is_empty());
 
         // Backup of a different chip.
-        let s3_proof = backup_proof(ChipFamily::Esp32S3);
+        let (s3_proof, _s3_guard) = backup_proof(ChipFamily::Esp32S3);
         assert!(matches!(
             execute_flash_guarded(
                 &mut mock,
@@ -2319,7 +1657,7 @@ mod tests {
         assert!(mock.written.is_empty());
 
         // Corrupted backup file (hash no longer matches manifest).
-        let mut corrupt = backup_proof(ChipFamily::Esp32C3);
+        let (mut corrupt, _corrupt_guard) = backup_proof(ChipFamily::Esp32C3);
         fs::write(&corrupt.path, vec![0xAA; 16 * 1024 * 1024]).unwrap();
         corrupt.manifest.sha256 = sha256_hex(b"not the backup");
         assert!(matches!(
@@ -2337,7 +1675,7 @@ mod tests {
         assert!(mock.written.is_empty());
 
         // Expected image hash mismatch.
-        let proof = backup_proof(ChipFamily::Esp32C3);
+        let (proof, _proof_guard) = backup_proof(ChipFamily::Esp32C3);
         let bad_hash = [SegmentPayload {
             segment: &plan.segments[0],
             data: &payload,
@@ -2389,7 +1727,7 @@ mod tests {
         plan.segments[0].offset = 0x20000;
         let payload = make_valid_esp_image(ChipFamily::Esp32C3, 48);
         let cancel = AtomicBool::new(false);
-        let proof = backup_proof(ChipFamily::Esp32C3);
+        let (proof, _proof_guard) = backup_proof(ChipFamily::Esp32C3);
         let mut mock = MockTransport::new(ChipFamily::Esp32C3);
         assert!(matches!(
             execute_flash_guarded(
@@ -2431,13 +1769,14 @@ mod tests {
         let mut mock = MockTransport::new(ChipFamily::Esp32C3);
         mock.cancel_on_write = Some(Arc::clone(&cancel));
         let (tx, rx) = mpsc::channel();
+        let (proof1, _guard1) = backup_proof(ChipFamily::Esp32C3);
 
         let res = spawn_flash_worker(
             mock,
             "/dev/ttyACM0".into(),
             plan.clone(),
             vec![(plan.segments[0].clone(), payload.clone(), None)],
-            Some(backup_proof(ChipFamily::Esp32C3)),
+            Some(proof1),
             tx,
             cancel,
         )
@@ -2461,12 +1800,13 @@ mod tests {
         let mut disconnect_mock = MockTransport::new(ChipFamily::Esp32C3);
         disconnect_mock.failures.write = true;
         let (tx2, rx2) = mpsc::channel();
+        let (proof2, _guard2) = backup_proof(ChipFamily::Esp32C3);
         let res2 = spawn_flash_worker(
             disconnect_mock,
             "/dev/ttyACM0".into(),
             plan.clone(),
             vec![(plan.segments[0].clone(), payload, None)],
-            Some(backup_proof(ChipFamily::Esp32C3)),
+            Some(proof2),
             tx2,
             Arc::new(AtomicBool::new(false)),
         )
@@ -2484,7 +1824,7 @@ mod tests {
         let payload = make_valid_esp_image(ChipFamily::Esp32C3, 48);
         let cancel = AtomicBool::new(false);
 
-        let proof = backup_proof(ChipFamily::Esp32C3);
+        let (proof, _proof_guard) = backup_proof(ChipFamily::Esp32C3);
         for case in 0..5 {
             let mut mock = MockTransport::new(ChipFamily::Esp32C3);
             match case {
@@ -2515,21 +1855,8 @@ mod tests {
 
     #[test]
     fn backup_validates_bounds_streams_atomically_writes_manifest_and_honors_cancel() {
-        struct TempDirGuard(PathBuf);
-        impl Drop for TempDirGuard {
-            fn drop(&mut self) {
-                let _ = fs::remove_dir_all(&self.0);
-            }
-        }
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        let out_dir =
-            std::env::temp_dir().join(format!("nuflash_test_{}_{}", std::process::id(), nanos));
-        let _ = fs::remove_dir_all(&out_dir);
-        fs::create_dir_all(&out_dir).unwrap();
-        let _cleanup = TempDirGuard(out_dir.clone());
+        let cleanup = TempDirGuard::new("nuflash_test");
+        let out_dir = cleanup.path.clone();
         let out_path = out_dir.join("reader_backup.bin");
         let mut mock = MockTransport::new(ChipFamily::Esp32C3);
 
@@ -2785,18 +2112,20 @@ mod tests {
                 nuflash_version: APP_VERSION.into(),
                 flash_size_bytes: Some(16 * 1024 * 1024),
                 jedec_id: Some(0xEF4018),
+                mac_address: Some("AA:BB:CC:DD:EE:FF".into()),
             };
-            let json = manifest_to_json(&manifest);
+            let json = manifest_to_json(&manifest).unwrap();
             let parsed: BackupManifest = serde_json::from_str(&json).unwrap();
             assert_eq!(parsed, manifest);
 
             let manifest_none = BackupManifest {
                 flash_size_bytes: None,
                 jedec_id: None,
+                mac_address: None,
                 ..manifest
             };
             let parsed_none: BackupManifest =
-                serde_json::from_str(&manifest_to_json(&manifest_none)).unwrap();
+                serde_json::from_str(&manifest_to_json(&manifest_none).unwrap()).unwrap();
             assert_eq!(parsed_none, manifest_none);
         }
     }
@@ -2917,6 +2246,7 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let cancel = AtomicBool::new(false);
 
+        let (proof, _proof_guard) = backup_proof(ChipFamily::Esp32C3);
         execute_flash_guarded(
             &mut mock,
             "/dev/ttyACM0",
@@ -2933,7 +2263,7 @@ mod tests {
                     expected_sha256: None,
                 },
             ],
-            Some(&backup_proof(ChipFamily::Esp32C3)),
+            Some(&proof),
             Some(tx),
             &cancel,
         )
@@ -3150,10 +2480,34 @@ mod tests {
         assert!(identity.partition_error.is_some());
     }
 
+    struct TempDirGuard {
+        path: PathBuf,
+    }
+
+    impl TempDirGuard {
+        fn new(prefix: &str) -> Self {
+            static TEST_DIR_SEQ: std::sync::atomic::AtomicU64 =
+                std::sync::atomic::AtomicU64::new(0);
+            let seq = TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "{prefix}-{}-{seq}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).unwrap();
+            Self { path }
+        }
+    }
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
     #[test]
     fn backup_device_readonly_uses_probed_flash_size_and_honours_cancel() {
-        let dir = std::env::temp_dir().join(format!("nuflash-phase1-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        let dir_guard = TempDirGuard::new("nuflash-phase1");
+        let dir = &dir_guard.path;
         let out = dir.join("full.bin");
         let mut mock = MockTransport::new(ChipFamily::Esp32S31);
         mock.probe.flash_size_bytes = 16 * 1024;
@@ -3194,6 +2548,284 @@ mod tests {
         )
         .is_err());
         assert!(!out2.exists());
-        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_proof_rejects_mismatched_mac_address() {
+        let dir_guard = TempDirGuard::new("nuflash-mac-check");
+        let path = dir_guard.path.join("full.bin");
+        let file = File::create(&path).unwrap();
+        file.set_len(16 * 1024 * 1024).unwrap();
+        drop(file);
+        let proof = BackupProof {
+            manifest: BackupManifest {
+                device_id: "x4".into(),
+                chip: ChipFamily::Esp32C3,
+                start_offset: 0,
+                length_bytes: 16 * 1024 * 1024,
+                sha256: sha256_reader(File::open(&path).unwrap()).unwrap(),
+                created_at_utc: Utc::now(),
+                nuflash_version: APP_VERSION.into(),
+                flash_size_bytes: Some(16 * 1024 * 1024),
+                jedec_id: None,
+                mac_address: Some("11:22:33:44:55:66".into()),
+            },
+            path,
+        };
+        let wrong_probe = ProbeInfo {
+            chip: ChipFamily::Esp32C3,
+            flash_size_bytes: 16 * 1024 * 1024,
+            jedec_id: 0,
+            mac_address: Some("AA:BB:CC:DD:EE:FF".into()),
+            chip_revision: None,
+        };
+        assert!(matches!(
+            proof.validate_for(&wrong_probe),
+            Err(EspError::Guardrail(_))
+        ));
+    }
+
+    #[test]
+    fn validate_partition_fit_reads_0x0c00_and_requires_app_partition() {
+        let mut table = vec![0xFFu8; PARTITION_TABLE_READ_BYTES as usize];
+        // Data partition (type 0x01) at 0x10000 (not an app partition).
+        table[0..2].copy_from_slice(&ESP_PARTITION_MAGIC);
+        table[2] = 0x01;
+        table[3] = 0x02;
+        table[4..8].copy_from_slice(&0x10000u32.to_le_bytes());
+        table[8..12].copy_from_slice(&0x10000u32.to_le_bytes());
+        table[12..19].copy_from_slice(b"storage");
+        table[19..28].fill(0);
+        // Non-0xFF trailing bytes in 0x8C00..0x9000 must not break reading 0x0C00 bytes.
+        table[0x0C10] = 0xAB;
+
+        let mut mock = MockTransport::new(ChipFamily::Esp32C3);
+        mock.partition_table = Some(table);
+        let seg = FlashSegment {
+            label: "app0".into(),
+            offset: 0x10000,
+            size_bytes: 0x1000,
+            filename: "app0.bin".into(),
+        };
+        let mut plan = base_plan(ChipFamily::Esp32C3);
+        plan.segments = vec![seg.clone()];
+        let data = make_valid_esp_image(ChipFamily::Esp32C3, 0x1000);
+        let payload = SegmentPayload {
+            segment: &seg,
+            data: &data,
+            expected_sha256: None,
+        };
+        let probe = mock.probe.clone();
+        let res = validate_partition_fit(&mut mock, &plan, &[payload], &probe);
+        assert!(matches!(res, Err(EspError::Guardrail(_))));
+
+        // Valid app partition (type 0x00) at 0x10000 passes even with non-0xFF byte at 0x0C10.
+        let mut app_table = mock_partition_table();
+        app_table[0x0C10] = 0xAB;
+        mock.partition_table = Some(app_table);
+        assert!(validate_partition_fit(&mut mock, &plan, &[payload], &probe).is_ok());
+    }
+
+    #[test]
+    fn validate_partition_fit_checks_0x8c00_to_0x10000_segments() {
+        let mut mock = MockTransport::new(ChipFamily::Esp32C3);
+        let probe = mock.probe.clone();
+
+        // 0x8C00..0x9000 reserved tail is always refused.
+        let tail_seg = FlashSegment {
+            label: "tail".into(),
+            offset: 0x8C00,
+            size_bytes: 0x400,
+            filename: "tail.bin".into(),
+        };
+        let mut plan = base_plan(ChipFamily::Esp32C3);
+        plan.segments = vec![tail_seg.clone()];
+        let small = vec![0x11u8; 0x400];
+        let tail_payload = SegmentPayload {
+            segment: &tail_seg,
+            data: &small,
+            expected_sha256: None,
+        };
+        assert!(matches!(
+            validate_partition_fit(&mut mock, &plan, &[tail_payload], &probe),
+            Err(EspError::Guardrail(_))
+        ));
+
+        // 0x9000 matching mock `nvs` partition (size 0x5000) passes when it fits.
+        let nvs_seg = FlashSegment {
+            label: "nvs".into(),
+            offset: 0x9000,
+            size_bytes: 0x1000,
+            filename: "nvs.bin".into(),
+        };
+        plan.segments = vec![nvs_seg.clone()];
+        let nvs_data = vec![0x22u8; 0x1000];
+        let nvs_payload = SegmentPayload {
+            segment: &nvs_seg,
+            data: &nvs_data,
+            expected_sha256: None,
+        };
+        assert!(validate_partition_fit(&mut mock, &plan, &[nvs_payload], &probe).is_ok());
+
+        // Oversized 0x9000 segment (> 0x5000) is refused.
+        let big_nvs_seg = FlashSegment {
+            label: "nvs".into(),
+            offset: 0x9000,
+            size_bytes: 0x6000,
+            filename: "nvs.bin".into(),
+        };
+        plan.segments = vec![big_nvs_seg.clone()];
+        let big_nvs_data = vec![0x22u8; 0x6000];
+        let big_nvs_payload = SegmentPayload {
+            segment: &big_nvs_seg,
+            data: &big_nvs_data,
+            expected_sha256: None,
+        };
+        assert!(matches!(
+            validate_partition_fit(&mut mock, &plan, &[big_nvs_payload], &probe),
+            Err(EspError::Guardrail(_))
+        ));
+
+        // Unmatched offset 0xA000 is refused.
+        let unaligned_seg = FlashSegment {
+            label: "custom".into(),
+            offset: 0xA000,
+            size_bytes: 0x1000,
+            filename: "custom.bin".into(),
+        };
+        plan.segments = vec![unaligned_seg.clone()];
+        let unaligned_payload = SegmentPayload {
+            segment: &unaligned_seg,
+            data: &nvs_data,
+            expected_sha256: None,
+        };
+        assert!(matches!(
+            validate_partition_fit(&mut mock, &plan, &[unaligned_payload], &probe),
+            Err(EspError::Guardrail(_))
+        ));
+    }
+
+    #[test]
+    fn backup_overwrite_cleans_temps_and_restores_on_manifest_rename_failure() {
+        let dir_guard = TempDirGuard::new("nuflash-rollback");
+        let out = dir_guard.path.join("backup.bin");
+        let mut mock = MockTransport::new(ChipFamily::Esp32C3);
+        let cancel = AtomicBool::new(false);
+
+        // First backup creates backup.bin + backup.manifest.json cleanly.
+        backup_flash_to_file_with_progress(
+            &mut mock,
+            "/dev/ttyACM0",
+            BaudRate::B921600,
+            "x4",
+            ChipFamily::Esp32C3,
+            0,
+            4096,
+            &out,
+            None,
+            &cancel,
+        )
+        .unwrap();
+
+        // Overwrite existing backup.bin and verify no leftover temp/rollback files remain.
+        mock.flash_bytes.fill(0x33);
+        let second = backup_flash_to_file_with_progress(
+            &mut mock,
+            "/dev/ttyACM0",
+            BaudRate::B921600,
+            "x4",
+            ChipFamily::Esp32C3,
+            0,
+            4096,
+            &out,
+            None,
+            &cancel,
+        )
+        .unwrap();
+        assert!(second.verify_file(&out).unwrap());
+        let leftovers: Vec<_> = fs::read_dir(&dir_guard.path)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.file_name()
+                    .to_str()
+                    .is_some_and(|n| n.contains("nuflash-tmp") || n.contains("nuflash-rollback") || n.contains("nuflash-manifest-tmp"))
+            })
+            .collect();
+        assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
+
+        // Simulate manifest rename failure by replacing backup.manifest.json with a non-empty directory.
+        let prev_bytes = fs::read(&out).unwrap();
+        let manifest_path = manifest_path_for(&out);
+        fs::remove_file(&manifest_path).unwrap();
+        fs::create_dir_all(manifest_path.join("blocker")).unwrap();
+        mock.flash_bytes.fill(0x77);
+
+        let err = backup_flash_to_file_with_progress(
+            &mut mock,
+            "/dev/ttyACM0",
+            BaudRate::B921600,
+            "x4",
+            ChipFamily::Esp32C3,
+            0,
+            4096,
+            &out,
+            None,
+            &cancel,
+        )
+        .unwrap_err();
+        assert!(matches!(err, EspError::Io(_)));
+        assert_eq!(
+            fs::read(&out).unwrap(),
+            prev_bytes,
+            "rollback must restore previous .bin when manifest rename fails"
+        );
+    }
+
+    #[test]
+    fn pre_cancelled_flash_and_identify_abort_before_hashing_or_probing() {
+        let plan = base_plan(ChipFamily::Esp32C3);
+        let payload = make_valid_esp_image(ChipFamily::Esp32C3, 48);
+        let (proof, _proof_guard) = backup_proof(ChipFamily::Esp32C3);
+        let mut mock = MockTransport::new(ChipFamily::Esp32C3);
+        let cancel = AtomicBool::new(true);
+
+        // Even with a mismatching expected_sha256, pre-cancellation aborts before hashing.
+        let bad_hash = [SegmentPayload {
+            segment: &plan.segments[0],
+            data: &payload,
+            expected_sha256: Some(
+                "0000000000000000000000000000000000000000000000000000000000000000",
+            ),
+        }];
+        assert!(matches!(
+            execute_flash_guarded(
+                &mut mock,
+                "/dev/ttyACM0",
+                &plan,
+                &bad_hash,
+                Some(&proof),
+                None,
+                &cancel,
+            ),
+            Err(EspError::Cancelled {
+                stage: FlashStage::Idle
+            })
+        ));
+        assert!(mock.written.is_empty());
+
+        // Cancellable identify aborts cleanly without touching transport.
+        mock.failures.connect = true;
+        assert!(matches!(
+            identify_device_with_transport_cancellable(
+                &mut mock,
+                "/dev/ttyACM0",
+                BaudRate::B115200,
+                &cancel,
+            ),
+            Err(EspError::Cancelled {
+                stage: FlashStage::Connecting
+            })
+        ));
     }
 }

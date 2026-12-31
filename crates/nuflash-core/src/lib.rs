@@ -187,6 +187,8 @@ pub struct BackupManifest {
     pub flash_size_bytes: Option<u32>,
     #[serde(default)]
     pub jedec_id: Option<u32>,
+    #[serde(default)]
+    pub mac_address: Option<String>,
 }
 
 impl BackupManifest {
@@ -268,12 +270,18 @@ pub fn validate_segment_filename(filename: &str) -> bool {
     if trimmed.ends_with('.') {
         return false;
     }
-    if trimmed.bytes().any(|b| {
-        b < 0x20
-            || b == 0x7F
+    if trimmed.chars().any(|c| {
+        c.is_control()
             || matches!(
-                b,
-                b'/' | b'\\' | b':' | b'<' | b'>' | b'"' | b'|' | b'?' | b'*'
+                c,
+                '\u{200B}'..='\u{200F}'
+                    | '\u{202A}'..='\u{202E}'
+                    | '\u{2066}'..='\u{2069}'
+                    | '\u{FEFF}'
+            )
+            || matches!(
+                c,
+                '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*'
             )
     }) {
         return false;
@@ -788,6 +796,7 @@ mod tests {
             nuflash_version: APP_VERSION.into(),
             flash_size_bytes: Some(16 * 1024 * 1024),
             jedec_id: None,
+            mac_address: None,
         };
         assert!(matches!(
             bad_manifest.verify_file(Path::new("/nonexistent")),
@@ -973,5 +982,14 @@ mod tests {
         assert!(is_valid_sha256_hex(&upper));
         assert!(!is_valid_sha256_hex(&lower[..63]));
         assert!(!is_valid_sha256_hex(&format!("{}g", &lower[..63])));
+    }
+
+    #[test]
+    fn validate_segment_filename_rejects_unicode_control_and_bidi_chars() {
+        assert!(!validate_segment_filename("fw\u{202E}nib.exe"));
+        assert!(!validate_segment_filename("fw\u{200B}.bin"));
+        assert!(!validate_segment_filename("\u{FEFF}fw.bin"));
+        assert!(!validate_segment_filename("fw\u{0085}.bin"));
+        assert!(validate_segment_filename("firmware..v2.bin"));
     }
 }

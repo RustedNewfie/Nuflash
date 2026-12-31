@@ -3924,60 +3924,82 @@ mod tests {
                 continue;
             }
             let s = strings(code);
-            assert_ne!(
-                s.warning_title, EN.warning_title,
-                "warning_title untranslated for {code}"
-            );
-            assert_ne!(
-                s.warning_body, EN.warning_body,
-                "warning_body untranslated for {code}"
-            );
-            assert_ne!(
-                s.risk_acknowledge, EN.risk_acknowledge,
-                "risk_acknowledge untranslated for {code}"
-            );
-            assert_ne!(
-                s.action_flash, EN.action_flash,
-                "action_flash untranslated for {code}"
-            );
-            assert_ne!(
-                s.action_backup, EN.action_backup,
-                "action_backup untranslated for {code}"
-            );
-            assert_ne!(
-                s.action_cancel, EN.action_cancel,
-                "action_cancel untranslated for {code}"
-            );
-            assert_ne!(
-                s.tip_device, EN.tip_device,
-                "tip_device untranslated for {code}"
-            );
-            assert_ne!(
-                s.backup_desc, EN.backup_desc,
-                "backup_desc untranslated for {code}"
-            );
-            assert_ne!(
-                s.about_disclaimer, EN.about_disclaimer,
-                "about_disclaimer untranslated for {code}"
-            );
-            assert_ne!(
-                s.flash_unverified_note, EN.flash_unverified_note,
-                "flash_unverified_note untranslated for {code}"
-            );
-            assert_ne!(
-                s.theme_light, EN.theme_light,
-                "theme_light untranslated for {code}"
-            );
-            assert_ne!(
-                s.theme_dark, EN.theme_dark,
-                "theme_dark untranslated for {code}"
-            );
+            let ui_checks = [
+                ("nav_debug", s.nav_debug, EN.nav_debug),
+                ("nav_settings", s.nav_settings, EN.nav_settings),
+                ("nav_about", s.nav_about, EN.nav_about),
+                ("warning_title", s.warning_title, EN.warning_title),
+                ("warning_body", s.warning_body, EN.warning_body),
+                ("risk_acknowledge", s.risk_acknowledge, EN.risk_acknowledge),
+                ("action_flash", s.action_flash, EN.action_flash),
+                ("action_backup", s.action_backup, EN.action_backup),
+                ("action_identify", s.action_identify, EN.action_identify),
+                ("backup_readonly_note", s.backup_readonly_note, EN.backup_readonly_note),
+                ("action_refresh_ports", s.action_refresh_ports, EN.action_refresh_ports),
+                ("action_choose_file", s.action_choose_file, EN.action_choose_file),
+                ("label_device", s.label_device, EN.label_device),
+                ("label_language", s.label_language, EN.label_language),
+                ("theme_light", s.theme_light, EN.theme_light),
+                ("theme_dark", s.theme_dark, EN.theme_dark),
+                ("tip_device", s.tip_device, EN.tip_device),
+                ("tip_firmware", s.tip_firmware, EN.tip_firmware),
+                ("tip_baud_rate", s.tip_baud_rate, EN.tip_baud_rate),
+                ("tip_risk", s.tip_risk, EN.tip_risk),
+                ("backup_desc", s.backup_desc, EN.backup_desc),
+                ("debug_desc", s.debug_desc, EN.debug_desc),
+                ("about_disclaimer", s.about_disclaimer, EN.about_disclaimer),
+                ("flash_unverified_note", s.flash_unverified_note, EN.flash_unverified_note),
+                ("flash_confirm_title", s.flash_confirm_title, EN.flash_confirm_title),
+                ("flash_backup_required", s.flash_backup_required, EN.flash_backup_required),
+                ("action_select_backup", s.action_select_backup, EN.action_select_backup),
+                ("action_cancel", s.action_cancel, EN.action_cancel),
+                ("label_verify_only", s.label_verify_only, EN.label_verify_only),
+                ("label_erase_all", s.label_erase_all, EN.label_erase_all),
+                ("label_verify_after_write", s.label_verify_after_write, EN.label_verify_after_write),
+                ("label_repair_partitions", s.label_repair_partitions, EN.label_repair_partitions),
+                ("backup_scope_label", s.backup_scope_label, EN.backup_scope_label),
+                ("backup_scope_full", s.backup_scope_full, EN.backup_scope_full),
+                ("backup_scope_partitions", s.backup_scope_partitions, EN.backup_scope_partitions),
+                ("backup_scope_app0", s.backup_scope_app0, EN.backup_scope_app0),
+                ("nav_corpus", s.nav_corpus, EN.nav_corpus),
+            ];
+            for (field, actual, en) in ui_checks {
+                assert_ne!(actual, en, "{field} untranslated for {code}");
+            }
 
             let extra = extra_strings(code);
-            assert_ne!(
-                extra.col_purpose, EXTRA_EN.col_purpose,
-                "col_purpose untranslated for {code}"
-            );
+            let extra_checks = [
+                ("col_size", extra.col_size, EXTRA_EN.col_size),
+                ("col_purpose", extra.col_purpose, EXTRA_EN.col_purpose),
+                ("segment_offset_preview", extra.segment_offset_preview, EXTRA_EN.segment_offset_preview),
+                ("reference_partition_map", extra.reference_partition_map, EXTRA_EN.reference_partition_map),
+                ("note_extended_fonts", extra.note_extended_fonts, EXTRA_EN.note_extended_fonts),
+                ("settings_language_hint", extra.settings_language_hint, EXTRA_EN.settings_language_hint),
+                ("app_language", extra.app_language, EXTRA_EN.app_language),
+                ("appearance_theme", extra.appearance_theme, EXTRA_EN.appearance_theme),
+                ("appearance_hint", extra.appearance_hint, EXTRA_EN.appearance_hint),
+                ("flashing_behavior", extra.flashing_behavior, EXTRA_EN.flashing_behavior),
+                ("action_apply", extra.action_apply, EXTRA_EN.action_apply),
+                ("action_save_default", extra.action_save_default, EXTRA_EN.action_save_default),
+                ("action_reset_defaults", extra.action_reset_defaults, EXTRA_EN.action_reset_defaults),
+                ("action_close", extra.action_close, EXTRA_EN.action_close),
+                ("mandatory_on_hardware", extra.mandatory_on_hardware, EXTRA_EN.mandatory_on_hardware),
+                ("backup_first", extra.backup_first, EXTRA_EN.backup_first),
+                ("flash_title", extra.flash_title, EXTRA_EN.flash_title),
+                ("flash_subtitle", extra.flash_subtitle, EXTRA_EN.flash_subtitle),
+                ("local_bin_title", extra.local_bin_title, EXTRA_EN.local_bin_title),
+                ("local_bin_hint", extra.local_bin_hint, EXTRA_EN.local_bin_hint),
+                ("verified_backup_attached", extra.verified_backup_attached, EXTRA_EN.verified_backup_attached),
+                ("no_port", extra.no_port, EXTRA_EN.no_port),
+                ("source_spec", extra.source_spec, EXTRA_EN.source_spec),
+                ("source_spec_local", extra.source_spec_local, EXTRA_EN.source_spec_local),
+                ("source_spec_merged", extra.source_spec_merged, EXTRA_EN.source_spec_merged),
+                ("flash_output", extra.flash_output, EXTRA_EN.flash_output),
+                ("ready_to_confirm", extra.ready_to_confirm, EXTRA_EN.ready_to_confirm),
+            ];
+            for (field, actual, en) in extra_checks {
+                assert_ne!(actual, en, "{field} untranslated for {code}");
+            }
         }
     }
 

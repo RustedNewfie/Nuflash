@@ -13,7 +13,9 @@ fn main() {
     }
 
     if let Err(err) = embed_windows_resources() {
-        if env::var("NUFLASH_REQUIRE_WIN_RESOURCES").as_deref() == Ok("1") {
+        let require = env::var("NUFLASH_REQUIRE_WIN_RESOURCES").as_deref() == Ok("1")
+            || env::var("PROFILE").as_deref() == Ok("release");
+        if require {
             panic!("Windows resource embedding failed: {err}");
         }
         println!("cargo:warning=Skipping Windows resource embedding: {err}");
