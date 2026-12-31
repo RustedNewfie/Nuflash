@@ -604,8 +604,7 @@ impl NuflashApp {
         let verify_only = self.verify_only;
         let (Some(port), Some(path)) = (self.selected_port_name(), self.selected_bin_path.clone())
         else {
-            self.status_line =
-                "Flash requires a serial port and a firmware .bin file.".to_string();
+            self.status_line = "Flash requires a serial port and a firmware .bin file.".to_string();
             return;
         };
         let proof = self.backup_proof.clone();
@@ -637,19 +636,18 @@ impl NuflashApp {
         };
 
         let handle = thread::spawn(move || {
-            let (bytes, plan, _) = match Self::read_and_validate_file_single_pass(
-                &path, reader, baud_rate, opts,
-            ) {
-                Ok(result) => result,
-                Err(err) => {
-                    let _ = progress_tx.send(FlashEvent {
-                        stage: FlashStage::Failed,
-                        progress_percent: 0,
-                        message: format!("Validation blocked flash: {err}"),
-                    });
-                    return;
-                }
-            };
+            let (bytes, plan, _) =
+                match Self::read_and_validate_file_single_pass(&path, reader, baud_rate, opts) {
+                    Ok(result) => result,
+                    Err(err) => {
+                        let _ = progress_tx.send(FlashEvent {
+                            stage: FlashStage::Failed,
+                            progress_percent: 0,
+                            message: format!("Validation blocked flash: {err}"),
+                        });
+                        return;
+                    }
+                };
             if cancel.load(Ordering::Acquire) {
                 let _ = progress_tx.send(FlashEvent {
                     stage: FlashStage::Cancelled,
@@ -758,9 +756,7 @@ impl NuflashApp {
             self.identity_rx = None;
         }
 
-        if self.active_rx.is_none()
-            && self.backup_result_rx.is_none()
-            && self.identity_rx.is_none()
+        if self.active_rx.is_none() && self.backup_result_rx.is_none() && self.identity_rx.is_none()
         {
             self.active_cancel = None;
         }
@@ -2617,7 +2613,6 @@ impl NuflashApp {
     }
 }
 
-
 fn main() -> eframe::Result<()> {
     let _ = env_logger::try_init();
     let options = eframe::NativeOptions {
@@ -2877,8 +2872,14 @@ mod tests {
 
         assert_eq!(BackupScope::Full.request_range(4), (0, None));
         assert_eq!(BackupScope::Partitions.request_range(4), (0, Some(0x10000)));
-        assert_eq!(BackupScope::App0.request_range(4), (0x10000, Some(0x3F_0000)));
-        assert_eq!(BackupScope::App0.request_range(16), (0x10000, Some(0x60_0000)));
+        assert_eq!(
+            BackupScope::App0.request_range(4),
+            (0x10000, Some(0x3F_0000))
+        );
+        assert_eq!(
+            BackupScope::App0.request_range(16),
+            (0x10000, Some(0x60_0000))
+        );
 
         let mut app = NuflashApp::default();
         app.accepted_risk = true;
