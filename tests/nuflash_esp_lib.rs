@@ -584,9 +584,7 @@ fn guardrails_refuse_no_backup_wrong_backup_hash_and_erase_repair() {
     let bad_hash = [SegmentPayload {
         segment: &plan.segments[0],
         data: &payload,
-        expected_sha256: Some(
-            "0000000000000000000000000000000000000000000000000000000000000000",
-        ),
+        expected_sha256: Some("0000000000000000000000000000000000000000000000000000000000000000"),
     }];
     assert!(matches!(
         execute_flash_guarded(
@@ -1395,8 +1393,7 @@ struct TempDirGuard {
 
 impl TempDirGuard {
     fn new(prefix: &str) -> Self {
-        static TEST_DIR_SEQ: std::sync::atomic::AtomicU64 =
-            std::sync::atomic::AtomicU64::new(0);
+        static TEST_DIR_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let seq = TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!("{prefix}-{}-{seq}", std::process::id()));
         fs::create_dir_all(&path).unwrap();
@@ -1706,9 +1703,7 @@ fn pre_cancelled_flash_and_identify_abort_before_hashing_or_probing() {
     let bad_hash = [SegmentPayload {
         segment: &plan.segments[0],
         data: &payload,
-        expected_sha256: Some(
-            "0000000000000000000000000000000000000000000000000000000000000000",
-        ),
+        expected_sha256: Some("0000000000000000000000000000000000000000000000000000000000000000"),
     }];
     assert!(matches!(
         execute_flash_guarded(
@@ -1889,8 +1884,7 @@ fn baud_fallback_and_security_refusal_nl2_06_09() {
         attempts: Vec::new(),
     };
     let (_probe, effective) =
-        connect_with_baud_fallback(&mut flaky, "/dev/ttyACM0", BaudRate::B921600, &cancel)
-            .unwrap();
+        connect_with_baud_fallback(&mut flaky, "/dev/ttyACM0", BaudRate::B921600, &cancel).unwrap();
     assert_eq!(effective, BaudRate::B115200);
     assert_eq!(
         flaky.attempts,
@@ -2020,17 +2014,10 @@ fn typed_transport_retry_policy_nl2_12() {
     };
     let mut got = 0usize;
     faulty
-        .read_region_chunked_with_cancel(
-            0,
-            4096,
-            4096,
-            &cancel,
-            FlashStage::Reading,
-            &mut |c| {
-                got += c.len();
-                Ok(())
-            },
-        )
+        .read_region_chunked_with_cancel(0, 4096, 4096, &cancel, FlashStage::Reading, &mut |c| {
+            got += c.len();
+            Ok(())
+        })
         .unwrap();
     assert_eq!(got, 4096);
     assert_eq!(faulty.reconnects, 1);
@@ -2043,14 +2030,9 @@ fn typed_transport_retry_policy_nl2_12() {
         reads: 0,
     };
     faulty
-        .read_region_chunked_with_cancel(
-            0,
-            4096,
-            4096,
-            &cancel,
-            FlashStage::Verifying,
-            &mut |_| Ok(()),
-        )
+        .read_region_chunked_with_cancel(0, 4096, 4096, &cancel, FlashStage::Verifying, &mut |_| {
+            Ok(())
+        })
         .unwrap();
     assert_eq!(faulty.reconnects, 0);
     assert!(!faulty.inner.reset);
@@ -2066,14 +2048,9 @@ fn typed_transport_retry_policy_nl2_12() {
         reads: 0,
     };
     assert!(faulty
-        .read_region_chunked_with_cancel(
-            0,
-            4096,
-            4096,
-            &cancel,
-            FlashStage::Reading,
-            &mut |_| Ok(())
-        )
+        .read_region_chunked_with_cancel(0, 4096, 4096, &cancel, FlashStage::Reading, &mut |_| Ok(
+            ()
+        ))
         .is_err());
     assert_eq!(faulty.reads, 1);
     assert_eq!(faulty.reconnects, 0);
@@ -2133,7 +2110,9 @@ fn backup_proof_load_and_validate_for_device_enforces_all_bindings() {
         security: Some(SecurityState::default()),
     };
     // Case-insensitive MAC + matching device_id passes.
-    assert!(loaded.validate_for_device(&probe, Some("xteink-x4")).is_ok());
+    assert!(loaded
+        .validate_for_device(&probe, Some("xteink-x4"))
+        .is_ok());
 
     // Wrong reader profile rejected.
     assert!(matches!(
@@ -2176,7 +2155,8 @@ fn backup_proof_load_and_validate_for_device_enforces_all_bindings() {
     // Future creation timestamp (> 24h ahead) rejected.
     let mut future = loaded.clone();
     let now_secs = nuflash_core::CreatedAtUtc::now().unix_seconds().unwrap();
-    future.manifest.created_at_utc = nuflash_core::CreatedAtUtc::from_unix_seconds(now_secs + 172_800);
+    future.manifest.created_at_utc =
+        nuflash_core::CreatedAtUtc::from_unix_seconds(now_secs + 172_800);
     assert!(matches!(
         future.validate_for(&probe),
         Err(EspError::Guardrail(_))
@@ -2326,15 +2306,24 @@ fn error_classification_security_guard_baud_ladder_and_recovery_guidance() {
     assert!(!TransportErrorKind::Other.is_fatal());
 
     let timeout_err = EspError::Transport("serial read timed out".into());
-    assert_eq!(timeout_err.transport_kind(), Some(TransportErrorKind::Timeout));
+    assert_eq!(
+        timeout_err.transport_kind(),
+        Some(TransportErrorKind::Timeout)
+    );
     assert!(timeout_err.is_transient_transport());
 
     let disc_err = EspError::Transport("No such device".into());
-    assert_eq!(disc_err.transport_kind(), Some(TransportErrorKind::Disconnected));
+    assert_eq!(
+        disc_err.transport_kind(),
+        Some(TransportErrorKind::Disconnected)
+    );
     assert!(!disc_err.is_transient_transport());
 
     let perm_err = EspError::Transport("Permission denied".into());
-    assert_eq!(perm_err.transport_kind(), Some(TransportErrorKind::PermissionDenied));
+    assert_eq!(
+        perm_err.transport_kind(),
+        Some(TransportErrorKind::PermissionDenied)
+    );
     assert!(!perm_err.is_transient_transport());
 
     let guardrail_err = EspError::Guardrail("refused".into());
@@ -2424,4 +2413,3 @@ fn execute_flash_guarded_for_device_refuses_wrong_profile_and_allows_match() {
     .unwrap();
     assert!(!mock_ok.written.is_empty());
 }
-

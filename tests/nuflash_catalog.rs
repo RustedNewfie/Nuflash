@@ -174,4 +174,3 @@ fn chip_artifact_tag_and_resolved_filename_cover_all_chips() {
         "firmware-esp32s3"
     );
 }
-

@@ -1,8 +1,7 @@
 use super::*;
 
 fn temp_journal(name: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("nuflash-journal-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("nuflash-journal-{name}-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
     dir.join("journal.log")
 }
@@ -84,4 +83,3 @@ fn journal_handles_malformed_lines_restore_states_and_diagnostics_cap() {
 
     let _ = std::fs::remove_file(&path);
 }
-
