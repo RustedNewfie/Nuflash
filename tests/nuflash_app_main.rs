@@ -440,4 +440,3 @@ fn format_identity_reports_security_revision_mac_and_partitions() {
     assert!(ok_text.contains("security: unknown"));
     assert!(ok_text.contains("app0 @ 0x010000 (2048 KB)"));
 }
-

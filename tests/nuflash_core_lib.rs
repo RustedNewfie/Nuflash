@@ -369,9 +369,7 @@ fn deterministic_property_invariants_for_segments() {
             let mut sorted = segments;
             sorted.sort_by_key(|s| s.offset);
             for pair in sorted.windows(2) {
-                assert!(
-                    pair[0].offset.checked_add(pair[0].size_bytes).unwrap() <= pair[1].offset
-                );
+                assert!(pair[0].offset.checked_add(pair[0].size_bytes).unwrap() <= pair[1].offset);
             }
             for seg in &sorted {
                 assert!(seg.offset.checked_add(seg.size_bytes).unwrap() <= flash_size);

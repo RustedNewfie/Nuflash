@@ -321,7 +321,9 @@ fn primary_subtag_and_extended_font_fallback_cover_all_scripts() {
     assert_eq!(primary_subtag("  DE-AT  "), "de");
     assert_eq!(primary_subtag(""), "");
 
-    for code in ["ar", "he", "fa", "hi", "bn", "th", "zh-CN", "zh-TW", "ja", "ko"] {
+    for code in [
+        "ar", "he", "fa", "hi", "bn", "th", "zh-CN", "zh-TW", "ja", "ko",
+    ] {
         assert!(
             requires_extended_font_fallback(code),
             "expected extended fallback for {code}"
@@ -334,4 +336,3 @@ fn primary_subtag_and_extended_font_fallback_cover_all_scripts() {
         );
     }
 }
-

@@ -141,8 +141,7 @@ fn validates_partition_table_md5_alignment_and_overlap() {
 
     let mut overlap = [0xFFu8; 64];
     overlap[0..32].copy_from_slice(&make_partition_entry(0x01, 0x02, 0x9000, 0x10000, "nvs"));
-    overlap[32..64]
-        .copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x20000, "app0"));
+    overlap[32..64].copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x20000, "app0"));
     assert!(matches!(
         validate_partition_table_magic(&overlap),
         Err(ImageParseError::OverlappingPartitions { .. })
@@ -163,10 +162,8 @@ fn validates_partition_table_md5_alignment_and_overlap() {
     ));
 
     let mut dup_label = [0xFFu8; 64];
-    dup_label[0..32]
-        .copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x10000, "app0"));
-    dup_label[32..64]
-        .copy_from_slice(&make_partition_entry(0x00, 0x11, 0x20000, 0x10000, "app0"));
+    dup_label[0..32].copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x10000, "app0"));
+    dup_label[32..64].copy_from_slice(&make_partition_entry(0x00, 0x11, 0x20000, 0x10000, "app0"));
     assert!(matches!(
         validate_partition_table_magic(&dup_label),
         Err(ImageParseError::DuplicatePartitionLabel { .. })
@@ -252,10 +249,8 @@ fn rejects_reserved_hash_flag_partition_overflow_trailing_garbage_and_case_dup_l
 
     // Case-insensitive duplicate partition label must fail.
     let mut case_dup = [0xFFu8; 64];
-    case_dup[0..32]
-        .copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x10000, "app0"));
-    case_dup[32..64]
-        .copy_from_slice(&make_partition_entry(0x00, 0x11, 0x20000, 0x10000, "APP0"));
+    case_dup[0..32].copy_from_slice(&make_partition_entry(0x00, 0x10, 0x10000, 0x10000, "app0"));
+    case_dup[32..64].copy_from_slice(&make_partition_entry(0x00, 0x11, 0x20000, 0x10000, "APP0"));
     assert!(matches!(
         parse_partition_entries(&case_dup),
         Err(ImageParseError::DuplicatePartitionLabel { .. })
@@ -541,7 +536,10 @@ fn check_header_flash_size_and_merged_info_edge_cases() {
         flash_size_freq: 0x4F, // 16 MiB
         chip_id: 5,
     };
-    assert_eq!(check_header_flash_size(&header_16mb, 16 * 1024 * 1024), Ok(()));
+    assert_eq!(
+        check_header_flash_size(&header_16mb, 16 * 1024 * 1024),
+        Ok(())
+    );
     assert!(matches!(
         check_header_flash_size(&header_16mb, 8 * 1024 * 1024),
         Err(ImageParseError::FlashSizeMismatch {
@@ -599,4 +597,3 @@ fn check_header_flash_size_and_merged_info_edge_cases() {
     assert_eq!(half_flash.coverage_percent(), 50);
     assert_eq!(half_flash.untouched_tail_bytes(), 8 * 1024 * 1024);
 }
-

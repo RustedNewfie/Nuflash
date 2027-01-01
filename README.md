@@ -153,7 +153,7 @@ Nuflash/
 │   └── workflows/                 # ci.yml, nightly-macos.yml, dependabot-auto-merge.yml, release.yml
 ├── assets/                        # banner.png, icon.png/.ico, dmg_background.png
 ├── crates/
-│   ├── nuflash-core/              # Types, validation, safety guards, corpus tests
+│   ├── nuflash-core/              # Types, validation, safety guards
 │   ├── nuflash-esp/               # FlashTransport state machine + EspflashTransport (identify/backup/flash)
 │   ├── nuflash-catalog/           # 12 firmwares & ESP32 reader profiles
 │   ├── nuflash-i18n/              # 44-language registry & tooltip lookup
@@ -164,7 +164,7 @@ Nuflash/
 ├── public/icon.png                # Web Preview favicon/app icon (512x512)
 ├── scripts/                       # get-version, check-version-sync, build-universal/-macos-dmg/-appimage/-windows, generate-icns, build-all-targets
 ├── src/                           # Interactive Web Preview (React + Vite)
-├── tests/corpus/                  # Shared flashing corpus fixtures
+├── tests/                         # Rust unit/corpus suites (nuflash_*.rs) + corpus/ fixtures
 ├── Cargo.toml                     # Rust workspace manifest (v0.0.3-beta, MSRV 1.95)
 ├── Cargo.lock / bun.lock          # Committed lockfiles (CI: --locked / --frozen-lockfile)
 ├── README.md
