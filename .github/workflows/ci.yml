@@ -102,6 +102,10 @@ jobs:
       - run: cargo test --workspace --locked
       - run: cargo test -p nuflash-esp --features espflash-backend --locked
       - if: matrix.arch == 'x86_64'
+        run: cargo check -p nuflash-app --no-default-features --locked
+      - if: matrix.arch == 'x86_64'
+        run: cargo check -p nuflash-esp --locked
+      - if: matrix.arch == 'x86_64'
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - if: matrix.arch == 'x86_64'
         run: cargo clippy -p nuflash-esp --all-targets --features espflash-backend --locked -- -D warnings
