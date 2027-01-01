@@ -126,39 +126,5 @@ pub fn diagnostics(path: &Path, max_lines: usize) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn temp_journal(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("nuflash-journal-{name}-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
-        dir.join("journal.log")
-    }
-
-    #[test]
-    fn journal_roundtrip_escaping_and_interrupted_detection() {
-        let path = temp_journal("roundtrip");
-        let _ = std::fs::remove_file(&path);
-        append(&path, "flash-start", "image=/tmp/a|b\\c.bin sha=abc\nline2");
-        assert!(interrupted_session(&path));
-        let events = read_events(&path);
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].1, "flash-start");
-        assert_eq!(events[0].2, "image=/tmp/a|b\\c.bin sha=abc\nline2");
-        append(&path, "flash-done", "ok");
-        assert!(!interrupted_session(&path));
-        let diag = diagnostics(&path, 10);
-        assert!(diag.contains("flash-start"));
-        assert!(diag.contains("review before sharing"));
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn missing_journal_is_not_interrupted() {
-        let path = temp_journal("missing");
-        let _ = std::fs::remove_file(&path);
-        assert!(!interrupted_session(&path));
-        assert!(read_events(&path).is_empty());
-    }
-}
+#[path = "../../../tests/nuflash_app_journal.rs"]
+mod tests;

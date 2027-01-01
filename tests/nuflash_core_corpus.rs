@@ -90,7 +90,7 @@ fn make_partition_entry(
 
 #[test]
 fn validates_shared_firmware_corpus_strictly() {
-    let raw = include_str!("../../../tests/corpus/firmware_corpus.json");
+    let raw = include_str!("corpus/firmware_corpus.json");
     let cases: Vec<CorpusCase> = serde_json::from_str(raw).expect("valid corpus JSON");
     assert!(!cases.is_empty(), "corpus must not be empty");
 

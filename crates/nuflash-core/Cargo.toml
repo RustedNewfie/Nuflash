@@ -19,3 +19,7 @@ thiserror.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+
+[[test]]
+name = "corpus_tests"
+path = "../../tests/nuflash_core_corpus.rs"

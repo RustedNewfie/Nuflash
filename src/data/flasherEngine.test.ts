@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  FLASH_SECTOR_SIZE,
   MAX_BACKUP_RECORDS,
+  SUPPORTED_FLASH_SIZES,
+  U32_MAX,
   buildBackupRecord,
+  chipLabel,
   computeBackupCommand,
   computeEsptoolCommand,
   deterministicPreviewHash,
+  evaluateCorpus,
   formatBytes,
   formatHexOffset,
   getBackupRange,
@@ -14,7 +19,7 @@ import {
   validateFlashPlan,
   validateSegmentFilename,
 } from './flasherEngine';
-import { DEVICES, FIRMWARES } from './catalog';
+import { APP_VERSION, DEFAULT_PARTITION_MAP, DEVICES, FIRMWARES } from './catalog';
 import { LANGUAGES, isFallbackKey, isRtlLanguage, getStrings, type UiStrings } from '../i18n/languages';
 
 test('catalog contains all 12 requested firmware repositories', () => {
@@ -359,4 +364,134 @@ test('all 44 languages define complete non-empty UiStrings without English fallb
 
   assert.equal(isFallbackKey('zz-UNKNOWN', 'warningBody'), true);
 });
+
+test('catalog invariants: unique IDs, HTTPS URLs, sector-aligned DEFAULT_PARTITION_MAP, and APP_VERSION', () => {
+  assert.match(APP_VERSION, /^\d+\.\d+\.\d+(-[a-z0-9.-]+)?$/);
+  assert.equal(DEVICES.length, 12);
+  assert.equal(new Set(DEVICES.map((d) => d.id)).size, DEVICES.length);
+  for (const device of DEVICES) {
+    assert.ok(SUPPORTED_FLASH_SIZES.includes(device.flashSizeMb * 1024 * 1024), device.id);
+    assert.ok(['esp32-c3', 'esp32-s3', 'esp32-s31'].includes(device.chip), device.id);
+  }
+
+  assert.equal(new Set(FIRMWARES.map((f) => f.id)).size, FIRMWARES.length);
+  for (const fw of FIRMWARES) {
+    assert.ok(fw.repoUrl.startsWith('https://'), fw.id);
+    assert.ok(fw.supportedChips.length > 0, fw.id);
+    for (const seg of fw.defaultSegments) {
+      assert.equal(seg.offset % FLASH_SECTOR_SIZE, 0, `${fw.id}:${seg.label}`);
+      assert.ok(validateSegmentFilename(seg.filename), `${fw.id}:${seg.filename}`);
+    }
+  }
+
+  let prevEnd = 0;
+  const flash16Mb = 16 * 1024 * 1024;
+  for (const part of DEFAULT_PARTITION_MAP) {
+    const offset = Number.parseInt(part.offset, 16);
+    const size = Number.parseInt(part.size.split(' ')[0] ?? '', 16);
+    assert.equal(offset % FLASH_SECTOR_SIZE, 0, `${part.name} offset aligned`);
+    assert.equal(size % FLASH_SECTOR_SIZE, 0, `${part.name} size aligned`);
+    assert.ok(size > 0, `${part.name} size > 0`);
+    assert.ok(offset >= prevEnd, `${part.name} non-overlapping`);
+    assert.ok(offset + size <= flash16Mb, `${part.name} within 16 MB`);
+    prevEnd = offset + size;
+  }
+});
+
+test('chipLabel, formatBytes, formatHexOffset, and backup ranges cover all branches', () => {
+  assert.equal(chipLabel('esp32-c3'), 'ESP32-C3');
+  assert.equal(chipLabel('esp32-s3'), 'ESP32-S3');
+  assert.equal(chipLabel('esp32-s31'), 'ESP32-S31');
+
+  assert.equal(formatBytes(0), '0 B');
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(1024), '1.0 KB');
+  assert.equal(formatBytes(2048), '2.0 KB');
+  assert.equal(formatBytes(1024 * 1024), '1.00 MB');
+
+  assert.equal(formatHexOffset(0), '0x000000');
+  assert.equal(formatHexOffset(0x8000), '0x008000');
+  assert.equal(formatHexOffset(0x1000000), '0x1000000');
+
+  assert.deepEqual(getBackupRange(4, 'partitions'), { startOffset: 0, lengthBytes: 0x10000 });
+  assert.deepEqual(getBackupRange(8, 'partitions'), { startOffset: 0, lengthBytes: 0x10000 });
+  assert.deepEqual(getBackupRange(8, 'app0'), { startOffset: 0x10000, lengthBytes: 0x600000, capped: false });
+
+  const device4mb = DEVICES.find((d) => d.flashSizeMb === 4);
+  assert.ok(device4mb);
+  const clamped = buildBackupRecord(device4mb, 'app0', '2026-12-29T12:00:00.000Z');
+  assert.equal(clamped.startOffset, 0x10000);
+  assert.equal(clamped.lengthBytes, 0x3f0000);
+});
+
+test('validateFlashPlan covers EMPTY_PLAN, ZERO_LENGTH, MISALIGNED_OFFSET, OUT_OF_BOUNDS, bootloader offset, and U32 overflow', () => {
+  const base = {
+    chip: 'esp32-c3' as const,
+    targetChip: 'esp32-c3' as const,
+    flashSizeBytes: 16 * 1024 * 1024,
+    baudRate: 460800 as const,
+    eraseBeforeWrite: false,
+    verifyAfterWrite: true,
+    repairPartitions: false,
+    userAcceptedRisk: true,
+  };
+
+  assert.equal(validateFlashPlan({ ...base, segments: [] }).errorCode, 'EMPTY_PLAN');
+  assert.equal(
+    validateFlashPlan({
+      ...base,
+      segments: [{ label: 'app0', offset: 0x10000, sizeBytes: 0, filename: 'app.bin' }],
+    }).errorCode,
+    'ZERO_LENGTH',
+  );
+  assert.equal(
+    validateFlashPlan({
+      ...base,
+      segments: [{ label: 'app0', offset: 0x10001, sizeBytes: 4096, filename: 'app.bin' }],
+    }).errorCode,
+    'MISALIGNED_OFFSET',
+  );
+  assert.equal(
+    validateFlashPlan({
+      ...base,
+      segments: [{ label: 'app0', offset: 0xff0000, sizeBytes: 0x20000, filename: 'app.bin' }],
+    }).errorCode,
+    'OUT_OF_BOUNDS',
+  );
+  assert.equal(
+    validateFlashPlan({
+      ...base,
+      segments: [{ label: 'bootloader', offset: 0x1000, sizeBytes: 4096, filename: 'boot.bin' }],
+    }).errorCode,
+    'CONFLICTING_OPTIONS',
+  );
+  assert.equal(
+    validateFlashPlan({
+      ...base,
+      segments: [{ label: 'app0', offset: U32_MAX - 0xfff, sizeBytes: 0x2000, filename: 'app.bin' }],
+    }).errorCode,
+    'INTEGER_OVERFLOW',
+  );
+});
+
+test('evaluateCorpus reports mismatched expected_error clearly', () => {
+  const report = evaluateCorpus([
+    {
+      id: 'mismatch-case',
+      description: 'Verifies evaluateCorpus reports mismatched expected_error',
+      chip: 'esp32-c3',
+      target_chip: 'esp32-c3',
+      flash_size_bytes: 16 * 1024 * 1024,
+      user_accepted_risk: false,
+      expect_valid: false,
+      expected_error: 'CHIP_MISMATCH',
+      segments: [{ label: 'app0', offset: 0x10000, size_bytes: 4096, filename: 'app.bin' }],
+    },
+  ]);
+  assert.equal(report.total, 1);
+  assert.equal(report.passed, 0);
+  assert.equal(report.failed, 1);
+  assert.match(report.results[0]?.message ?? '', /Expected CHIP_MISMATCH, got RISK_NOT_ACCEPTED/);
+});
+
 
