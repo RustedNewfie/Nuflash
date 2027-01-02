@@ -623,4 +623,3 @@ fn validate_otadata_sectors_rejects_short_and_misaligned_buffers() {
         Err(ImageParseError::MisalignedPartitionTable { len: 0x1001, .. })
     ));
 }
-

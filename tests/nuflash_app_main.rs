@@ -480,10 +480,8 @@ fn poll_worker_logs_backup_failed_on_error_and_disconnect_aud03() {
 
 #[test]
 fn sidecar_verification_fails_closed_and_supports_non_bin_paths_aud05() {
-    use nuflash_core::image::{
-        DEFAULT_PARTITION_TABLE_OFFSET, ESP_IMAGE_HEADER_LEN, ESP_IMAGE_MAGIC,
-        ESP_PARTITION_MAGIC,
-    };
+    use nuflash_core::image::{ESP_IMAGE_HEADER_LEN, ESP_IMAGE_MAGIC, ESP_PARTITION_MAGIC};
+    use nuflash_core::DEFAULT_PARTITION_TABLE_OFFSET;
 
     fn minimal_esp_image(chip_id: u16) -> Vec<u8> {
         let mut img = vec![0u8; ESP_IMAGE_HEADER_LEN];
@@ -533,14 +531,13 @@ fn sidecar_verification_fails_closed_and_supports_non_bin_paths_aud05() {
     let digest = sha256_hex(&merged);
     let sidecar = dir.join("firmware.img.sha256");
     fs::write(&sidecar, format!("{digest}  firmware.img\n")).unwrap();
-    let sel =
-        NuflashApp::validate_file_full(&img_path, reader, BaudRate::B460800, opts).unwrap();
+    let sel = NuflashApp::validate_file_full(&img_path, reader, BaudRate::B460800, opts).unwrap();
     assert!(sel.sidecar_verified);
 
     // Corrupt (invalid UTF-8) sidecar must fail closed instead of silently skipping.
     fs::write(&sidecar, [0xFFu8, 0xFE, 0xFD]).unwrap();
-    let err = NuflashApp::validate_file_full(&img_path, reader, BaudRate::B460800, opts)
-        .unwrap_err();
+    let err =
+        NuflashApp::validate_file_full(&img_path, reader, BaudRate::B460800, opts).unwrap_err();
     assert!(err.contains("could not be read"), "{err}");
 
     let _ = fs::remove_dir_all(&dir);
@@ -569,7 +566,10 @@ fn poll_worker_discards_stale_validation_generation_aud06() {
     tx2.send((2, Ok(fresh_sel.clone()))).unwrap();
     app.poll_worker(&ctx);
     assert!(app.active_validation_rx.is_none());
-    assert_eq!(app.image_selection.as_ref().map(|s| s.sha256.as_str()), Some(fresh_sel.sha256.as_str()));
+    assert_eq!(
+        app.image_selection.as_ref().map(|s| s.sha256.as_str()),
+        Some(fresh_sel.sha256.as_str())
+    );
 }
 
 #[cfg(feature = "espflash-backend")]
@@ -596,4 +596,3 @@ fn start_operations_refuse_when_busy_aud06() {
     app.start_restore(reader);
     assert!(app.status_line.contains("already running"));
 }
-

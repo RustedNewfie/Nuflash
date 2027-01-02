@@ -106,7 +106,10 @@ fn journal_enforces_private_mode_and_rotates_when_oversized() {
     append(&path, "flash-done", "after rotate");
 
     assert!(rotated.exists());
-    assert_eq!(std::fs::metadata(&rotated).unwrap().len(), oversized.len() as u64);
+    assert_eq!(
+        std::fs::metadata(&rotated).unwrap().len(),
+        oversized.len() as u64
+    );
     let events = read_events(&path);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].1, "flash-done");
@@ -114,4 +117,3 @@ fn journal_enforces_private_mode_and_rotates_when_oversized() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
-

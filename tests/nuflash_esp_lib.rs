@@ -2444,7 +2444,15 @@ fn execute_restore_rejects_oversized_or_mismatched_manifest_lengths_aud02() {
         path: path.clone(),
     };
     assert!(matches!(
-        execute_restore_guarded(&mut mock, "/dev/ttyACM0", BaudRate::B460800, &zero_proof, Some("test-reader"), None, &cancel),
+        execute_restore_guarded(
+            &mut mock,
+            "/dev/ttyACM0",
+            BaudRate::B460800,
+            &zero_proof,
+            Some("test-reader"),
+            None,
+            &cancel
+        ),
         Err(EspError::Guardrail(_))
     ));
 
@@ -2457,7 +2465,15 @@ fn execute_restore_rejects_oversized_or_mismatched_manifest_lengths_aud02() {
         path: path.clone(),
     };
     assert!(matches!(
-        execute_restore_guarded(&mut mock, "/dev/ttyACM0", BaudRate::B460800, &huge_proof, Some("test-reader"), None, &cancel),
+        execute_restore_guarded(
+            &mut mock,
+            "/dev/ttyACM0",
+            BaudRate::B460800,
+            &huge_proof,
+            Some("test-reader"),
+            None,
+            &cancel
+        ),
         Err(EspError::Guardrail(_))
     ));
 
@@ -2470,7 +2486,15 @@ fn execute_restore_rejects_oversized_or_mismatched_manifest_lengths_aud02() {
         path,
     };
     assert!(matches!(
-        execute_restore_guarded(&mut mock, "/dev/ttyACM0", BaudRate::B460800, &mismatch_proof, Some("test-reader"), None, &cancel),
+        execute_restore_guarded(
+            &mut mock,
+            "/dev/ttyACM0",
+            BaudRate::B460800,
+            &mismatch_proof,
+            Some("test-reader"),
+            None,
+            &cancel
+        ),
         Err(EspError::Guardrail(_))
     ));
     assert!(mock.written.is_empty());
@@ -2523,7 +2547,10 @@ fn connect_with_baud_fallback_skips_retries_on_fatal_transport_kind_aud04() {
         };
         let err = connect_with_baud_fallback(&mut t, "/dev/ttyACM0", BaudRate::B921600, &cancel);
         assert!(err.is_err());
-        assert_eq!(t.attempts, 1, "fatal kind {fatal:?} must not retry lower baud");
+        assert_eq!(
+            t.attempts, 1,
+            "fatal kind {fatal:?} must not retry lower baud"
+        );
     }
 }
 
@@ -2641,4 +2668,3 @@ fn backup_proof_allows_zero_jedec_wildcard_and_uart_truncates_utf8_aud18() {
     assert!(body.len() <= MAX_UART_LINE_BYTES);
     assert!(body.chars().all(|c| c == 'é'));
 }
-
