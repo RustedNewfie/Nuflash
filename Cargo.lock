@@ -2359,7 +2359,7 @@ dependencies = [
 
 [[package]]
 name = "nuflash-app"
-version = "0.0.3-beta"
+version = "0.0.4-beta"
 dependencies = [
  "eframe",
  "egui",
@@ -2375,7 +2375,7 @@ dependencies = [
 
 [[package]]
 name = "nuflash-catalog"
-version = "0.0.3-beta"
+version = "0.0.4-beta"
 dependencies = [
  "nuflash-core",
  "serde",
@@ -2383,7 +2383,7 @@ dependencies = [
 
 [[package]]
 name = "nuflash-core"
-version = "0.0.3-beta"
+version = "0.0.4-beta"
 dependencies = [
  "hex",
  "serde",
@@ -2394,7 +2394,7 @@ dependencies = [
 
 [[package]]
 name = "nuflash-esp"
-version = "0.0.3-beta"
+version = "0.0.4-beta"
 dependencies = [
  "espflash",
  "log",
@@ -2406,7 +2406,7 @@ dependencies = [
 
 [[package]]
 name = "nuflash-i18n"
-version = "0.0.3-beta"
+version = "0.0.4-beta"
 
 [[package]]
 name = "num-traits"
