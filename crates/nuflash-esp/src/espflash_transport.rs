@@ -242,7 +242,11 @@ impl EspflashTransport {
     }
 
     /// Decode ESP-IDF `security_info` bitfields into a [`SecurityState`].
-    fn decode_security_info(flags: u32, flash_crypt_cnt: u32, secure_download_mode: bool) -> SecurityState {
+    fn decode_security_info(
+        flags: u32,
+        flash_crypt_cnt: u32,
+        secure_download_mode: bool,
+    ) -> SecurityState {
         SecurityState {
             secure_boot_enabled: flags & (1 << 0) != 0,
             flash_encryption_enabled: !flash_crypt_cnt.count_ones().is_multiple_of(2),

@@ -132,4 +132,3 @@ fn decode_security_info_maps_flags_and_encryption_parity() {
     let all = EspflashTransport::decode_security_info((1 << 0) | (1 << 2), 0b1011, false);
     assert!(all.secure_boot_enabled && all.flash_encryption_enabled && all.secure_download_mode);
 }
-

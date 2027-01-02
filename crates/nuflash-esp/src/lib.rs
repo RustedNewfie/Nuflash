@@ -1128,18 +1128,16 @@ fn write_segments_chunked<T: FlashTransport>(
             check_cancel(cancel, FlashStage::Writing)?;
             let take = FLASH_WRITE_CHUNK_BYTES.min(data.len() - offset_in_seg);
             let chunk = &data[offset_in_seg..offset_in_seg + take];
-            let offset_delta = u32::try_from(offset_in_seg).map_err(|_| {
-                EspError::LengthOverflow {
+            let offset_delta =
+                u32::try_from(offset_in_seg).map_err(|_| EspError::LengthOverflow {
                     actual: offset_in_seg,
-                }
-            })?;
+                })?;
             let chunk_offset = segment
                 .offset
                 .checked_add(offset_delta)
                 .ok_or_else(|| EspError::InvalidPayload("segment offset overflow".to_string()))?;
-            let take_u32 = u32::try_from(take).map_err(|_| EspError::LengthOverflow {
-                actual: take,
-            })?;
+            let take_u32 =
+                u32::try_from(take).map_err(|_| EspError::LengthOverflow { actual: take })?;
             let chunk_segment = FlashSegment {
                 label: segment.label.clone(),
                 offset: chunk_offset,
@@ -1500,8 +1498,9 @@ fn execute_restore_inner<T: FlashTransport>(
                 length
             )));
         }
-        let alloc_len = usize::try_from(meta_len)
-            .map_err(|_| EspError::Guardrail("backup length exceeds addressable memory".to_string()))?;
+        let alloc_len = usize::try_from(meta_len).map_err(|_| {
+            EspError::Guardrail("backup length exceeds addressable memory".to_string())
+        })?;
         let mut buf = Vec::with_capacity(alloc_len);
         file.take(manifest.length_bytes.saturating_add(1))
             .read_to_end(&mut buf)?;
