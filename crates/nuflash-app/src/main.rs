@@ -77,7 +77,8 @@ struct NuflashApp {
     accepted_risk: bool,
     status_line: String,
     active_rx: Option<Receiver<FlashEvent>>,
-    active_validation_rx: Option<Receiver<Result<ImageSelection, String>>>,
+    active_validation_rx: Option<Receiver<(u64, Result<ImageSelection, String>)>>,
+    validation_generation: u64,
     backup_result_rx: Option<Receiver<IdentityResult>>,
     identity_rx: Option<Receiver<IdentityResult>>,
     identity_text: Option<String>,
@@ -128,6 +129,7 @@ impl Default for NuflashApp {
             ),
             active_rx: None,
             active_validation_rx: None,
+            validation_generation: 0,
             backup_result_rx: None,
             identity_rx: None,
             identity_text: None,
@@ -343,11 +345,25 @@ impl NuflashApp {
         let tmp = path.with_file_name(format!(".prefs.{pid}.{nanos}.tmp"));
         let payload = self.serialize_prefs();
         let write_result = (|| -> std::io::Result<()> {
-            let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            let mut file = opts.open(&tmp)?;
             file.write_all(payload.as_bytes())?;
             file.sync_all()?;
             drop(file);
-            fs::rename(&tmp, &path)
+            fs::rename(&tmp, &path)?;
+            #[cfg(unix)]
+            if let Some(parent) = path.parent() {
+                if let Ok(dir) = File::open(parent) {
+                    let _ = dir.sync_all();
+                }
+            }
+            Ok(())
         })();
         if let Err(err) = write_result {
             let _ = fs::remove_file(&tmp);
@@ -459,7 +475,9 @@ impl NuflashApp {
         }
 
         // Bound the read strictly to flash_ceiling + 1 so a growing file cannot cause unbounded allocation.
-        let mut bytes = Vec::with_capacity(meta_len as usize);
+        let alloc_len = usize::try_from(meta_len)
+            .map_err(|_| format!("File size {meta_len} exceeds addressable memory"))?;
+        let mut bytes = Vec::with_capacity(alloc_len);
         file.take(limit.saturating_add(1))
             .read_to_end(&mut bytes)
             .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
@@ -478,25 +496,39 @@ impl NuflashApp {
         let plan = Self::build_merged_flash_plan(reader, baud_rate, actual_len, opts)?;
         validate_flash_plan(&plan).map_err(|e| e.to_string())?;
         let sha256 = sha256_hex(&bytes);
-        // Optional .sha256 sidecar (NL2-08): when present it must match.
-        let sidecar_path = path.with_extension("bin.sha256");
+        // Optional .sha256 sidecar (NL2-08): derive candidates from the actual path
+        // and fail closed if a present sidecar cannot be read (e.g. permissions or invalid UTF-8).
         let alt_sidecar = {
             let mut os = path.as_os_str().to_owned();
             os.push(".sha256");
             PathBuf::from(os)
         };
+        let stem_sidecar = path.with_extension("sha256");
+        let mut candidates = vec![alt_sidecar];
+        if stem_sidecar != candidates[0] {
+            candidates.push(stem_sidecar);
+        }
         let mut sidecar_verified = false;
-        for candidate in [&sidecar_path, &alt_sidecar] {
-            if let Ok(text) = fs::read_to_string(candidate) {
-                let expected = text.split_whitespace().next().unwrap_or("");
-                if !expected.eq_ignore_ascii_case(&sha256) {
+        for candidate in &candidates {
+            match fs::read_to_string(candidate) {
+                Ok(text) => {
+                    let expected = text.split_whitespace().next().unwrap_or("");
+                    if !expected.eq_ignore_ascii_case(&sha256) {
+                        return Err(format!(
+                            "SHA-256 sidecar {} says {expected}, image hashes to {sha256}; refusing",
+                            candidate.display()
+                        ));
+                    }
+                    sidecar_verified = true;
+                    break;
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(err) => {
                     return Err(format!(
-                        "SHA-256 sidecar {} says {expected}, image hashes to {sha256}; refusing",
+                        "SHA-256 sidecar {} could not be read ({err}); refusing",
                         candidate.display()
                     ));
                 }
-                sidecar_verified = true;
-                break;
             }
         }
         let summary = format!(
@@ -560,13 +592,15 @@ impl NuflashApp {
         };
         let baud_rate = self.baud_rate;
         let opts = flash_plan_options_for_run(self.accepted_risk, self.verify_only);
+        self.validation_generation = self.validation_generation.wrapping_add(1);
+        let generation = self.validation_generation;
         let (tx, rx) = mpsc::channel();
         self.active_validation_rx = Some(rx);
         self.progress_owner = Some(ProgressOwner::Flash);
         self.status_line = format!("Validating {}...", path.display());
         let handle = thread::spawn(move || {
             let res = Self::validate_file_full(&path, reader, baud_rate, opts);
-            let _ = tx.send(res);
+            let _ = tx.send((generation, res));
         });
         self.worker_handles.push(handle);
     }
@@ -580,6 +614,10 @@ impl NuflashApp {
 
     #[cfg(feature = "espflash-backend")]
     fn start_identify(&mut self) {
+        if self.is_busy() {
+            self.status_line = "Another operation is already running.".to_string();
+            return;
+        }
         let Some(port) = self.selected_port_name() else {
             self.status_line = "Refresh and select a detected serial port first.".to_string();
             return;
@@ -608,6 +646,10 @@ impl NuflashApp {
 
     #[cfg(feature = "espflash-backend")]
     fn start_backup(&mut self, out_path: PathBuf) {
+        if self.is_busy() {
+            self.status_line = "Another operation is already running.".to_string();
+            return;
+        }
         let Some(port) = self.selected_port_name() else {
             self.status_line = "Refresh and select a detected serial port first.".to_string();
             return;
@@ -726,6 +768,10 @@ impl NuflashApp {
 
     #[cfg(feature = "espflash-backend")]
     fn start_flash(&mut self, reader: &'static ReaderProfile) {
+        if self.is_busy() {
+            self.status_line = "Another operation is already running.".to_string();
+            return;
+        }
         let verify_only = self.verify_only;
         let (Some(port), Some(path)) = (self.selected_port_name(), self.selected_bin_path.clone())
         else {
@@ -838,6 +884,10 @@ impl NuflashApp {
 
     #[cfg(feature = "espflash-backend")]
     fn start_restore(&mut self, reader: &'static ReaderProfile) {
+        if self.is_busy() {
+            self.status_line = "Another operation is already running.".to_string();
+            return;
+        }
         let (Some(port), Some(proof)) = (self.selected_port_name(), self.backup_proof.clone())
         else {
             self.status_line =
@@ -941,27 +991,34 @@ impl NuflashApp {
         let mut val_done = false;
         if let Some(vrx) = &self.active_validation_rx {
             match vrx.try_recv() {
-                Ok(Ok(selection)) => {
-                    self.status_line = format!(
-                        "Validated complete merged {} ({} B, {}% of flash, {} B tail untouched, SHA-256 {}{}).",
-                        selection.path.display(),
-                        selection.size_bytes,
-                        selection.coverage_percent,
-                        selection.untouched_tail_bytes,
-                        selection.sha256,
-                        if selection.sidecar_verified {
-                            ", sidecar verified"
-                        } else {
-                            ""
+                Ok((generation, result)) => {
+                    if generation != self.validation_generation {
+                        val_done = true;
+                    } else {
+                        match result {
+                            Ok(selection) => {
+                                self.status_line = format!(
+                                    "Validated complete merged {} ({} B, {}% of flash, {} B tail untouched, SHA-256 {}{}).",
+                                    selection.path.display(),
+                                    selection.size_bytes,
+                                    selection.coverage_percent,
+                                    selection.untouched_tail_bytes,
+                                    selection.sha256,
+                                    if selection.sidecar_verified {
+                                        ", sidecar verified"
+                                    } else {
+                                        ""
+                                    }
+                                );
+                                self.image_selection = Some(selection);
+                            }
+                            Err(msg) => {
+                                self.image_selection = None;
+                                self.status_line = format!("Validation blocked flash: {msg}");
+                            }
                         }
-                    );
-                    self.image_selection = Some(selection);
-                    val_done = true;
-                }
-                Ok(Err(msg)) => {
-                    self.image_selection = None;
-                    self.status_line = format!("Validation blocked flash: {msg}");
-                    val_done = true;
+                        val_done = true;
+                    }
                 }
                 Err(TryRecvError::Empty) => {}
                 Err(TryRecvError::Disconnected) => {
@@ -978,6 +1035,7 @@ impl NuflashApp {
         }
 
         let mut backup_done = false;
+        let mut backup_succeeded = false;
         if let Some(brx) = &self.backup_result_rx {
             loop {
                 match brx.try_recv() {
@@ -987,6 +1045,7 @@ impl NuflashApp {
                             self.backup_proof = proof;
                         }
                         backup_done = true;
+                        backup_succeeded = true;
                     }
                     Ok(Err(msg)) => {
                         self.status_line = msg;
@@ -1010,7 +1069,12 @@ impl NuflashApp {
             if self.journal_session == Some("backup") {
                 self.journal_session = None;
                 let detail = self.status_line.clone();
-                self.journal("backup-done", &detail);
+                let event = if backup_succeeded {
+                    "backup-done"
+                } else {
+                    "backup-failed"
+                };
+                self.journal(event, &detail);
             }
         }
 

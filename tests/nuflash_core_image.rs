@@ -597,3 +597,30 @@ fn check_header_flash_size_and_merged_info_edge_cases() {
     assert_eq!(half_flash.coverage_percent(), 50);
     assert_eq!(half_flash.untouched_tail_bytes(), 8 * 1024 * 1024);
 }
+
+#[test]
+fn validate_otadata_sectors_rejects_short_and_misaligned_buffers() {
+    // Empty and short buffers (< 0x1000) must fail closed instead of succeeding via empty chunks_exact (AUD-10).
+    assert!(matches!(
+        validate_otadata_sectors(&[]),
+        Err(ImageParseError::TooShort {
+            actual: 0,
+            min: 0x1000
+        })
+    ));
+    let short = vec![0xFFu8; 0x0FFF];
+    assert!(matches!(
+        validate_otadata_sectors(&short),
+        Err(ImageParseError::TooShort {
+            actual: 0x0FFF,
+            min: 0x1000
+        })
+    ));
+    // Non-multiple of sector size (0x1000) must fail instead of silently ignoring trailing bytes.
+    let misaligned = vec![0xFFu8; 0x1001];
+    assert!(matches!(
+        validate_otadata_sectors(&misaligned),
+        Err(ImageParseError::MisalignedPartitionTable { len: 0x1001, .. })
+    ));
+}
+

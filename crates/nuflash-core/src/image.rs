@@ -391,6 +391,18 @@ pub fn esp_rom_crc32_le(bytes: &[u8]) -> u32 {
 /// erased (`0xFF`) trailing bytes past offset 32.
 pub fn validate_otadata_sectors(data: &[u8]) -> Result<(), ImageParseError> {
     let sector_len = FLASH_SECTOR_SIZE as usize;
+    if data.len() < sector_len {
+        return Err(ImageParseError::TooShort {
+            actual: data.len(),
+            min: sector_len,
+        });
+    }
+    if !data.len().is_multiple_of(sector_len) {
+        return Err(ImageParseError::MisalignedPartitionTable {
+            len: data.len(),
+            entry_len: sector_len,
+        });
+    }
     for (idx, sector) in data.chunks_exact(sector_len).enumerate() {
         if sector.iter().all(|&b| b == 0xFF) {
             continue;

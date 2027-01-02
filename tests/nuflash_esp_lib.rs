@@ -2413,3 +2413,232 @@ fn execute_flash_guarded_for_device_refuses_wrong_profile_and_allows_match() {
     .unwrap();
     assert!(!mock_ok.written.is_empty());
 }
+
+#[test]
+fn execute_restore_rejects_oversized_or_mismatched_manifest_lengths_aud02() {
+    let dir_guard = TempDirGuard::new("nuflash-restore-bounds");
+    let path = dir_guard.path.join("backup.bin");
+    let data = vec![0x5Au8; 4096];
+    fs::write(&path, &data).unwrap();
+    let sha = sha256_hex(&data);
+
+    let mut mock = MockTransport::new(ChipFamily::Esp32C3);
+    mock.probe.flash_size_bytes = 4096;
+    let cancel = AtomicBool::new(false);
+
+    // Zero length refused.
+    let zero_proof = BackupProof {
+        manifest: BackupManifest {
+            device_id: "test-reader".into(),
+            chip: ChipFamily::Esp32C3,
+            start_offset: 0,
+            length_bytes: 0,
+            sha256: sha.clone(),
+            created_at_utc: nuflash_core::CreatedAtUtc::now(),
+            nuflash_version: APP_VERSION.into(),
+            flash_size_bytes: Some(4096),
+            jedec_id: None,
+            mac_address: mock.probe.mac_address.clone(),
+            generation: None,
+        },
+        path: path.clone(),
+    };
+    assert!(matches!(
+        execute_restore_guarded(&mut mock, "/dev/ttyACM0", BaudRate::B460800, &zero_proof, Some("test-reader"), None, &cancel),
+        Err(EspError::Guardrail(_))
+    ));
+
+    // Huge bogus length (> 64 MiB cap) refused without pre-allocating.
+    let huge_proof = BackupProof {
+        manifest: BackupManifest {
+            length_bytes: 65 * 1024 * 1024,
+            ..zero_proof.manifest.clone()
+        },
+        path: path.clone(),
+    };
+    assert!(matches!(
+        execute_restore_guarded(&mut mock, "/dev/ttyACM0", BaudRate::B460800, &huge_proof, Some("test-reader"), None, &cancel),
+        Err(EspError::Guardrail(_))
+    ));
+
+    // Valid cap but mismatched file length (manifest says 8192, file is 4096) refused pre-alloc.
+    let mismatch_proof = BackupProof {
+        manifest: BackupManifest {
+            length_bytes: 8192,
+            ..zero_proof.manifest
+        },
+        path,
+    };
+    assert!(matches!(
+        execute_restore_guarded(&mut mock, "/dev/ttyACM0", BaudRate::B460800, &mismatch_proof, Some("test-reader"), None, &cancel),
+        Err(EspError::Guardrail(_))
+    ));
+    assert!(mock.written.is_empty());
+}
+
+#[test]
+fn connect_with_baud_fallback_skips_retries_on_fatal_transport_kind_aud04() {
+    struct FatalConnectTransport {
+        kind: TransportErrorKind,
+        attempts: u8,
+    }
+    impl FlashTransport for FatalConnectTransport {
+        fn connect(&mut self, _: &str, _: BaudRate, _: Duration) -> Result<(), EspError> {
+            self.attempts += 1;
+            Err(EspError::TransportKind {
+                kind: self.kind,
+                message: "fatal".into(),
+            })
+        }
+        fn probe(&mut self) -> Result<ProbeInfo, EspError> {
+            unreachable!()
+        }
+        fn erase_full(&mut self) -> Result<(), EspError> {
+            Ok(())
+        }
+        fn repair_partitions(&mut self) -> Result<(), EspError> {
+            Ok(())
+        }
+        fn write_segment(&mut self, _: &FlashSegment, _: &[u8]) -> Result<(), EspError> {
+            Ok(())
+        }
+        fn read_region(&mut self, _: u32, _: u32) -> Result<Vec<u8>, EspError> {
+            Ok(Vec::new())
+        }
+        fn hard_reset(&mut self) -> Result<(), EspError> {
+            Ok(())
+        }
+    }
+
+    let cancel = AtomicBool::new(false);
+    for fatal in [
+        TransportErrorKind::PermissionDenied,
+        TransportErrorKind::Disconnected,
+        TransportErrorKind::ChipMismatch,
+        TransportErrorKind::SecureDownload,
+    ] {
+        let mut t = FatalConnectTransport {
+            kind: fatal,
+            attempts: 0,
+        };
+        let err = connect_with_baud_fallback(&mut t, "/dev/ttyACM0", BaudRate::B921600, &cancel);
+        assert!(err.is_err());
+        assert_eq!(t.attempts, 1, "fatal kind {fatal:?} must not retry lower baud");
+    }
+}
+
+#[test]
+fn read_region_chunked_checks_cancel_before_reconnect_aud07() {
+    struct CancelOnReadTransport {
+        cancel: Arc<AtomicBool>,
+        reconnects: u8,
+    }
+    impl FlashTransport for CancelOnReadTransport {
+        fn connect(&mut self, _: &str, _: BaudRate, _: Duration) -> Result<(), EspError> {
+            Ok(())
+        }
+        fn reconnect(&mut self) -> Result<(), EspError> {
+            self.reconnects += 1;
+            Ok(())
+        }
+        fn probe(&mut self) -> Result<ProbeInfo, EspError> {
+            Ok(ProbeInfo {
+                chip: ChipFamily::Esp32C3,
+                flash_size_bytes: 4096,
+                jedec_id: 0,
+                mac_address: None,
+                chip_revision: None,
+                security: Some(SecurityState::default()),
+            })
+        }
+        fn erase_full(&mut self) -> Result<(), EspError> {
+            Ok(())
+        }
+        fn repair_partitions(&mut self) -> Result<(), EspError> {
+            Ok(())
+        }
+        fn write_segment(&mut self, _: &FlashSegment, _: &[u8]) -> Result<(), EspError> {
+            Ok(())
+        }
+        fn read_region(&mut self, _: u32, _: u32) -> Result<Vec<u8>, EspError> {
+            self.cancel.store(true, Ordering::Release);
+            Err(EspError::TransportKind {
+                kind: TransportErrorKind::Timeout,
+                message: "timeout".into(),
+            })
+        }
+        fn hard_reset(&mut self) -> Result<(), EspError> {
+            Ok(())
+        }
+    }
+
+    let cancel = Arc::new(AtomicBool::new(false));
+    let mut t = CancelOnReadTransport {
+        cancel: Arc::clone(&cancel),
+        reconnects: 0,
+    };
+    let res = read_region_chunked_inner(
+        &mut t,
+        0,
+        4096,
+        4096,
+        Some(&cancel),
+        FlashStage::Reading,
+        &mut |_| Ok(()),
+    );
+    assert!(matches!(
+        res,
+        Err(EspError::Cancelled {
+            stage: FlashStage::Reading
+        })
+    ));
+    assert_eq!(t.reconnects, 0);
+}
+
+#[test]
+fn backup_proof_allows_zero_jedec_wildcard_and_uart_truncates_utf8_aud18() {
+    let dir_guard = TempDirGuard::new("nuflash-jedec-zero");
+    let path = dir_guard.path.join("full.bin");
+    let data = vec![0x5Au8; 4096];
+    fs::write(&path, &data).unwrap();
+    let proof = BackupProof {
+        manifest: BackupManifest {
+            device_id: "test-reader".into(),
+            chip: ChipFamily::Esp32C3,
+            start_offset: 0,
+            length_bytes: 4096,
+            sha256: sha256_hex(&data),
+            created_at_utc: nuflash_core::CreatedAtUtc::now(),
+            nuflash_version: APP_VERSION.into(),
+            flash_size_bytes: Some(4096),
+            jedec_id: Some(0xEF4018),
+            mac_address: Some("02:00:00:00:00:01".into()),
+            generation: None,
+        },
+        path,
+    };
+    // Probe reporting jedec_id = 0 (like EspflashTransport) is treated as wildcard.
+    let zero_jedec_probe = ProbeInfo {
+        chip: ChipFamily::Esp32C3,
+        flash_size_bytes: 4096,
+        jedec_id: 0,
+        mac_address: Some("02:00:00:00:00:01".into()),
+        chip_revision: None,
+        security: Some(SecurityState::default()),
+    };
+    assert!(proof
+        .validate_metadata_for_device(&zero_jedec_probe, Some("test-reader"))
+        .is_ok());
+
+    // UartRingBuffer truncates multibyte UTF-8 strictly on a char boundary.
+    let mut ring = UartRingBuffer::new(2);
+    let prefix = "é"; // 2 bytes each
+    let long_utf8 = prefix.repeat(MAX_UART_LINE_BYTES);
+    ring.push_line(long_utf8);
+    let stored = &ring.lines()[0];
+    assert!(stored.ends_with("...[truncated]"));
+    let body = stored.strip_suffix("...[truncated]").unwrap();
+    assert!(body.len() <= MAX_UART_LINE_BYTES);
+    assert!(body.chars().all(|c| c == 'é'));
+}
+

@@ -70,7 +70,36 @@ impl BackupProof {
     /// Like [`BackupProof::validate_for`], additionally binding the
     /// manifest `device_id` to the selected reader profile when
     /// `expected_device_id` is given.
+    ///
+    /// Note: when a transport cannot expose the raw JEDEC flash ID
+    /// (currently `EspflashTransport` reports `jedec_id: 0`), the active
+    /// hardware bindings are chip family, flash size, MAC address, and
+    /// reader profile.
     pub fn validate_for_device(
+        &self,
+        probe: &ProbeInfo,
+        expected_device_id: Option<&str>,
+    ) -> Result<(), EspError> {
+        self.validate_metadata_for_device(probe, expected_device_id)?;
+        match self.manifest.verify_file(&self.path) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(EspError::Guardrail(format!(
+                "backup file {} does not match its manifest SHA-256/length; \
+                 it is corrupt or was replaced. Run a fresh full backup.",
+                self.path.display()
+            ))),
+            Err(err) => Err(EspError::Guardrail(format!(
+                "cannot verify backup file {}: {err}",
+                self.path.display()
+            ))),
+        }
+    }
+
+    /// Validate manifest identity/metadata against `probe` without
+    /// re-reading `self.path` from disk. Callers that use this helper
+    /// (e.g., `execute_restore_inner`) must have already boundedly read
+    /// and SHA-256 verified the file bytes in memory.
+    pub(crate) fn validate_metadata_for_device(
         &self,
         probe: &ProbeInfo,
         expected_device_id: Option<&str>,
@@ -162,18 +191,7 @@ impl BackupProof {
                 m.created_at_utc
             )));
         }
-        match m.verify_file(&self.path) {
-            Ok(true) => Ok(()),
-            Ok(false) => Err(EspError::Guardrail(format!(
-                "backup file {} does not match its manifest SHA-256/length; \
-                 it is corrupt or was replaced. Run a fresh full backup.",
-                self.path.display()
-            ))),
-            Err(err) => Err(EspError::Guardrail(format!(
-                "cannot verify backup file {}: {err}",
-                self.path.display()
-            ))),
-        }
+        Ok(())
     }
 }
 

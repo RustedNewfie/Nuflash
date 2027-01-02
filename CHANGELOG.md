@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.0.4-beta] - Unreleased
 
+### Fixed
+- **Rust audit remediation (`AUD-02`–`AUD-10`, `AUD-12`, `AUD-16`–`AUD-18`, 2027-01-02):**
+  - `AUD-02` (`crates/nuflash-esp/src/lib.rs`): capped `execute_restore_inner` length to `1..=64 MiB` and verified file metadata length against `manifest.length_bytes` before `Vec::with_capacity` (with checked `usize::try_from` / `u64::try_from` post-read checks) to prevent bogus-manifest OOM aborts.
+  - `AUD-03` (`crates/nuflash-app/src/main.rs`): `poll_worker` now logs `"backup-failed"` instead of `"backup-done"` when a backup returns `Err` or its worker channel disconnects.
+  - `AUD-04` (`crates/nuflash-esp/src/lib.rs`): `connect_with_baud_fallback` stops immediately on fatal `TransportErrorKind` values (`PermissionDenied`, `Disconnected`, `ChipMismatch`, `SecureDownload`) instead of retrying lower baud rates.
+  - `AUD-05` (`crates/nuflash-app/src/main.rs`): SHA-256 sidecar lookup now derives candidates from the actual file path (`<path>.sha256` and `<stem>.sha256`) and fails closed on unreadable/invalid-UTF-8 sidecars (skipping only `ErrorKind::NotFound`).
+  - `AUD-06` (`crates/nuflash-app/src/main.rs`): added generation tagging (`validation_generation`) to discard stale async validation responses, and added defensive `is_busy()` guards to `start_identify`, `start_backup`, `start_flash`, and `start_restore`.
+  - `AUD-07` (`crates/nuflash-esp/src/lib.rs`, `espflash_transport.rs`): `read_region_chunked_inner` checks `cancel` immediately before `transport.reconnect()`, and `serialport::open_native()` errors now map to typed `EspError::TransportKind` values.
+  - `AUD-08` (`crates/nuflash-esp/src/backup.rs`, `lib.rs`): extracted `BackupProof::validate_metadata_for_device` so `execute_restore_inner` validates metadata without a redundant second full-file disk read and SHA-256 pass.
+  - `AUD-09` (`crates/nuflash-app/src/journal.rs`, `main.rs`): enforced Unix `0o600` mode on `journal.log` and `prefs.cfg`, added parent-directory `sync_all()` after `prefs.cfg` rename, and added `256 KiB` journal rotation to `journal.log.1`.
+  - `AUD-10` (`crates/nuflash-core/src/image.rs`): `validate_otadata_sectors` now rejects buffers shorter than `0x1000` (`ImageParseError::TooShort`) or not a multiple of `0x1000` (`ImageParseError::MisalignedPartitionTable`) using existing enum variants.
+  - `AUD-12` (`crates/nuflash-esp/src/backup.rs`): documented that `EspflashTransport` reports `jedec_id: 0`, so active hardware bindings are chip family, flash size, MAC address, and reader profile.
+  - `AUD-16` (`crates/nuflash-esp/src/lib.rs`, `espflash_transport.rs`): avoided duplicate `classify_segment` call in `validate_partition_fit`, replaced `backup.expect(...)` with `ok_or_else`, and replaced `is_none()`/`expect()` temp-file access with `match`.
+  - `AUD-17` (`crates/nuflash-core/src/lib.rs`, `nuflash-esp/src/lib.rs`, `nuflash-app/src/main.rs`): replaced unchecked `as i64` / `as u32` / `as usize` casts with `try_from` and `checked_add`.
+  - `AUD-18` (`crates/nuflash-esp/src/espflash_transport.rs`, `tests/`): extracted `EspflashTransport::decode_security_info` with unit tests, and added regression tests for `jedec_id == 0` wildcard and multibyte UTF-8 `UartRingBuffer` truncation.
+  - Added regression tests across `tests/nuflash_core_image.rs`, `tests/nuflash_esp_lib.rs`, `tests/nuflash_esp_transport.rs`, `tests/nuflash_app_journal.rs`, and `tests/nuflash_app_main.rs`. **Unverified with `cargo`/`rustc`** (toolchain not installed in this container).
+  - **Deferred / Not Changed:** `AUD-01` (`Cargo.lock` cannot be generated without `cargo`), `AUD-11` (new `ImageParseError` variants deferred to avoid breaking public non-`#[non_exhaustive]` enum), `AUD-13` (`espflash 4.7` lacks a post-connect runtime timeout setter), `AUD-14` (intentional TOCTOU double-read kept in `start_flash`), and `AUD-15` (multi-file `main.rs` split and public signature struct changes deferred without `rustc` or API change approval).
+
 ### Changed
 - Bumped development version from `0.0.3-beta` to `0.0.4-beta` across Cargo/package manifests, lockfiles (workspace root entries; `bun.lock` carries no root version), installer metadata, documentation, and web preview after the v0.0.3-beta prerelease (2027-01-02). `assets/dmg_background.png` still shows the previous version; its regeneration for v0.0.4-beta is pending.
 

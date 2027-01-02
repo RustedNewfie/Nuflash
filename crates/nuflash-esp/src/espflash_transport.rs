@@ -241,6 +241,15 @@ impl EspflashTransport {
         Ok(())
     }
 
+    /// Decode ESP-IDF `security_info` bitfields into a [`SecurityState`].
+    fn decode_security_info(flags: u32, flash_crypt_cnt: u32, secure_download_mode: bool) -> SecurityState {
+        SecurityState {
+            secure_boot_enabled: flags & (1 << 0) != 0,
+            flash_encryption_enabled: !flash_crypt_cnt.count_ones().is_multiple_of(2),
+            secure_download_mode: secure_download_mode || flags & (1 << 2) != 0,
+        }
+    }
+
     /// Query security state (NL2-09). Failure to answer is reported
     /// as unknown (`None`) rather than failing identify: chip
     /// families differ in security-info support, and the executor
@@ -248,11 +257,11 @@ impl EspflashTransport {
     fn query_security(flasher: &mut Flasher) -> Option<SecurityState> {
         let secure_download_mode = flasher.secure_download_mode();
         match flasher.security_info() {
-            Ok(info) => Some(SecurityState {
-                secure_boot_enabled: info.flags & (1 << 0) != 0,
-                flash_encryption_enabled: !info.flash_crypt_cnt.count_ones().is_multiple_of(2),
-                secure_download_mode: secure_download_mode || info.flags & (1 << 2) != 0,
-            }),
+            Ok(info) => Some(Self::decode_security_info(
+                info.flags,
+                u32::from(info.flash_crypt_cnt),
+                secure_download_mode,
+            )),
             Err(err) => {
                 log::warn!("security_info query failed ({err}); security state unknown");
                 if secure_download_mode {
@@ -294,11 +303,28 @@ impl FlashTransport for EspflashTransport {
             .timeout(timeout)
             .open_native()
             .map_err(|err| {
-                EspError::Transport(format!(
-                    "could not open serial port {port}: {err}. Check the reader is connected, \
-                     the port is not busy in another app, and you have permission to open it \
-                     (Linux: dialout group)."
-                ))
+                let kind = match err.kind() {
+                    serialport::ErrorKind::Io(io::ErrorKind::PermissionDenied) => {
+                        TransportErrorKind::PermissionDenied
+                    }
+                    serialport::ErrorKind::NoDevice
+                    | serialport::ErrorKind::Io(io::ErrorKind::NotFound)
+                    | serialport::ErrorKind::Io(io::ErrorKind::BrokenPipe) => {
+                        TransportErrorKind::Disconnected
+                    }
+                    serialport::ErrorKind::Io(io::ErrorKind::TimedOut) => {
+                        TransportErrorKind::Timeout
+                    }
+                    _ => TransportErrorKind::Other,
+                };
+                EspError::TransportKind {
+                    kind,
+                    message: format!(
+                        "could not open serial port {port}: {err}. Check the reader is connected, \
+                         the port is not busy in another app, and you have permission to open it \
+                         (Linux: dialout group)."
+                    ),
+                }
             })?;
         let connection = Connection::new(
             serial,
@@ -425,14 +451,15 @@ impl FlashTransport for EspflashTransport {
         // 16 MiB backup no longer creates hundreds of temp files
         // (NL2-11). Unix mode is 0o600 from creation; on Windows the
         // file inherits the temp directory ACL (documented residual).
-        if self.read_temp.is_none() {
-            self.read_temp = Some(create_private_read_temp_file(offset)?);
-        }
-        let tmp = self
-            .read_temp
-            .as_ref()
-            .map(|(path, _)| path.clone())
-            .expect("read temp just created");
+        let tmp = match &self.read_temp {
+            Some((path, _)) => path.clone(),
+            None => {
+                let created = create_private_read_temp_file(offset)?;
+                let path = created.0.clone();
+                self.read_temp = Some(created);
+                path
+            }
+        };
         self.flasher_mut()?
             .read_flash(
                 offset,

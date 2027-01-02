@@ -106,3 +106,30 @@ fn create_private_read_temp_file_is_unique_restricted_and_raii_cleaned() {
     assert!(!path1.exists());
     assert!(!path2.exists());
 }
+
+#[test]
+fn decode_security_info_maps_flags_and_encryption_parity() {
+    // All clear.
+    let clean = EspflashTransport::decode_security_info(0, 0, false);
+    assert!(!clean.secure_boot_enabled);
+    assert!(!clean.flash_encryption_enabled);
+    assert!(!clean.secure_download_mode);
+
+    // Secure boot bit (bit 0).
+    let sb = EspflashTransport::decode_security_info(1 << 0, 0, false);
+    assert!(sb.secure_boot_enabled);
+    assert!(!sb.flash_encryption_enabled);
+    assert!(!sb.secure_download_mode);
+
+    // Odd popcount in flash_crypt_cnt enables flash encryption; even disables it.
+    assert!(EspflashTransport::decode_security_info(0, 0b0001, false).flash_encryption_enabled);
+    assert!(!EspflashTransport::decode_security_info(0, 0b0011, false).flash_encryption_enabled);
+    assert!(EspflashTransport::decode_security_info(0, 0b0111, false).flash_encryption_enabled);
+
+    // Secure download mode via either explicit bool or flags bit 2.
+    assert!(EspflashTransport::decode_security_info(0, 0, true).secure_download_mode);
+    assert!(EspflashTransport::decode_security_info(1 << 2, 0, false).secure_download_mode);
+    let all = EspflashTransport::decode_security_info((1 << 0) | (1 << 2), 0b1011, false);
+    assert!(all.secure_boot_enabled && all.flash_encryption_enabled && all.secure_download_mode);
+}
+

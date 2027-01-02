@@ -41,17 +41,36 @@ fn unescape(field: &str) -> String {
     out
 }
 
+/// Cap `journal.log` at 256 KiB, keeping one rotated backup (`journal.log.1`)
+/// so append-only event logging cannot grow without bound (AUD-09).
+const MAX_JOURNAL_BYTES: u64 = 256 * 1024;
+
+fn rotate_if_oversized(path: &Path) {
+    if std::fs::metadata(path).is_ok_and(|m| m.len() >= MAX_JOURNAL_BYTES) {
+        let rotated = path.with_file_name("journal.log.1");
+        let _ = std::fs::rename(path, rotated);
+    }
+}
+
 pub fn append(path: &Path, event: &str, detail: &str) {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
+    rotate_if_oversized(path);
     let line = format!(
         "{}|{}|{}\n",
         nuflash_core::CreatedAtUtc::now(),
         escape(event),
         escape(detail)
     );
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+    let mut opts = OpenOptions::new();
+    opts.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    if let Ok(mut file) = opts.open(path) {
         let _ = file.write_all(line.as_bytes());
         let _ = file.sync_data();
     }

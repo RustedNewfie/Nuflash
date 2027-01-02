@@ -440,3 +440,160 @@ fn format_identity_reports_security_revision_mac_and_partitions() {
     assert!(ok_text.contains("security: unknown"));
     assert!(ok_text.contains("app0 @ 0x010000 (2048 KB)"));
 }
+
+#[test]
+fn poll_worker_logs_backup_failed_on_error_and_disconnect_aud03() {
+    let dir = std::env::temp_dir().join(format!("nuflash-backup-journal-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let jpath = dir.join("journal.log");
+    let ctx = egui::Context::default();
+
+    // Ok(Err(_)) must journal backup-failed, not backup-done.
+    let mut app = NuflashApp::default();
+    app.journal_path = Some(jpath.clone());
+    app.journal_session = Some("backup");
+    let (tx, rx) = mpsc::channel();
+    app.backup_result_rx = Some(rx);
+    tx.send(Err("disk full".into())).unwrap();
+    app.poll_worker(&ctx);
+    assert!(app.backup_result_rx.is_none());
+    assert!(app.journal_session.is_none());
+
+    // Disconnected channel must also journal backup-failed.
+    let mut app2 = NuflashApp::default();
+    app2.journal_path = Some(jpath.clone());
+    app2.journal_session = Some("backup");
+    let (tx2, rx2) = mpsc::channel::<IdentityResult>();
+    app2.backup_result_rx = Some(rx2);
+    drop(tx2);
+    app2.poll_worker(&ctx);
+    assert!(app2.backup_result_rx.is_none());
+    assert!(app2.journal_session.is_none());
+
+    let events = journal::read_events(&jpath);
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].1, "backup-failed");
+    assert_eq!(events[1].1, "backup-failed");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn sidecar_verification_fails_closed_and_supports_non_bin_paths_aud05() {
+    use nuflash_core::image::{
+        DEFAULT_PARTITION_TABLE_OFFSET, ESP_IMAGE_HEADER_LEN, ESP_IMAGE_MAGIC,
+        ESP_PARTITION_MAGIC,
+    };
+
+    fn minimal_esp_image(chip_id: u16) -> Vec<u8> {
+        let mut img = vec![0u8; ESP_IMAGE_HEADER_LEN];
+        img[0] = ESP_IMAGE_MAGIC;
+        img[1] = 1;
+        img[2] = 2;
+        img[3] = 0x4F; // 16 MiB
+        let id = chip_id.to_le_bytes();
+        img[12] = id[0];
+        img[13] = id[1];
+        img.extend_from_slice(&0x4038_0000u32.to_le_bytes());
+        img.extend_from_slice(&4u32.to_le_bytes());
+        let payload = [0x11u8, 0x22, 0x33, 0x44];
+        img.extend_from_slice(&payload);
+        while img.len() < 47 {
+            img.push(0);
+        }
+        img.push(payload.iter().fold(0xEFu8, |acc, &b| acc ^ b));
+        img
+    }
+
+    let dir = std::env::temp_dir().join(format!("nuflash-sidecar-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let img_path = dir.join("firmware.img");
+    let mut merged = vec![0xFFu8; 0x20000];
+    let boot = minimal_esp_image(5);
+    merged[..boot.len()].copy_from_slice(&boot);
+    let pt = DEFAULT_PARTITION_TABLE_OFFSET as usize;
+    merged[pt..pt + 2].copy_from_slice(&ESP_PARTITION_MAGIC);
+    merged[pt + 2] = 0x00;
+    merged[pt + 3] = 0x10;
+    merged[pt + 4..pt + 8].copy_from_slice(&0x10000u32.to_le_bytes());
+    merged[pt + 8..pt + 12].copy_from_slice(&0x30_0000u32.to_le_bytes());
+    merged[pt + 12..pt + 16].copy_from_slice(b"app0");
+    merged[pt + 16..pt + 28].fill(0);
+    merged[0x10000..0x10000 + boot.len()].copy_from_slice(&boot);
+    fs::write(&img_path, &merged).unwrap();
+
+    let reader = reader_profiles()
+        .iter()
+        .find(|r| r.chip == ChipFamily::Esp32C3 && r.flash_size_mb == 16)
+        .unwrap();
+    let opts = flash_plan_options_for_run(true, false);
+
+    // Matching <full_path>.sha256 verifies non-.bin image paths.
+    let digest = sha256_hex(&merged);
+    let sidecar = dir.join("firmware.img.sha256");
+    fs::write(&sidecar, format!("{digest}  firmware.img\n")).unwrap();
+    let sel =
+        NuflashApp::validate_file_full(&img_path, reader, BaudRate::B460800, opts).unwrap();
+    assert!(sel.sidecar_verified);
+
+    // Corrupt (invalid UTF-8) sidecar must fail closed instead of silently skipping.
+    fs::write(&sidecar, [0xFFu8, 0xFE, 0xFD]).unwrap();
+    let err = NuflashApp::validate_file_full(&img_path, reader, BaudRate::B460800, opts)
+        .unwrap_err();
+    assert!(err.contains("could not be read"), "{err}");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn poll_worker_discards_stale_validation_generation_aud06() {
+    let mut app = NuflashApp::default();
+    app.validation_generation = 2;
+    app.status_line = "keep me".into();
+    let (tx, rx) = mpsc::channel();
+    app.active_validation_rx = Some(rx);
+    let stale_sel = bound_selection(&app);
+    tx.send((1, Ok(stale_sel))).unwrap();
+
+    let ctx = egui::Context::default();
+    app.poll_worker(&ctx);
+    assert!(app.active_validation_rx.is_none());
+    assert!(app.image_selection.is_none());
+    assert_eq!(app.status_line, "keep me");
+
+    // Matching generation applies normally.
+    let (tx2, rx2) = mpsc::channel();
+    app.active_validation_rx = Some(rx2);
+    let fresh_sel = bound_selection(&app);
+    tx2.send((2, Ok(fresh_sel.clone()))).unwrap();
+    app.poll_worker(&ctx);
+    assert!(app.active_validation_rx.is_none());
+    assert_eq!(app.image_selection.as_ref().map(|s| s.sha256.as_str()), Some(fresh_sel.sha256.as_str()));
+}
+
+#[cfg(feature = "espflash-backend")]
+#[test]
+fn start_operations_refuse_when_busy_aud06() {
+    let mut app = NuflashApp::default();
+    let reader = app.current_reader().unwrap();
+    let (_tx, rx) = mpsc::channel::<FlashEvent>();
+    app.active_rx = Some(rx);
+    assert!(app.is_busy());
+
+    app.start_identify();
+    assert!(app.status_line.contains("already running"));
+    app.status_line.clear();
+
+    app.start_backup(PathBuf::from("out.bin"));
+    assert!(app.status_line.contains("already running"));
+    app.status_line.clear();
+
+    app.start_flash(reader);
+    assert!(app.status_line.contains("already running"));
+    app.status_line.clear();
+
+    app.start_restore(reader);
+    assert!(app.status_line.contains("already running"));
+}
+

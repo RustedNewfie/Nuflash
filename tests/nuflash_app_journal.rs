@@ -83,3 +83,35 @@ fn journal_handles_malformed_lines_restore_states_and_diagnostics_cap() {
 
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn journal_enforces_private_mode_and_rotates_when_oversized() {
+    let dir = std::env::temp_dir().join(format!("nuflash-journal-rotate-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("journal.log");
+    let rotated = dir.join("journal.log.1");
+
+    append(&path, "flash-start", "mode check");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    // Seed journal.log past MAX_JOURNAL_BYTES and verify next append rotates it to journal.log.1.
+    let oversized = vec![b'x'; MAX_JOURNAL_BYTES as usize + 64];
+    std::fs::write(&path, &oversized).unwrap();
+    append(&path, "flash-done", "after rotate");
+
+    assert!(rotated.exists());
+    assert_eq!(std::fs::metadata(&rotated).unwrap().len(), oversized.len() as u64);
+    let events = read_events(&path);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].1, "flash-done");
+    assert_eq!(events[0].2, "after rotate");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+

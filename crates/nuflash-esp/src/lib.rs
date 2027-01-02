@@ -434,6 +434,9 @@ fn read_region_chunked_inner<T: FlashTransport + ?Sized>(
                     // (identity-checked) before retrying. Verify
                     // reads stay in-session: reconnecting could reset
                     // into a possibly bad image.
+                    if let Some(flag) = cancel {
+                        check_cancel(flag, stage)?;
+                    }
                     if stage != FlashStage::Verifying {
                         transport.reconnect()?;
                     }
@@ -509,8 +512,11 @@ pub fn connect_with_baud_fallback<T: FlashTransport>(
             Ok(probe) => return Ok((probe, current)),
             Err(err) => {
                 transport.disconnect();
+                let is_fatal = err
+                    .transport_kind()
+                    .is_some_and(TransportErrorKind::is_fatal);
                 match lower_baud(current) {
-                    Some(next) if !matches!(err, EspError::Cancelled { .. }) => {
+                    Some(next) if !matches!(err, EspError::Cancelled { .. }) && !is_fatal => {
                         log::warn!(
                             "connect/probe at {} baud failed ({err}); retrying at {} baud",
                             current.as_u32(),
@@ -1037,9 +1043,10 @@ fn validate_partition_fit<T: FlashTransport>(
     let mut check_payloads: Vec<(SegmentKind, &SegmentPayload<'_>)> = Vec::new();
     let mut plan_table: Option<Vec<PartitionEntry>> = None;
     for payload in payloads {
-        match classify_segment(payload.segment)? {
+        let kind = classify_segment(payload.segment)?;
+        match kind {
             SegmentKind::App | SegmentKind::Data => {
-                check_payloads.push((classify_segment(payload.segment)?, payload));
+                check_payloads.push((kind, payload));
             }
             SegmentKind::PartitionTable => {
                 plan_table = Some(parse_partition_entries_for_flash(
@@ -1121,10 +1128,22 @@ fn write_segments_chunked<T: FlashTransport>(
             check_cancel(cancel, FlashStage::Writing)?;
             let take = FLASH_WRITE_CHUNK_BYTES.min(data.len() - offset_in_seg);
             let chunk = &data[offset_in_seg..offset_in_seg + take];
+            let offset_delta = u32::try_from(offset_in_seg).map_err(|_| {
+                EspError::LengthOverflow {
+                    actual: offset_in_seg,
+                }
+            })?;
+            let chunk_offset = segment
+                .offset
+                .checked_add(offset_delta)
+                .ok_or_else(|| EspError::InvalidPayload("segment offset overflow".to_string()))?;
+            let take_u32 = u32::try_from(take).map_err(|_| EspError::LengthOverflow {
+                actual: take,
+            })?;
             let chunk_segment = FlashSegment {
                 label: segment.label.clone(),
-                offset: segment.offset + offset_in_seg as u32,
-                size_bytes: take as u32,
+                offset: chunk_offset,
+                size_bytes: take_u32,
                 filename: segment.filename.clone(),
             };
             let write_pct = 40 + ((written_bytes.saturating_mul(30)) / total_bytes) as u8;
@@ -1252,9 +1271,14 @@ fn execute_flash_inner<T: FlashTransport>(
     if !plan.verify_only {
         // Backup proof is checked against the device identified in this
         // session (chip + flash size) and the file is re-hashed now.
-        backup
-            .expect("backup presence checked before connecting")
-            .validate_for_device(&probe, expected_device_id)?;
+        let required_backup = backup.ok_or_else(|| {
+            EspError::Guardrail(
+                "no full backup proof supplied; run a full backup of this device first \
+                 (or select an existing verified full backup) before flashing"
+                    .to_string(),
+            )
+        })?;
+        required_backup.validate_for_device(&probe, expected_device_id)?;
         validate_partition_fit(transport, plan, payloads, &probe)?;
     }
 
@@ -1451,18 +1475,39 @@ fn execute_restore_inner<T: FlashTransport>(
             manifest.start_offset
         )));
     }
+    // Cap restore buffer to the largest ESP-IDF flash size (64 MiB) and check
+    // actual file length before pre-allocating so a crafted manifest cannot
+    // trigger an OOM abort via Vec::with_capacity(u32::MAX) (AUD-02).
+    const MAX_RESTORE_FLASH_BYTES: u64 = 64 * 1024 * 1024;
+    if manifest.length_bytes == 0 || manifest.length_bytes > MAX_RESTORE_FLASH_BYTES {
+        return Err(EspError::Guardrail(format!(
+            "backup length {} B is outside supported restore bounds (1..={MAX_RESTORE_FLASH_BYTES} B)",
+            manifest.length_bytes
+        )));
+    }
     let length = u32::try_from(manifest.length_bytes)
         .map_err(|_| EspError::Guardrail("backup length exceeds u32 flash range".to_string()))?;
-    // Bounded read: exactly the manifest length, never more.
+    // Bounded read: stat first, verify length matches manifest, then read at most length + 1.
     let bytes = {
         use std::io::Read as _;
         let file = std::fs::File::open(&proof.path)?;
-        let mut buf = Vec::with_capacity(length as usize);
-        file.take(u64::from(length).saturating_add(1))
+        let meta_len = file.metadata()?.len();
+        if meta_len != manifest.length_bytes {
+            return Err(EspError::Guardrail(format!(
+                "backup file {} is {} B, manifest says {} B; refusing to restore",
+                proof.path.display(),
+                meta_len,
+                length
+            )));
+        }
+        let alloc_len = usize::try_from(meta_len)
+            .map_err(|_| EspError::Guardrail("backup length exceeds addressable memory".to_string()))?;
+        let mut buf = Vec::with_capacity(alloc_len);
+        file.take(manifest.length_bytes.saturating_add(1))
             .read_to_end(&mut buf)?;
         buf
     };
-    if bytes.len() != length as usize {
+    if u64::try_from(bytes.len()).ok() != Some(manifest.length_bytes) {
         return Err(EspError::Guardrail(format!(
             "backup file {} is {} B, manifest says {} B; refusing to restore",
             proof.path.display(),
@@ -1502,7 +1547,8 @@ fn execute_restore_inner<T: FlashTransport>(
             probe.flash_size_bytes
         )));
     }
-    proof.validate_for_device(&probe, expected_device_id)?;
+    // Bytes were already boundedly read and SHA-256 verified above (AUD-08).
+    proof.validate_metadata_for_device(&probe, expected_device_id)?;
 
     let segment = FlashSegment {
         label: "merged".to_string(),
