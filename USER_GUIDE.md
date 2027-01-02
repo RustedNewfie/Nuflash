@@ -1,8 +1,8 @@
 # Nuflash - E-Ink Reader Firmware Flasher — User Guide
 
-**Version:** `v0.0.3-beta`
+**Version:** `v0.0.4-beta`
 
-> **Beta status — please read first:** In `v0.0.3-beta` the native app can **identify, back up, flash and restore a physical reader** via the `espflash` adapter, but this is **not yet verified on real devices**. Flashing requires a verified full backup first and always read-back verifies; full erase and partition repair are not enabled. Treat the first flash as a test. The Web Preview remains a simulation.
+> **Beta status — please read first:** In `v0.0.4-beta` the native app can **identify, back up, flash and restore a physical reader** via the `espflash` adapter, but this is **not yet verified on real devices**. Flashing requires a verified full backup first and always read-back verifies; full erase and partition repair are not enabled. Treat the first flash as a test. The Web Preview remains a simulation.
 
 > **Important Safety Notice:** Flashing firmware modifies low-level bootloaders, partition tables, and application storage on your e-reader. Interrupted transfers, mismatched firmware images, or poor-quality USB cables can leave your device unbootable ("bricked"). Always make a full backup first. You proceed entirely at your own responsibility.
 
@@ -10,7 +10,7 @@
 
 ## 1. Installing and Before You Begin
 
-The latest published prerelease is [**v0.0.2-beta**](https://github.com/RustedNewfie/Nuflash/releases/tag/v0.0.2-beta). Assets are the same 15-file set as the companion apps: 7 binaries (macOS DMGs universal / Apple Silicon / Intel, Windows x64 setup + portable zip, Linux x86_64/aarch64 AppImages), a per-file `*.sha256` for each, and `SHA256SUMS.txt`.
+The latest published prerelease is [**v0.0.3-beta**](https://github.com/RustedNewfie/Nuflash/releases/tag/v0.0.3-beta). Assets are the same 15-file set as the companion apps: 7 binaries (macOS DMGs universal / Apple Silicon / Intel, Windows x64 setup + portable zip, Linux x86_64/aarch64 AppImages), a per-file `*.sha256` for each, and `SHA256SUMS.txt`.
 
 - **macOS (recommended — Homebrew):** run `brew install --cask rustednewfie/tap/nuflash`. This installs **Nuflash.app** into **Applications** and launches without a Gatekeeper prompt. Builds are ad-hoc signed and not notarized; the cask strips the macOS quarantine flag (`com.apple.quarantine`) from the installed app, which is why no **Open Anyway** step is needed. Only install from this tap if you trust this repository's releases — Homebrew verifies the download against the cask's pinned SHA-256 checksum.
 - **macOS (alternative — DMG):** open the `.dmg` and drag **Nuflash.app** into **Applications**. Builds are ad-hoc signed and not notarized, so Gatekeeper blocks first launch: macOS 15+ → **System Settings → Privacy & Security → Open Anyway**; older macOS → **Control-click → Open**. If the app only bounces in the Dock, run `xattr -dr com.apple.quarantine /Applications/Nuflash.app`.
@@ -82,4 +82,4 @@ Open **Settings** with the button at the top-right of the header (it opens as a 
 
 This repository's browser interface (`src/`) is an **interactive Web Preview** that simulates serial flashing, backups, preview digests, shell-quoted `esptool` commands (including `verify_flash`), and 28-case corpus validation (runnable on demand in the Corpus tab) safely with no risk to hardware. The native Rust binary (`crates/nuflash-app`) runs the `espflash` adapter for identify/backup and backup-guarded flashing of local merged `0x000000` `.bin` images; it is not yet verified on physical readers. The native app already runs bounded full-file background validation on selected `.bin` files, keeps progress visible per operation (`Flash` vs `Backup`), exposes flash/backup option controls, cancels active workers on `Escape` (window close is refused while writing), and persists user preferences locally (`prefs.cfg` on Linux, macOS, and Windows).
 
-> **Beta Status Notice:** In `v0.0.3-beta`, the `espflash 4.7` live transport (`espflash-backend` feature, on by default in the native app) implements detect, identify, backup and guarded flashing, and still requires verification with physical readers. Full erase and partition repair remain disabled.
+> **Beta Status Notice:** In `v0.0.4-beta`, the `espflash 4.7` live transport (`espflash-backend` feature, on by default in the native app) implements detect, identify, backup and guarded flashing, and still requires verification with physical readers. Full erase and partition repair remain disabled.

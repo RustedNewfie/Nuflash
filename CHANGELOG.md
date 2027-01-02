@@ -3,7 +3,12 @@
 All notable changes to **Nuflash** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.0.3-beta] - Unreleased
+## [0.0.4-beta] - Unreleased
+
+### Changed
+- Bumped development version from `0.0.3-beta` to `0.0.4-beta` across Cargo/package manifests, lockfiles (workspace root entries; `bun.lock` carries no root version), installer metadata, documentation, and web preview after the v0.0.3-beta prerelease (2027-01-02). `assets/dmg_background.png` still shows the previous version; its regeneration for v0.0.4-beta is pending.
+
+## [0.0.3-beta] - 2027-01-02
 
 ### Added
 - **NL2 audit wave 2 (NL2-10..17, 2026-12-31):** append-only local flash/restore/backup journal next to prefs with interrupted-session notice on startup and Debug-tab **Copy diagnostics** (review before sharing: paths/hashes/MAC); 1 MiB streaming read chunks with one reused private temp file per session (Unix `0o600`; Windows inherits temp-dir ACL); typed `TransportErrorKind` classification by espflash variant (no English substring retry decisions), reconnect+re-probe before backup-read retries, same-session verify retries (never reset into a possibly bad image); backup commit generation binding + parent-dir fsync between renames, mismatched/interrupted pairs refused at load; deterministic seeded mutation tests for image/partition parsers (libFuzzer deferred: nightly + new deps out of scope; real-device golden images still missing); removed direct `chrono` dependency (core `CreatedAtUtc` RFC 3339, manifest JSON unchanged); CI now also checks mock-only app and standalone `nuflash-esp` (workflow edit may need manual apply — see PR); retained dead surface explicitly documented (`UartRingBuffer`, catalog presets, `Erasing`/`RepairingPartitions` stages); docs truth pass (cancel/timeout/UART/app0/repair/partition-fit claims). **Hardware-unverified.**

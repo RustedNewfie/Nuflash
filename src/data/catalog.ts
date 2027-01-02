@@ -1,6 +1,6 @@
 import type { ReaderDevice, FirmwareSpec } from '../types/nuflash';
 
-export const APP_VERSION = '0.0.3-beta';
+export const APP_VERSION = '0.0.4-beta';
 
 export const DEVICES: ReaderDevice[] = [
   {

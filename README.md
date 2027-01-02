@@ -14,7 +14,7 @@
 
 A native **macOS, Windows 11/10 & Linux** desktop GUI written in Rust (`eframe`/`egui`), designed as a companion to [Nuflow](https://github.com/RustedNewfie/Nuflow), [Nufolio](https://github.com/RustedNewfie/Nufolio) and [Nuframe](https://github.com/RustedNewfie/Nuframe) — see also the [RustedNewfie website](https://rustednewfie.github.io/). Nuflash is built to back up, flash, restore and verify firmware (full erase and partition repair are not enabled) on ESP32-C3, ESP32-S3 and ESP32-S31 pocket e-ink readers (Xteink X3/X4 family, Metalio E-INK4 / E-INK4 Plus, Seeed reTerminal Sticky, M5PaperMono, BOOX Picco, Murphy M4 and generic ESP32-C3/S3 boards), with a catalog of 12 community firmwares and a 44-language E-Ink GUI. An interactive browser **Web Preview** (`src/`, React + Vite) mirrors the workflows without hardware.
 
-> **Status — v0.0.3-beta in development (latest published prerelease: v0.0.2-beta, 2026-12-30), read this first:** the native app talks to real hardware via the `espflash` 4.7 adapter (`RS-02`): detect/identify/backup (phase 1), **guarded firmware flashing** (phase 2) and **guarded in-app backup restore** are implemented. Flashing requires proof of a verified full backup bound to the identified device (chip, flash size, MAC, reader profile), writes only a complete selected merged image (bootloader + partition table + app) in 256 KiB chunks, and always read-back verifies. Devices reporting secure boot, flash encryption or secure download mode are refused for plain flashing/restore. **None of this is verified on physical devices yet** (first target: Metalio E-INK4 Plus) — the first real flash is a test: complete identify + full backup first, keep the backup file, and only then flash. Full erase and partition repair are **not** enabled. The Web Preview remains a simulation.
+> **Status — v0.0.4-beta in development (latest published prerelease: v0.0.3-beta, 2027-01-02), read this first:** the native app talks to real hardware via the `espflash` 4.7 adapter (`RS-02`): detect/identify/backup (phase 1), **guarded firmware flashing** (phase 2) and **guarded in-app backup restore** are implemented. Flashing requires proof of a verified full backup bound to the identified device (chip, flash size, MAC, reader profile), writes only a complete selected merged image (bootloader + partition table + app) in 256 KiB chunks, and always read-back verifies. Devices reporting secure boot, flash encryption or secure download mode are refused for plain flashing/restore. **None of this is verified on physical devices yet** (first target: Metalio E-INK4 Plus) — the first real flash is a test: complete identify + full backup first, keep the backup file, and only then flash. Full erase and partition repair are **not** enabled. The Web Preview remains a simulation.
 
 > **Warning — flashing is risky:** Writing firmware to an ESP32 reader can cause data loss, boot loops, corrupted partition tables or a permanently bricked device. Always create a **full flash backup** (`0x0` to full chip size) before writing anything, use a data-capable USB-C cable, and proceed entirely at your own responsibility.
 
@@ -39,18 +39,18 @@ A native **macOS, Windows 11/10 & Linux** desktop GUI written in Rust (`eframe`/
 
 ## Download and install
 
-Latest published prerelease: [**v0.0.2-beta**](https://github.com/RustedNewfie/Nuflash/releases/tag/v0.0.2-beta) — 15 files, same build set as the companion apps (7 binaries, per-file `*.sha256` checksums, and `SHA256SUMS.txt`). Verify downloads against the per-file `*.sha256` or `SHA256SUMS.txt` from the same release.
+Latest published prerelease: [**v0.0.3-beta**](https://github.com/RustedNewfie/Nuflash/releases/tag/v0.0.3-beta) — 15 files, same build set as the companion apps (7 binaries, per-file `*.sha256` checksums, and `SHA256SUMS.txt`). Verify downloads against the per-file `*.sha256` or `SHA256SUMS.txt` from the same release.
 
 | Platform | Asset |
 | :--- | :--- |
-| macOS (Apple Silicon + Intel) | [Nuflash-0.0.2-beta-universal.dmg](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.2-beta/Nuflash-0.0.2-beta-universal.dmg) |
-| macOS (Apple Silicon) | [Nuflash-0.0.2-beta-apple-silicon.dmg](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.2-beta/Nuflash-0.0.2-beta-apple-silicon.dmg) |
-| macOS (Intel) | [Nuflash-0.0.2-beta-intel.dmg](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.2-beta/Nuflash-0.0.2-beta-intel.dmg) |
-| Windows 11/10 (x64, installer) | [Nuflash-0.0.2-beta-windows-x64-setup.exe](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.2-beta/Nuflash-0.0.2-beta-windows-x64-setup.exe) |
-| Windows 11/10 (x64, portable) | [Nuflash-0.0.2-beta-windows-x64-portable.zip](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.2-beta/Nuflash-0.0.2-beta-windows-x64-portable.zip) |
-| Linux (x86_64, AppImage) | [Nuflash-0.0.2-beta-linux-x86_64.AppImage](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.2-beta/Nuflash-0.0.2-beta-linux-x86_64.AppImage) |
-| Linux (aarch64, AppImage) | [Nuflash-0.0.2-beta-linux-aarch64.AppImage](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.2-beta/Nuflash-0.0.2-beta-linux-aarch64.AppImage) |
-| Checksums | [SHA256SUMS.txt](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.2-beta/SHA256SUMS.txt) |
+| macOS (Apple Silicon + Intel) | [Nuflash-0.0.3-beta-universal.dmg](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.3-beta/Nuflash-0.0.3-beta-universal.dmg) |
+| macOS (Apple Silicon) | [Nuflash-0.0.3-beta-apple-silicon.dmg](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.3-beta/Nuflash-0.0.3-beta-apple-silicon.dmg) |
+| macOS (Intel) | [Nuflash-0.0.3-beta-intel.dmg](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.3-beta/Nuflash-0.0.3-beta-intel.dmg) |
+| Windows 11/10 (x64, installer) | [Nuflash-0.0.3-beta-windows-x64-setup.exe](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.3-beta/Nuflash-0.0.3-beta-windows-x64-setup.exe) |
+| Windows 11/10 (x64, portable) | [Nuflash-0.0.3-beta-windows-x64-portable.zip](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.3-beta/Nuflash-0.0.3-beta-windows-x64-portable.zip) |
+| Linux (x86_64, AppImage) | [Nuflash-0.0.3-beta-linux-x86_64.AppImage](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.3-beta/Nuflash-0.0.3-beta-linux-x86_64.AppImage) |
+| Linux (aarch64, AppImage) | [Nuflash-0.0.3-beta-linux-aarch64.AppImage](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.3-beta/Nuflash-0.0.3-beta-linux-aarch64.AppImage) |
+| Checksums | [SHA256SUMS.txt](https://github.com/RustedNewfie/Nuflash/releases/download/v0.0.3-beta/SHA256SUMS.txt) |
 
 ### macOS
 
@@ -99,14 +99,14 @@ DMGs are ad-hoc signed with the styled 2× Retina background (`assets/dmg_backgr
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1 -RequireInstaller
 ```
 
-Produces the portable `dist\Nuflash-0.0.3-beta-windows-x64-portable.zip` and the installer `dist\Nuflash-0.0.3-beta-windows-x64-setup.exe` (via `installer/windows/nuflash.iss`).
+Produces the portable `dist\Nuflash-0.0.4-beta-windows-x64-portable.zip` and the installer `dist\Nuflash-0.0.4-beta-windows-x64-setup.exe` (via `installer/windows/nuflash.iss`).
 
 ### Linux packaging
 
 - **System development libraries:** `libgtk-3-dev`, `libxkbcommon-dev`, `libudev-dev`, `pkg-config` (plus Wayland/X11/GL dev packages as in CI)
 
 ```sh
-bash scripts/build-appimage.sh   # dist/Nuflash-0.0.3-beta-linux-<arch>.AppImage
+bash scripts/build-appimage.sh   # dist/Nuflash-0.0.4-beta-linux-<arch>.AppImage
 ```
 
 Uses the Freedesktop entry `installer/linux/io.github.rustednewfie.nuflash.desktop` and AppStream metadata `installer/linux/io.github.rustednewfie.nuflash.metainfo.xml`, with a SHA-256-pinned `appimagetool` (same pins as the companions).
@@ -165,7 +165,7 @@ Nuflash/
 ├── scripts/                       # get-version, check-version-sync, build-universal/-macos-dmg/-appimage/-windows, generate-icns, build-all-targets
 ├── src/                           # Interactive Web Preview (React + Vite)
 ├── tests/                         # Rust unit/corpus suites (nuflash_*.rs) + corpus/ fixtures
-├── Cargo.toml                     # Rust workspace manifest (v0.0.3-beta, MSRV 1.95)
+├── Cargo.toml                     # Rust workspace manifest (v0.0.4-beta, MSRV 1.95)
 ├── Cargo.lock / bun.lock          # Committed lockfiles (CI: --locked / --frozen-lockfile)
 ├── README.md
 ├── USER_GUIDE.md
